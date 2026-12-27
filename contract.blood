@@ -15,6 +15,15 @@ fn hook_events() -> Vec<(str, str)> {
     [("SessionStart", "start"), ("UserPromptSubmit", "busy"), ("Stop", "idle"), ("StopFailure", "failed"), ("Interrupt", "interrupted")]
 }
 
+/// What a `StopFailure` error says about the account; empty when it is not the account's fault.
+fn account_problem(error: str) -> str {
+    match error {
+        "authentication_failed" => "đăng nhập bị từ chối"
+        "billing_error" => "có vấn đề thanh toán"
+        _ => ""
+    }
+}
+
 /// The commands and aliases of `claude --help`; they manage Claude and start no session.
 pub fn subcommands() -> Vec<str> {
     [

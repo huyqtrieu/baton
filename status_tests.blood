@@ -1,0 +1,47 @@
+namespace baton
+
+const STATUS_NOW_MS: i64 = 1_000_000_000_000
+
+fn status_home() -> std.sys.EnvMap fails { std.Malformed } {
+    std.sys.EnvMap.from([("HOME", "/h")])?
+}
+
+test "the status follows docs/app-contract.md" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(status_home()?), std.sys.Clock.Test } {
+        update_config { mut c =>
+            c.accounts.push(Account { id: "a1", name: "Work", kind: "token", created_ms: STATUS_NOW_MS, tail: "7Qx" })
+        }?
+        save_quota("a1", Quota { five_hour: .Some(Window { left: 8, resets_at: 2_000_000_000 }), seven_day: .Some(Window { left: 3, resets_at: 1 }), updated_ms: 7 })?
+        put_session(Session { id: "s1", pid: 1, cwd: "/w", account: "a1", busy: true })?
+        log_event(Event { at_ms: 9, kind: "use", from: "main", to: "a1", cause: "user" })?
+        let v = std.json.Value.parse(status_json(STATUS_NOW_MS)?)?
+        assert v.get("version")?.as_u64() == .Some(1)
+        assert v.get("active")?.as_str() == .Some("main")
+        assert v.get("backup_key")?.as_str() == .Some("")
+        assert v.get("threshold_left")?.as_u64() == .Some(10)
+        assert v.get("auto_left")?.as_u64() == .Some(5)
+        assert v.get("auto_switch")?.as_bool() == .Some(false)
+        assert v.get("state_dir")?.as_str() == .Some("/h/.local/state/baton")
+        let main = v.get("accounts")?.at(0)?
+        assert main.get("kind")?.as_str() == .Some("login")
+        assert main.get_view("days_left").is_none()
+        assert main.get_view("quota").is_none()
+        let work = v.get("accounts")?.at(1)?
+        assert work.get("days_left")?.as_i64() == .Some(365)
+        assert work.get("proven")?.as_bool() == .Some(false)
+        assert work.get("quota")?.get("five_hour")?.get("left")?.as_u64() == .Some(8)
+        assert work.get("quota")?.get_view("seven_day").is_none()
+        assert work.get("quota")?.get("updated_ms")?.as_i64() == .Some(7)
+        assert v.get("sessions")?.at(0)?.get("cwd")?.as_str() == .Some("/w")
+        assert v.get("sessions")?.at(0)?.get("busy")?.as_bool() == .Some(true)
+        assert v.get("events")?.at(0)?.get("to")?.as_str() == .Some("a1")
+    }
+}
+
+test "a quota with every window reset is absent" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(status_home()?), std.sys.Clock.Test } {
+        save_quota("main", Quota { five_hour: .Some(Window { left: 8, resets_at: 1 }), seven_day: .None, updated_ms: 7 })?
+        let v = std.json.Value.parse(status_json(STATUS_NOW_MS)?)?
+        assert v.get("accounts")?.at(0)?.get_view("quota").is_none()
+    }
+}

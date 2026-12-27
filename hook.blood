@@ -1,0 +1,216 @@
+namespace baton
+
+const LINE_WAIT_MS: i64 = 5000
+const MAX_INPUT: u64 = 4_194_304
+
+/// Which session and account a hook speaks for, from the variables Baton gave Claude.
+pub struct HookFrom {
+    pub session: str
+    pub account: str
+}
+
+@derive(std.Json)
+struct LimitInput { used_percentage: f64, resets_at: i64 }
+
+@derive(std.Json)
+struct LimitsInput { five_hour: Option<LimitInput>, seven_day: Option<LimitInput> }
+
+@derive(std.Json)
+struct QuotaInput { rate_limits: Option<LimitsInput> }
+
+@derive(std.Json)
+struct HookInput { session_id: str = "", version: str = "", error: str = "" }
+
+fn hook_input(input: str) -> HookInput {
+    let parsed: Option<HookInput> = try std.json.decode<HookInput>(input)
+    parsed ?? HookInput {}
+}
+
+fn window_of(limit: Option<LimitInput>) -> Option<Window> {
+    let .Some(l) = limit else { return .None }
+    let used = std.f64.round(std.f64.clamp(l.used_percentage, 0.0, 100.0)).to_u64()
+    .Some(Window { left: 100 - used, resets_at: l.resets_at })
+}
+
+/// The quota in Claude's status line input; `.None` when it carries no limits.
+pub fn parse_quota(input: str, now_ms: i64) -> Option<Quota> {
+    let parsed: Option<QuotaInput> = try std.json.decode<QuotaInput>(input)
+    let .Some(q) = parsed else { return .None }
+    let .Some(limits) = q.rate_limits else { return .None }
+    let five_hour = window_of(limits.five_hour)
+    let seven_day = window_of(limits.seven_day)
+    if five_hour.is_none() && seven_day.is_none() { return .None }
+    .Some(Quota { five_hour, seven_day, updated_ms: now_ms })
+}
+
+/// Records what a turn showed about the account; writes only when something changed.
+fn judge(account: str, proven: bool, error: str)
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+    for a in load_config()?.accounts {
+        if a.id == account && a.proven == proven && a.error == error { return }
+    }
+    update_config { mut c =>
+        for a in mut c.accounts {
+            if a.id != account { continue }
+            a.proven = proven
+            a.error = error.clone()
+        }
+    }?
+}
+
+fn is_api_key(account: str) -> bool needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
+    for a in load_config()?.accounts {
+        if a.id == account { return a.kind == "api_key" }
+    }
+    false
+}
+
+/// Answers the quota it stored, so that the caller can warn about it.
+pub fn on_statusline(h: HookFrom, input: str, now_ms: i64) -> Option<Quota>
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+    let data = hook_input(input)
+    let quota = parse_quota(input, now_ms)
+    let known = update_session(h.session, { mut s =>
+        if !data.session_id.is_empty() { s.claude_id = data.session_id.clone() }
+        if !data.version.is_empty() { s.claude_version = data.version.clone() }
+        if quota.is_some() { s.saw_limits = true }
+        s.last_hook_ms = now_ms
+    })?
+    if known.is_none() { return .None }
+    let .Some(q) = quota else { return .None }
+    if is_api_key(h.account)? {
+        // An API key has no plan limits: Claude is running on another sign-in.
+        judge(h.account, false, "Claude không dùng key này")?
+        return .None
+    }
+    save_quota(h.account, q)?
+    .Some(q)
+}
+
+pub fn on_start(h: HookFrom, input: str, now_ms: i64)
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+    let data = hook_input(input)
+    let _ = update_session(h.session, { mut s =>
+        if !data.session_id.is_empty() { s.claude_id = data.session_id.clone() }
+        s.busy = false
+        s.idle_since_ms = now_ms
+        s.last_hook_ms = now_ms
+    })?
+}
+
+pub fn on_busy(h: HookFrom, input: str, now_ms: i64)
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+    let data = hook_input(input)
+    let _ = update_session(h.session, { mut s =>
+        if !data.session_id.is_empty() { s.claude_id = data.session_id.clone() }
+        s.busy = true
+        s.last_hook_ms = now_ms
+    })?
+}
+
+fn end_turn(h: HookFrom, now_ms: i64) -> Option<Session>
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+    update_session(h.session, { mut s =>
+        s.busy = false
+        s.idle_since_ms = now_ms
+        s.last_hook_ms = now_ms
+    })?
+}
+
+/// A finished turn: the account works, unless an API key session turned out to show plan limits.
+pub fn on_idle(h: HookFrom, _input: str, now_ms: i64)
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+    let .Some(s) = end_turn(h, now_ms)? else { return }
+    if s.saw_limits && is_api_key(h.account)? { return }
+    judge(h.account, true, "")?
+}
+
+/// Only a refused sign-in or a billing problem speaks against the account itself.
+pub fn on_failed(h: HookFrom, input: str, now_ms: i64)
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+    if end_turn(h, now_ms)?.is_none() { return }
+    let problem = account_problem(hook_input(input).error)
+    if !problem.is_empty() { judge(h.account, false, problem)? }
+}
+
+pub fn on_interrupted(h: HookFrom, _input: str, now_ms: i64)
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+    let _ = end_turn(h, now_ms)?
+}
+
+/// The user's own status line command; the most specific file comes last in `paths`.
+pub fn user_status_line(paths: Vec<str>) -> Option<str> needs { std.sys.Fs } {
+    let found: Option<str> = .None
+    for path in paths {
+        let text: Option<str> = try std.sys.Fs.read_text(path)
+        let .Some(t) = text else { continue }
+        let root: Option<std.json.Value> = try std.json.Value.parse(t)
+        let .Some(v) = root else { continue }
+        let line: Option<std.json.Value> = try v.get("statusLine")
+        let .Some(l) = line else { continue }
+        let command: Option<std.json.Value> = try l.get("command")
+        if command is .Some(c) && c.as_str() is .Some(s) { found = .Some(s) }
+    }
+    found
+}
+
+fn read_line_output(mut child: std.sys.IoChild, input: str) -> std.bytes.Bytes
+needs { std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
+    child.write_all(input) ?? ()
+    child.close_stdin()
+    let out = std.bytes.Bytes.new()
+    let end = now_ms() + LINE_WAIT_MS
+    while now_ms() < end {
+        let left = (end - now_ms()).to_u64() * 1_000_000
+        if child.read_stdout_within(mut out, left)? == 0 { break }
+    }
+    out
+}
+
+/// Runs the user's status line with Claude's input and answers what it printed.
+fn run_user_line(command: str, input: str) -> std.bytes.Bytes
+needs { std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
+    let cmd = std.sys.command("sh")
+    std.sys.arg(mut cmd, "-c")
+    std.sys.arg(mut cmd, command)
+    let opts = std.sys.SpawnOptions { stdin: .Pipe, stdout: .Capture, stderr: .Null, own_group: true, reset_sigpipe: true }
+    let child = std.sys.spawn_io(cmd, opts)?
+    let out: Option<std.bytes.Bytes> = try read_line_output(mut child, input)
+    std.sys.IoChild.abort(move child)
+    out ?? std.bytes.Bytes.new()
+}
+
+fn config_dir() -> str needs { std.sys.Env } fails { StoreError } {
+    std.sys.Env.var_non_empty("CLAUDE_CONFIG_DIR") ?? home_path(".claude")?
+}
+
+fn show_user_line(input: str)
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, std.sys.Stdio } fails { StoreError, std.sys.IoError } {
+    let paths = settings_paths(config_dir()?, std.sys.Fs.resolve(".")?)
+    if user_status_line(paths) is .Some(command) { std.sys.Stdio.write_out(run_user_line(command, input)?)? }
+}
+
+fn record(event: str, h: HookFrom, input: str)
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+    let now = now_ms()
+    match event {
+        "statusline" => { let _ = on_statusline(h, input, now)? }
+        "start" => on_start(h, input, now)?
+        "busy" => on_busy(h, input, now)?
+        "idle" => on_idle(h, input, now)?
+        "failed" => on_failed(h, input, now)?
+        "interrupted" => on_interrupted(h, input, now)?
+        _ => {}
+    }
+}
+
+/// `baton hook EVENT`. A hook must never disturb Claude, so every failure is dropped.
+pub fn run_hook(event: str)
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, std.sys.Stdio } {
+    let bytes: Option<std.bytes.Bytes> = try std.sys.Stdio.read_all_bytes(MAX_INPUT)
+    let text: Option<str> = try (bytes ?? std.bytes.Bytes.new()).to_str()
+    let input = text ?? ""
+    let h = HookFrom { session: std.sys.Env.var("BATON_SESSION") ?? "", account: std.sys.Env.var("BATON_ACCOUNT") ?? "" }
+    if !h.session.is_empty() && !h.account.is_empty() { record(event, h, input) ?? () }
+    if event == "statusline" { show_user_line(input) ?? () }
+}

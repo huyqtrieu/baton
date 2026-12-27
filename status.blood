@@ -1,0 +1,70 @@
+namespace baton
+
+const STATUS_EVENTS: u64 = 100
+
+@derive(std.Json)
+struct QuotaView {
+    @std.Json(omit_empty: true)
+    five_hour: Option<Window>
+    @std.Json(omit_empty: true)
+    seven_day: Option<Window>
+    updated_ms: i64
+}
+
+@derive(std.Json)
+struct AccountView {
+    id: str
+    name: str
+    kind: str
+    tail: str
+    proven: bool
+    error: str
+    @std.Json(omit_empty: true)
+    days_left: Option<i64>
+    @std.Json(omit_empty: true)
+    quota: Option<QuotaView>
+}
+
+@derive(std.Json)
+struct SessionView { id: str, cwd: str, account: str, busy: bool, idle_since_ms: i64 }
+
+@derive(std.Json)
+struct StatusView {
+    version: u64
+    active: str
+    backup_key: str
+    threshold_left: u64
+    auto_left: u64
+    auto_switch: bool
+    accounts: Vec<AccountView>
+    sessions: Vec<SessionView>
+    events: Vec<Event>
+    state_dir: str
+}
+
+fn quota_view(stored: Option<Quota>, now_ms: i64) -> Option<QuotaView> {
+    let .Some(s) = stored else { return .None }
+    let q = Quota.live(s, now_ms / 1000)
+    if q.five_hour.is_none() && q.seven_day.is_none() { return .None }
+    .Some(QuotaView { five_hour: q.five_hour.clone(), seven_day: q.seven_day.clone(), updated_ms: q.updated_ms })
+}
+
+/// Everything Baton.app shows, in one read. The shape is docs/app-contract.md.
+pub fn status_json(now_ms: i64) -> str needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
+    let c = load_config()?
+    let accounts: Vec<AccountView> = []
+    for a in c.accounts {
+        accounts.push(AccountView {
+            id: a.id.clone(), name: a.name.clone(), kind: a.kind.clone(), tail: a.tail.clone(), proven: a.proven, error: a.error.clone(),
+            days_left: days_left(a, now_ms), quota: quota_view(load_quota(a.id)?, now_ms)
+        })
+    }
+    let sessions: Vec<SessionView> = []
+    for s in load_sessions()? {
+        sessions.push(SessionView { id: s.id.clone(), cwd: s.cwd.clone(), account: s.account.clone(), busy: s.busy, idle_since_ms: s.idle_since_ms })
+    }
+    std.json.encode(StatusView {
+        version: 1, active: c.active.clone(), backup_key: c.backup_key.clone(), threshold_left: c.threshold_left, auto_left: c.auto_left,
+        auto_switch: c.auto_switch, accounts, sessions, events: events(STATUS_EVENTS)?, state_dir: home_path(".local/state/baton")?
+    })
+}

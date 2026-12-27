@@ -92,8 +92,7 @@ fails { StoreError, AccountError, VaultError, std.sys.IoError, std.Malformed, st
     }
     if has_settings_flag(args) { return refuse("Không mở Claude: baton cần dùng --settings. Hãy đưa nội dung đó vào .claude/settings.local.json") }
     let cwd = std.sys.Fs.resolve(".")?
-    let config_dir = std.sys.Env.var_non_empty("CLAUDE_CONFIG_DIR") ?? home_path(".claude")?
-    let paths = settings_paths(config_dir, cwd)
+    let paths = settings_paths(config_dir()?, cwd)
     if credential_override(paths) is .Some(found) {
         return refuse("Không mở Claude: cài đặt này sẽ ghi đè account của baton\n  $found")
     }
@@ -108,7 +107,7 @@ fails { StoreError, AccountError, VaultError, std.sys.IoError, std.Malformed, st
     }
     let s = Session { id: new_id()?, pid: std.sys.Process.pid().to_u64(), cwd, account: a.id.clone() }
     let env = child_env(base, a, secret, s)?
-    let plan = LaunchPlan { user: args.clone(), injected: [], settings: settings_json(std.sys.Process.self_path()?) }
+    let plan = LaunchPlan { user: args.clone(), injected: [], settings: settings_json(std.sys.Fs.resolve(std.sys.Process.self_path()?)?) }
     std.sys.Stdio.eprintln("Account: ${a.name}")
     if hooks_disabled(paths) { std.sys.Stdio.eprintln("Không theo dõi được quota vì hook đang tắt") }
     put_session(s)?

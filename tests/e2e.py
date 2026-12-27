@@ -1,5 +1,5 @@
 """End-to-end tests: the real baton binary in a real terminal, with fake helpers."""
-import hashlib, json, os, pty, re, select, shutil, signal, stat, sys, tempfile, termios, time
+import hashlib, json, os, pty, re, select, shutil, signal, stat, subprocess, sys, tempfile, termios, time
 
 ROOT = sys.argv[1]
 ONLY = sys.argv[2] if len(sys.argv) > 2 else ""
@@ -249,9 +249,133 @@ def dead_sessions_are_forgotten(b):
     assert b.sessions() == []
 
 
+STATUS = json.dumps({"session_id": "c1", "version": "2.1.358", "rate_limits": {
+    "five_hour": {"used_percentage": 92, "resets_at": 4000000000}, "seven_day": {"used_percentage": 40, "resets_at": 4000000000}}})
+
+
+def hook(b, line, event, text, cwd=None, env=None):
+    """Runs a hook the way Claude does: the command from --settings, with the session's variables."""
+    settings = json.loads(re.search(r"args=--settings (\{.*\})", line).group(1))
+    command = settings["statusLine"]["command"] if event == "statusLine" else settings["hooks"][event][0]["hooks"][0]["command"]
+    found = dict(re.findall(r"(account|session)=(\S+)", line))
+    full = dict(b.env, BATON_ACCOUNT=found["account"], BATON_SESSION=found["session"], **(env or {}))
+    r = subprocess.run(["sh", "-c", command], input=text, capture_output=True, text=True, env=full, cwd=cwd or b.work, timeout=20)
+    b.shown += (r.stdout + r.stderr).encode()
+    return r
+
+
+def users_status_line_is_kept(b):
+    b.write(b.settings, '{"statusLine":{"type":"command","command":"printf HELLO; grep -c c1"}}')
+    t = b.term("run")
+    line = b.started(t)
+    r = hook(b, line, "statusLine", STATUS)
+    assert (r.returncode, r.stdout) == (0, "HELLO1\n"), r
+    state = b.home + "/.local/state/baton"
+    os.chmod(state, 0o500)
+    r = hook(b, line, "statusLine", STATUS)
+    os.chmod(state, 0o700)
+    assert (r.returncode, r.stdout) == (0, "HELLO1\n"), r
+    b.write(b.settings, '{"statusLine":{"type":"command","command":"sleep 30"}}')
+    begin = time.time()
+    r = hook(b, line, "statusLine", STATUS)
+    assert r.returncode == 0 and time.time() - begin < 8, "a slow status line was not stopped"
+    assert b.finish(t) == 0
+
+
+def quota_and_errors_are_listed(b):
+    t = b.term("run")
+    line = b.started(t)
+    assert hook(b, line, "UserPromptSubmit", '{"session_id":"c1"}').returncode == 0
+    assert hook(b, line, "statusLine", STATUS).returncode == 0
+    out = b.call("account", "list")
+    assert "còn 8% (5 giờ), 60% (7 ngày)  cập nhật vừa xong" in out, out
+    assert hook(b, line, "StopFailure", '{"session_id":"c1","error":"authentication_failed"}').returncode == 0
+    out = b.call("account", "list")
+    assert "cần kiểm tra: đăng nhập bị từ chối" in out, out
+    assert b.finish(t) == 0
+
+
+def hooks_never_fail(b):
+    for event in ("statusline", "start", "busy", "idle", "failed", "interrupted", "unknown"):
+        for text in ("", "{", STATUS):
+            r = subprocess.run([BATON, "hook", event], input=text, capture_output=True, text=True, env=b.env, cwd=b.work, timeout=20)
+            assert (r.returncode, r.stdout, r.stderr) == (0, "", ""), (event, r)
+
+
+def installed_hooks_survive_an_update(b):
+    def install(version):
+        r = subprocess.run(["sh", ROOT + "/tools/install.sh", version], env=b.env, capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+    install("0.0.1")
+    link = b.home + "/.local/bin/baton"
+    t = b.term("run", program=link)
+    line = b.started(t)
+    assert "/versions/0.0.1/baton" in line, line
+    install("0.0.2")
+    assert os.path.realpath(link).endswith("/versions/0.0.2/baton")
+    assert hook(b, line, "statusLine", STATUS).returncode == 0
+    assert "còn 8%" in b.call("account", "list", program=link)
+    assert b.finish(t) == 0
+
+
+def the_shell_function_routes_commands(b):
+    if not os.path.exists("/bin/zsh"):
+        return
+    os.symlink(BATON, b.fake + "/baton")
+    init = subprocess.run([BATON, "shell-init"], env=b.env, capture_output=True, text=True).stdout
+    b.write(b.fake + "/init.zsh", init)
+    b.write(b.exit, "0")
+    env = dict(b.env, PATH=b.fake + ":" + b.env["PATH"])
+    for words, through in (('"hello world"', True), ("-c", True), ("", True), ("mcp list", False), ("setup-token", False)):
+        subprocess.run(["/bin/zsh", "-f", "-c", "source %s/init.zsh; claude %s" % (b.fake, words)], env=env, cwd=b.work, stdin=subprocess.DEVNULL, capture_output=True)
+        last = b.lines()[-1]
+        assert ("--settings" in last) == through, (words, last)
+        assert last.endswith(words.strip('"')), (words, last)
+    env["PATH"] = ROOT + "/tests/bin:/usr/bin:/bin"
+    r = subprocess.run(["/bin/zsh", "-f", "-c", "source %s/init.zsh; claude hi" % b.fake], env=env, capture_output=True, text=True)
+    assert r.returncode == 1 and "Chưa có baton. Dùng tạm: command claude" in r.stderr, r
+
+
+def doctor_reports(b):
+    b.add("Work", "token", TOKEN)
+    b.write(b.exit, "0")
+    out = b.call("doctor")
+    assert "Claude Code 2.1.358" in out and "Work: Keychain đọc được" in out and "Hook: bật" in out, out
+    os.remove(b.exit)
+    shutil.rmtree(b.fake + "/keychain")
+    b.write(b.settings, '{"disableAllHooks":true}')
+    out = b.call("doctor", code=1)
+    assert "Work: không đọc được token" in out and "Hook: đang tắt" in out, out
+
+
+def the_app_can_drive_the_core(b):
+    def app(*args, secret=None, code=0):
+        r = subprocess.run([BATON, *args], input=secret, capture_output=True, text=True, env=b.env, cwd=b.work, timeout=20)
+        b.shown += (r.stdout + r.stderr).encode()
+        assert r.returncode == code, (args, r)
+        return r
+    app("account", "add", "--token", "--stdin", "--created", "2026-12-01", "--", "-odd name", secret=TOKEN + "\n")
+    app("account", "add", "Key", "--api-key", "--stdin", secret=KEY)
+    r = app("account", "add", "Bad", "--token", "--stdin", secret=KEY, code=1)
+    assert r.stderr.strip() == "Sai loại hoặc thiếu ký tự: phải bắt đầu bằng sk-ant-oat", r
+    status = json.loads(app("status", "--json").stdout)
+    assert [a["name"] for a in status["accounts"]] == ["Account chính", "-odd name", "Key"], status
+    odd = status["accounts"][1]["id"]
+    app("account", "token", odd, "--stdin", secret="sk-ant-oat01-CANARYnew123\n")
+    app("account", "rename", odd, "Client A")
+    app("use", odd)
+    status = json.loads(app("status", "--json").stdout)
+    assert (status["active"], status["accounts"][1]["tail"], status["accounts"][1]["name"]) == (odd, "123", "Client A"), status
+    assert status["backup_key"] == status["accounts"][2]["id"]
+    app("use", "main")
+    app("account", "remove", odd)
+
+
 CASES = [token_account_and_exit_code, main_account_and_api_key, interrupt_reaches_only_claude, signals_stop_claude,
          killed_claude_leaves_a_sane_terminal, overrides_are_refused, missing_token_is_explained,
-         disabled_hooks_only_warn, dead_sessions_are_forgotten]
+         disabled_hooks_only_warn, dead_sessions_are_forgotten, users_status_line_is_kept, quota_and_errors_are_listed,
+         hooks_never_fail, installed_hooks_survive_an_update, the_shell_function_routes_commands, doctor_reports,
+         the_app_can_drive_the_core]
 
 failed = 0
 ran = [c for c in CASES if ONLY in c.__name__]
@@ -261,7 +385,7 @@ for case in ran:
         before = hashlib.sha256(open(box.settings, "rb").read()).hexdigest()
         case(box)
         box.check_private()
-        if "overrides" not in case.__name__ and "hooks" not in case.__name__:
+        if case not in (overrides_are_refused, disabled_hooks_only_warn, users_status_line_is_kept, doctor_reports):
             assert hashlib.sha256(open(box.settings, "rb").read()).hexdigest() == before, "settings.json changed"
         print("ok   " + case.__name__)
     except AssertionError as e:

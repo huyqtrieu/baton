@@ -1,0 +1,47 @@
+namespace baton
+
+fn claude_version() -> Option<str> needs { std.sys.Process } {
+    let cmd = std.sys.command("claude")
+    std.sys.arg(mut cmd, "--version")
+    std.sys.timeout(mut cmd, 10_000_000_000)
+    let out: Option<std.sys.Output> = try std.sys.Process.run_status(cmd)
+    let .Some(o) = out else { return .None }
+    let words = o.stdout.trim().split(" ")
+    if words.is_empty() || words[0].is_empty() { return .None }
+    .Some(words[0].clone())
+}
+
+fn check_line(ok: bool, text: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let mark = if ok { "✓" } else { "✗" }
+    std.sys.Stdio.write_out("$mark $text\n")?
+}
+
+/// `baton doctor`: 1 when something stops Baton from working.
+pub fn doctor() -> u8
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, std.sys.Stdio, Vault }
+fails { StoreError, std.sys.IoError } {
+    let healthy = true
+    if claude_version() is .Some(v) {
+        let known = v == TESTED_CLAUDE
+        check_line(true, if known { "Claude Code $v" } else { "Claude Code $v (baton đã thử với $TESTED_CLAUDE)" })?
+    } else {
+        check_line(false, "Không tìm thấy lệnh claude")?
+        healthy = false
+    }
+    let paths = settings_paths(config_dir()?, std.sys.Fs.resolve(".")?)
+    let off = hooks_disabled(paths)
+    check_line(!off, if off { "Hook: đang tắt, không theo dõi được quota" } else { "Hook: bật" })?
+    if off { healthy = false }
+    if credential_override(paths) is .Some(found) {
+        check_line(false, "Cài đặt ghi đè account: $found")?
+        healthy = false
+    }
+    for a in load_config()?.accounts {
+        if a.kind == "login" { continue }
+        let secret: Option<str> = try Vault.read(a.id)
+        let ok = secret.is_some()
+        check_line(ok, if ok { "${a.name}: Keychain đọc được" } else { "${a.name}: không đọc được token" })?
+        if !ok { healthy = false }
+    }
+    if healthy { 0 } else { 1 }
+}

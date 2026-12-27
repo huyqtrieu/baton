@@ -40,3 +40,16 @@ test "a token needs exactly one kind" {
     assert kind_of(true, true).is_none()
     assert kind_of(false, false).is_none()
 }
+
+test "an account with an error asks to be checked" {
+    let a = Account { error: "đăng nhập bị từ chối", ..sample("api_key") }
+    assert account_line(a, false, .None, NOW_MS).ends_with("  cần kiểm tra: đăng nhập bị từ chối")
+}
+
+test "the shell function sends only claude's own commands past baton" {
+    let text = shell_function()
+    assert text.contains("mcp|")
+    assert text.contains("command claude \"$@\"")
+    assert text.contains("baton run \"$@\"")
+    assert text.contains("Chưa có baton. Dùng tạm: command claude")
+}

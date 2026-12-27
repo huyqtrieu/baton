@@ -1,0 +1,174 @@
+namespace baton
+
+const STATUS: str = r#"{"session_id":"c1","version":"2.1.358","rate_limits":{"five_hour":{"used_percentage":91.6,"resets_at":100},"seven_day":{"used_percentage":58,"resets_at":900}}}"#
+const TURN: str = r#"{"session_id":"c1"}"#
+
+fn hook_home() -> std.sys.EnvMap fails { std.Malformed } {
+    std.sys.EnvMap.from([("HOME", "/h")])?
+}
+
+fn from(account: str) -> HookFrom { HookFrom { session: "s1", account: account.clone() } }
+
+/// One running session "s1" on the account "a" of this kind.
+fn begin(kind: str) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+    update_config { mut c =>
+        c.accounts.push(Account { id: "a", name: "Work", kind: kind.clone(), created_ms: 0, tail: "" })
+    }?
+    put_session(Session { id: "s1", pid: 1, cwd: "/w", account: "a" })?
+}
+
+fn account_a() -> Account needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError, AccountError } {
+    find_account(load_config()?, "a")?
+}
+
+fn only_session() -> Session needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+    load_sessions()?[0].clone()
+}
+
+test "used percentage becomes what is left" {
+    let q = parse_quota(r#"{"session_id":"c","rate_limits":{"five_hour":{"used_percentage":91.6,"resets_at":100}}}"#, 5)
+    let .Some(got) = q else { assert false; return }
+    assert got.five_hour == .Some(Window { left: 8, resets_at: 100 })
+    assert got.seven_day.is_none()
+    assert got.updated_ms == 5
+}
+
+test "no rate limits means no quota, not zero" {
+    assert parse_quota(r#"{"session_id":"c"}"#, 5).is_none()
+    assert parse_quota(r#"{"session_id":"c","rate_limits":null}"#, 5).is_none()
+    assert parse_quota(r#"{"session_id":"c","rate_limits":{}}"#, 5).is_none()
+    assert parse_quota("not json", 5).is_none()
+}
+
+test "usage outside 0 to 100 is clamped" {
+    let over = parse_quota(r#"{"rate_limits":{"five_hour":{"used_percentage":104,"resets_at":100}}}"#, 5)
+    let under = parse_quota(r#"{"rate_limits":{"five_hour":{"used_percentage":-3,"resets_at":100}}}"#, 5)
+    let .Some(o) = over else { assert false; return }
+    let .Some(u) = under else { assert false; return }
+    assert o.five_hour == .Some(Window { left: 0, resets_at: 100 })
+    assert u.five_hour == .Some(Window { left: 100, resets_at: 100 })
+}
+
+test "a status line stores the quota and the claude version" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(hook_home()?), std.sys.Clock.Test } {
+        begin("token")?
+        assert on_statusline(from("a"), STATUS, 5)?.is_some()
+        let .Some(q) = load_quota("a")? else { assert false; return }
+        assert q.five_hour == .Some(Window { left: 8, resets_at: 100 })
+        let s = only_session()?
+        assert s.claude_version == "2.1.358"
+        assert s.claude_id == "c1"
+        assert s.saw_limits
+        assert s.last_hook_ms == 5
+    }
+}
+
+test "input without rate limits keeps the last quota" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(hook_home()?), std.sys.Clock.Test } {
+        begin("token")?
+        let _ = on_statusline(from("a"), STATUS, 5)?
+        assert on_statusline(from("a"), TURN, 9)?.is_none()
+        let .Some(q) = load_quota("a")? else { assert false; return }
+        assert q.updated_ms == 5
+        assert only_session()?.claude_version == "2.1.358"
+    }
+}
+
+test "an unknown session is ignored" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(hook_home()?), std.sys.Clock.Test } {
+        assert on_statusline(from("a"), STATUS, 5)?.is_none()
+        on_busy(from("a"), TURN, 5)?
+        on_idle(from("a"), TURN, 5)?
+        assert load_quota("a")?.is_none()
+        assert load_sessions()?.is_empty()
+        assert load_config()? == Config.initial()
+    }
+}
+
+test "a new claude session id replaces the old one" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(hook_home()?), std.sys.Clock.Test } {
+        begin("token")?
+        on_start(from("a"), TURN, 1)?
+        on_start(from("a"), r#"{"session_id":"c2","source":"clear"}"#, 2)?
+        assert only_session()?.claude_id == "c2"
+    }
+}
+
+test "a finished turn proves the account" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(hook_home()?), std.sys.Clock.Test } {
+        begin("token")?
+        on_busy(from("a"), TURN, 1)?
+        assert only_session()?.busy
+        on_idle(from("a"), TURN, 7)?
+        let s = only_session()?
+        assert !s.busy
+        assert s.idle_since_ms == 7
+        assert account_a()?.proven
+    }
+}
+
+test "an interrupted turn is idle and proves nothing" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(hook_home()?), std.sys.Clock.Test } {
+        begin("token")?
+        on_busy(from("a"), TURN, 1)?
+        on_interrupted(from("a"), TURN, 7)?
+        assert !only_session()?.busy
+        assert only_session()?.idle_since_ms == 7
+        assert !account_a()?.proven
+    }
+}
+
+test "a refused sign-in is idle, records an error and proves nothing" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(hook_home()?), std.sys.Clock.Test } {
+        begin("token")?
+        on_busy(from("a"), TURN, 1)?
+        on_failed(from("a"), r#"{"session_id":"c1","error":"authentication_failed"}"#, 7)?
+        assert !only_session()?.busy
+        assert !account_a()?.proven
+        assert account_a()?.error == "đăng nhập bị từ chối"
+    }
+}
+
+test "a rate limit or server failure is not an account error" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(hook_home()?), std.sys.Clock.Test } {
+        begin("token")?
+        on_failed(from("a"), r#"{"session_id":"c1","error":"rate_limit"}"#, 7)?
+        on_failed(from("a"), r#"{"session_id":"c1","error":"server_error"}"#, 8)?
+        assert account_a()?.error == ""
+        assert !account_a()?.proven
+    }
+}
+
+test "a good turn clears the error" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(hook_home()?), std.sys.Clock.Test } {
+        begin("token")?
+        on_failed(from("a"), r#"{"session_id":"c1","error":"authentication_failed"}"#, 7)?
+        on_idle(from("a"), TURN, 8)?
+        assert account_a()?.error == ""
+        assert account_a()?.proven
+    }
+}
+
+test "an api key session that shows rate limits is not proven" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(hook_home()?), std.sys.Clock.Test } {
+        begin("api_key")?
+        on_idle(from("a"), TURN, 7)?
+        assert account_a()?.proven
+        assert on_statusline(from("a"), STATUS, 8)?.is_none()
+        on_idle(from("a"), TURN, 9)?
+        assert !account_a()?.proven
+        assert account_a()?.error == "Claude không dùng key này"
+        assert load_quota("a")?.is_none()
+    }
+}
+
+test "the most specific status line of the user wins" {
+    provide { std.sys.MemFs } {
+        std.sys.write_text("/user.json", r#"{"statusLine":{"type":"command","command":"one"}}"#)?
+        std.sys.write_text("/repo.json", r#"{"statusLine":{"type":"command","command":"two"}}"#)?
+        std.sys.write_text("/none.json", "{}")?
+        assert user_status_line(["/user.json", "/none.json"]) == .Some("one")
+        assert user_status_line(["/user.json", "/repo.json", "/none.json"]) == .Some("two")
+        assert user_status_line(["/none.json", "/gone.json"]).is_none()
+    }
+}
