@@ -1,0 +1,61 @@
+import BatonKit
+import Foundation
+
+/// What the app says about an account.
+enum AccountText {
+    struct Life: Equatable {
+        var text: String
+        var level: Level
+    }
+
+    static let noQuota = "Chưa có số liệu"
+
+    static func kind(_ account: Account) -> String {
+        let tail = account.tail.isEmpty ? "" : " …\(account.tail)"
+        return switch account.kind {
+        case .login: "Đăng nhập trong Claude Code"
+        case .token: "Token dài hạn\(tail)"
+        case .apiKey: "API key\(tail), trả tiền theo lượng dùng"
+        }
+    }
+
+    static func life(_ account: Account) -> Life? {
+        guard let days = account.daysLeft else { return nil }
+        if days <= 0 { return Life(text: "Token đã hết hạn, hãy thay token", level: .low) }
+        if days <= 30 { return Life(text: "Token còn \(days) ngày, nên tạo lại", level: .medium) }
+        return Life(text: "Token còn \(days) ngày", level: .good)
+    }
+
+    static func spoken(_ quota: Quota?) -> String {
+        guard let quota else { return noQuota }
+        let five = quota.fiveHour.map { "Còn \($0.left)% trong 5 giờ" } ?? "5 giờ chưa có số liệu"
+        let seven = quota.sevenDay.map { "còn \($0.left)% trong 7 ngày" } ?? "7 ngày chưa có số liệu"
+        return "\(five), \(seven)"
+    }
+
+    static func menuTitle(_ status: Status?, now: Date) -> String {
+        guard let account = status?.activeAccount else { return "--" }
+        if account.kind == .apiKey { return "API" }
+        return account.quota?.live(at: now)?.fiveHour.map { "\($0.left)%" } ?? "--"
+    }
+}
+
+extension Account {
+    /// The main login belongs to Claude Code, so Baton holds no secret for it.
+    var hasSecret: Bool { kind != .login }
+}
+
+extension Status {
+    var activeAccount: Account? { accounts.first { $0.id == active } }
+    var backupAccount: Account? { accounts.first { $0.id == backupKey && $0.kind == .apiKey } }
+    var newestEvents: [Event] { events.sorted { $0.atMs > $1.atMs } }
+
+    func accountName(_ id: String) -> String { accounts.first { $0.id == id }?.name ?? "Account đã xóa" }
+
+    /// Why an account can not be removed, or nil when it can.
+    func removalBlock(_ account: Account) -> String? {
+        if !account.hasSecret { return "Không xóa được account chính" }
+        if account.id == active { return "Đang dùng, hãy chọn account khác trước khi xóa" }
+        return nil
+    }
+}

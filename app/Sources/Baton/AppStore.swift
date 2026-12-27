@@ -1,0 +1,114 @@
+import BatonKit
+import Foundation
+import Observation
+
+/// The only state shared by the window, the settings and the menu bar.
+@MainActor @Observable
+final class AppStore {
+    enum Request: Hashable {
+        case use(String), add, replace(String), rename(String), remove(String), warning, auto
+    }
+
+    static let unknownFailure = "Không gọi được lõi Baton. Hãy thử lại."
+
+    /// The last good answer. It is out of date while `loadError` is set.
+    private(set) var status: Status?
+    private(set) var loadedAt: Date?
+    private(set) var loadError: String?
+    /// The last failure of an action that has no form of its own.
+    private(set) var actionError: String?
+    /// Moves on its own, so ages and passed resets show without a new answer.
+    private(set) var now = Date()
+    private var running: Set<Request> = []
+
+    var isStale: Bool { loadError != nil }
+
+    @ObservationIgnored private let core: any Core
+    @ObservationIgnored private var asked = 0
+    @ObservationIgnored private var answered = 0
+
+    init(core: any Core) { self.core = core }
+
+    func isRunning(_ request: Request) -> Bool { running.contains(request) }
+    func dismissActionError() { actionError = nil }
+
+    /// Reloads on every change until cancelled, and listens again if the core stops telling.
+    func follow() async {
+        while !Task.isCancelled {
+            for await _ in core.changes() { await refresh() }
+            try? await Task.sleep(for: .seconds(5))
+        }
+    }
+
+    func keepTime() async {
+        while !Task.isCancelled {
+            now = Date()
+            try? await Task.sleep(for: .seconds(20))
+        }
+    }
+
+    func refresh() async {
+        asked += 1
+        let mine = asked
+        var answer: Status?
+        var problem: String?
+        do {
+            let loaded = try await core.status()
+            if loaded.version > 1 {
+                problem = "Dữ liệu thuộc bản Baton mới hơn. Hãy cập nhật app."
+            } else {
+                answer = loaded
+            }
+        } catch {
+            problem = Self.sentence(error)
+        }
+        // A slow old answer must not cover a newer one.
+        guard mine > answered else { return }
+        answered = mine
+        loadError = problem
+        now = Date()
+        if let answer {
+            status = answer
+            loadedAt = now
+        }
+    }
+
+    @discardableResult
+    func use(_ id: String) async -> Bool { await runShowingError(.use(id)) { try await $0.use(id) } }
+
+    @discardableResult
+    func remove(_ id: String) async -> Bool { await runShowingError(.remove(id)) { try await $0.remove(id) } }
+
+    // The calls below return the sentence to show next to their own form, or nil when done.
+
+    func add(name: String, kind: AccountKind, secret: String, created: Date?) async -> String? {
+        await run(.add) { try await $0.add(name: name, kind: kind, secret: secret, created: created) }
+    }
+
+    func replaceSecret(of id: String, with secret: String) async -> String? {
+        await run(.replace(id)) { try await $0.replaceSecret(of: id, with: secret) }
+    }
+
+    func rename(_ id: String, to name: String) async -> String? { await run(.rename(id)) { try await $0.rename(id, to: name) } }
+    func setWarning(left: Int) async -> String? { await run(.warning) { try await $0.setWarning(left: left) } }
+    func setAuto(on: Bool, left: Int?) async -> String? { await run(.auto) { try await $0.setAuto(on: on, left: left) } }
+
+    private func runShowingError(_ request: Request, _ body: (any Core) async throws -> Void) async -> Bool {
+        guard !isRunning(request) else { return false }
+        actionError = await run(request, body)
+        return actionError == nil
+    }
+
+    /// The request counts as running until the new state is loaded, so a control never shows the old value as done.
+    private func run(_ request: Request, _ body: (any Core) async throws -> Void) async -> String? {
+        guard running.insert(request).inserted else { return "Đang làm, hãy đợi một chút." }
+        defer { running.remove(request) }
+        var problem: String?
+        do { try await body(core) } catch { problem = Self.sentence(error) }
+        await refresh()
+        return problem
+    }
+
+    /// Only the core's own sentences are fit to show.
+    private static func sentence(_ error: any Error) -> String { (error as? CoreError)?.message ?? unknownFailure }
+}

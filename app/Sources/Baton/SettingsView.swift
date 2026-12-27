@@ -1,0 +1,135 @@
+import BatonKit
+import SwiftUI
+
+struct SettingsView: View {
+    @Environment(AppStore.self) private var store
+
+    var body: some View {
+        Group {
+            if let status = store.status {
+                SettingsForm(status: status)
+            } else {
+                ContentUnavailableView(
+                    "Chưa đọc được cài đặt", systemImage: "exclamationmark.triangle", description: Text(store.loadError ?? "Đang đọc…"))
+            }
+        }
+        .frame(width: 500)
+        .fixedSize(horizontal: false, vertical: true)
+        .navigationTitle("Cài đặt")
+    }
+}
+
+private struct SettingsForm: View {
+    @Environment(AppStore.self) private var store
+    var status: Status
+
+    @State private var confirming = PreviewOptions.confirmsAuto
+    @State private var problem: String?
+    @FocusState private var toggleFocused: Bool
+
+    var body: some View {
+        Form {
+            if let shown = problem ?? store.loadError {
+                Label(shown, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
+            }
+            Section {
+                ThresholdRow(
+                    title: "Cảnh báo khi còn", note: "Cho cả khung 5 giờ và 7 ngày",
+                    value: status.thresholdLeft, range: 1...50, isRunning: store.isRunning(.warning)
+                ) { problem = await store.setWarning(left: $0) }
+            }
+            Section {
+                Toggle(isOn: Binding(get: { status.autoSwitch }, set: { $0 ? (confirming = true) : set(on: false) })) {
+                    Text("Tự dùng API key cho phiên mới")
+                    Text(note)
+                }
+                .focused($toggleFocused)
+                .disabled(!status.autoSwitch && status.backupAccount == nil || store.isRunning(.auto))
+                if status.autoSwitch {
+                    ThresholdRow(
+                        title: "Dùng API key khi còn", note: "Chỉ tính khung 5 giờ, không cao hơn mức cảnh báo",
+                        value: status.autoLeft, range: 1...max(1, status.thresholdLeft), isRunning: store.isRunning(.auto)
+                    ) { problem = await store.setAuto(on: true, left: $0) }
+                }
+            } footer: {
+                Text("Baton không bao giờ tự chuyển sang subscription khác.").frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .formStyle(.grouped)
+        .confirmationDialog("Tự dùng API key và tốn tiền?", isPresented: $confirming) {
+            Button("Bật") { set(on: true) }
+            Button("Hủy", role: .cancel) {}
+        } message: {
+            Text("Khi khung 5 giờ còn \(status.autoLeft)% trở xuống, phiên mới sẽ dùng \(status.backupAccount?.name ?? "API key") đến giờ reset và tính tiền theo lượng dùng. Baton không giới hạn được số tiền: hãy đặt hạn mức chi tiêu trong Claude Console.")
+        }
+    }
+
+    private var note: String {
+        guard let key = status.backupAccount else { return "Chưa có API key. Hãy thêm một API key ở màn hình Tài khoản trước." }
+        return "Khi gần hết quota 5 giờ, phiên mới dùng \(key.name) đến giờ reset. Tốn tiền."
+    }
+
+    private func set(on: Bool) {
+        Task {
+            problem = await store.setAuto(on: on, left: nil)
+            toggleFocused = true
+        }
+    }
+}
+
+/// A percentage that is sent once the user stops changing it.
+private struct ThresholdRow: View {
+    var title: String
+    var note: String
+    var value: Int
+    var range: ClosedRange<Int>
+    var isRunning: Bool
+    var save: (Int) async -> Void
+
+    @State private var draft: Int
+    @FocusState private var focused: Bool
+
+    init(title: String, note: String, value: Int, range: ClosedRange<Int>, isRunning: Bool, save: @escaping (Int) async -> Void) {
+        self.title = title
+        self.note = note
+        self.value = value
+        self.range = range
+        self.isRunning = isRunning
+        self.save = save
+        _draft = State(initialValue: value)
+    }
+
+    var body: some View {
+        LabeledContent {
+            HStack(spacing: 6) {
+                Text("\(draft)%").monospacedDigit()
+                Stepper(title, value: $draft, in: range)
+                    .labelsHidden()
+                    .focused($focused)
+                    .accessibilityValue("\(draft)%")
+            }
+        } label: {
+            Text(title)
+            Text(note)
+        }
+        .disabled(isRunning)
+        .task(id: draft) {
+            guard draft != value else { return }
+            try? await Task.sleep(for: .milliseconds(600))
+            if !Task.isCancelled { send() }
+        }
+        .onChange(of: value) { draft = value }
+        // Closing the window must not lose a change that was still waiting.
+        .onDisappear { if draft != value && !isRunning { send() } }
+    }
+
+    private func send() {
+        let wanted = draft
+        let hadFocus = focused
+        Task {
+            await save(wanted)
+            draft = value
+            if hadFocus { focused = true }
+        }
+    }
+}

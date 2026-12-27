@@ -1,0 +1,41 @@
+import AppKit
+import SwiftUI
+
+@main
+struct BatonApp: App {
+    @NSApplicationDelegateAdaptor private var delegate: AppDelegate
+    @State private var store: AppStore
+
+    init() {
+        let store = AppStore(core: CoreFactory.make())
+        _store = State(initialValue: store)
+        Task { await store.follow() }
+        Task { await store.keepTime() }
+    }
+
+    var body: some Scene {
+        SwiftUI.Window("Baton", id: "main") {
+            RootView()
+                .environment(store)
+                .environment(\.locale, Locale(identifier: "vi_VN"))
+        }
+        .defaultSize(width: 860, height: 640)
+
+        Settings {
+            SettingsView()
+                .environment(store)
+                .environment(\.locale, Locale(identifier: "vi_VN"))
+        }
+
+        MenuBarExtra {
+            MenuBarContent().environment(store)
+        } label: {
+            MenuBarLabel().environment(store)
+        }
+    }
+}
+
+/// Closing the window leaves the menu bar item running.
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+}

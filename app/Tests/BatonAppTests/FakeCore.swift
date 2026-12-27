@@ -1,0 +1,51 @@
+import BatonKit
+import Foundation
+
+/// A core driven by the test: it answers from `current`, or waits for `answer` when `manual` is on.
+@MainActor
+final class FakeCore: Core {
+    var current = Status(active: "main", accounts: [Account(id: "main", name: "Account chính", kind: .login)])
+    var failure: (any Error)?
+    var manual = false
+    private(set) var calls: [String] = []
+    private(set) var waiting: [CheckedContinuation<Status, any Error>] = []
+    private nonisolated let feed = AsyncStream<Void>.makeStream()
+
+    nonisolated init() {}
+
+    nonisolated func changes() -> AsyncStream<Void> { feed.stream }
+    nonisolated func emit() { feed.continuation.yield() }
+
+    func status() async throws -> Status {
+        calls.append("status")
+        if manual { return try await withCheckedThrowingContinuation { waiting.append($0) } }
+        if let failure { throw failure }
+        return current
+    }
+
+    private func act(_ call: String) throws {
+        calls.append(call)
+        if let failure { throw failure }
+    }
+
+    func use(_ id: String) async throws {
+        try act("use \(id)")
+        current.active = id
+    }
+    func add(name: String, kind: AccountKind, secret: String, created: Date?) async throws { try act("add \(name) \(kind.rawValue)") }
+    func replaceSecret(of id: String, with secret: String) async throws { try act("replace \(id)") }
+    func rename(_ id: String, to name: String) async throws { try act("rename \(id) \(name)") }
+    func remove(_ id: String) async throws { try act("remove \(id)") }
+    func setWarning(left: Int) async throws { try act("warn \(left)") }
+    func setAuto(on: Bool, left: Int?) async throws { try act("auto \(on) \(left.map(String.init) ?? "-")") }
+}
+
+/// Lets other main-actor tasks run until `condition` holds.
+@MainActor
+func eventually(_ condition: () -> Bool) async -> Bool {
+    for _ in 0..<2000 {
+        if condition() { return true }
+        try? await Task.sleep(for: .milliseconds(1))
+    }
+    return condition()
+}
