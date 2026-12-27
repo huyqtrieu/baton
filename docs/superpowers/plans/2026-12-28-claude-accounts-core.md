@@ -4,7 +4,7 @@
 
 **Goal:** Công cụ dòng lệnh `baton` quản lý nhiều Claude account, mở Claude đúng account, theo dõi quota, cảnh báo, và tự dùng API key cho phiên mới khi gần hết quota.
 
-**Architecture:** `baton run` chạy `claude` là tiến trình con dùng chung terminal và gắn status line cùng hook riêng cho phiên đó qua `--settings`. Hook ghi quota và trạng thái vào file; `baton run` đọc file để theo dõi phiên. Chuyển phiên **đang chạy** nằm ở kế hoạch riêng. Kế hoạch này gồm bản A (chọn account, xem quota) và bản B (cảnh báo, phiên mới tự dùng API key). Dashboard và MCP dùng lại các hàm này ở kế hoạch sau.
+**Architecture:** `baton run` chạy `claude` là tiến trình con dùng chung terminal và gắn status line cùng hook riêng cho phiên đó qua `--settings`. Hook ghi quota và trạng thái vào file; `baton run` đọc file để theo dõi phiên. Chuyển phiên **đang chạy** nằm ở kế hoạch riêng. Kế hoạch này gồm bản A (chọn account, xem quota) và bản B (cảnh báo, phiên mới tự dùng API key). App native và MCP dùng lại các hàm này ở kế hoạch sau.
 
 **Tech Stack:** Blood 0.0.25 (chỉ `std`), Claude Code 2.1.358 trở lên, `security` và `osascript` của macOS, sh cho test đầu cuối.
 
@@ -15,7 +15,7 @@
 | # | Phạm vi | Khi nào viết |
 |---|---|---|
 | **1. Core (file này)** | Mọi bản thử, account, chạy Claude, quota, cảnh báo, API key cho phiên mới | Bây giờ |
-| 2. Dashboard | Server trên máy, giao diện theo bản mẫu, chi phí API ước tính (spec 4.7, 4.8) | Sau bản A, khi thử nghiệm S5 đạt |
+| 2. App native | `Baton.app` bằng SwiftUI/AppKit gọi lõi qua `--json`, biểu tượng thanh menu, chi phí API ước tính (spec 4.7, 4.8) | Sau bản A, bắt đầu bằng bản thử app gọi `baton` |
 | 3. MCP | Profile, project, GitHub/Jira/Slack/Gmail/tùy chỉnh (spec 4.6) | Sau Task 2 và bản A |
 | 4. Chuyển phiên đang chạy | Bản nháp: `2026-12-28-claude-accounts-switching-DRAFT.md` | Sau S3 và bản B |
 
@@ -28,7 +28,7 @@ Kế hoạch 2, 3 và 4 phụ thuộc kết quả bản thử, nên chưa viết
 | A | 3 đến 7 | Thêm account, chọn account, mở Claude, xem quota | S2, S4; S1 cho quota của token |
 | B | 8, 9 | Cảnh báo; phiên **mới** tự dùng API key khi gần hết quota | S1 cho token |
 | C | Kế hoạch 4 | Chuyển phiên **đang chạy** | S3, bản B |
-| D | Kế hoạch 2 | Dashboard | S5, bản A |
+| D | Kế hoạch 2 | App native | Bản A |
 | E1, E2, E3 | Kế hoạch 3 | Profile với GitHub và Jira; rồi Slack, Notion, tùy chỉnh; rồi Gmail | Task 2, bản A |
 
 Sau bản B, hỏi người dùng làm C hay D và E1 trước. Đề xuất D và E1, vì C rủi ro kỹ thuật cao nhất. Nói rõ khi hỏi: làm D trước C thì màn hình Phiên đang chạy chỉ để xem và nút Dùng chỉ áp dụng cho phiên mới; làm D trước E1 thì ẩn Project và Profile MCP.
@@ -241,7 +241,7 @@ test "a secret is checked against its kind and only its tail is kept" {
 - [ ] **Step 2: Chạy.** Run: `blood test vault_tests.blood main_tests.blood`. Expected: FAIL.
 - [ ] **Step 3: Viết `vault.blood`.**
   - Hỏi bí mật bằng `std.sys.Tty.prompt_no_echo`, `check_secret` xong mới gọi `Vault.write`.
-  - `write`: chạy `security -i`, gửi lệnh `add-generic-password -U` qua stdin, không qua tham số. Dashboard ở kế hoạch 2 dùng lại hàm này.
+  - `write`: chạy `security -i`, gửi lệnh `add-generic-password -U` qua stdin, không qua tham số. App ở kế hoạch 2 dùng lại hàm này.
   - `read`: `security find-generic-password -a $USER -s baton-<id> -w`, mã thoát 44 là `Missing`, khác 0 là `Denied`.
   - `check_secret`: tiền tố `sk-ant-oat` cho token, `sk-ant-api` cho API key; chỉ nhận `A-Z a-z 0-9 _ -`, nên an toàn khi đưa vào `security -i`.
 - [ ] **Step 4: Viết các hàm account và lệnh** trong `main.blood` bằng `cli.Command`:

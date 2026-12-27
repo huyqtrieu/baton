@@ -1,11 +1,11 @@
 # Claude Accounts: bản thiết kế
 
-Trạng thái: chờ duyệt. Ngày: 2026-12-27 (bản 9, đã qua ba lượt soát theo vai). Bản mẫu bấm được: `2026-12-27-claude-accounts-mockup.html` (cùng thư mục).
+Trạng thái: phần lõi đang xây; phần giao diện native (bản 10, 2026-12-28) chờ duyệt. Bản mẫu bấm được, dùng làm chuẩn bố cục: `2026-12-27-claude-accounts-mockup.html` (cùng thư mục).
 
 **[Bạn]**: người dùng đã nói hoặc đã chốt. **[Đề xuất]**: quyết định của người viết, có thể đổi.
 
 ## 1. Mục đích
-**[Bạn]** Một lập trình viên tự trả tiền cho nhiều Claude account với email khác nhau: 1 account đăng nhập sẵn trong Claude Code, nhiều token dài hạn (`claude setup-token`) và 1 API key. Cần một app chạy trên máy, viết bằng Blood, để thêm nhiều account rồi dùng, cảnh báo khi gần hết quota, chuyển account, và quản lý MCP Jira, GitHub, Gmail, Slack, Notion và MCP tùy chỉnh theo từng client.
+**[Bạn]** Một lập trình viên tự trả tiền cho nhiều Claude account với email khác nhau: 1 account đăng nhập sẵn trong Claude Code, nhiều token dài hạn (`claude setup-token`) và 1 API key. Cần một app macOS native (giao diện SwiftUI/AppKit, không dùng web), lõi viết bằng Blood, để thêm nhiều account rồi dùng, cảnh báo khi gần hết quota, chuyển account, và quản lý MCP Jira, GitHub, Gmail, Slack, Notion và MCP tùy chỉnh theo từng client.
 
 **[Bạn]** Không quan tâm Claude account nào dùng cho project nào. Riêng MCP thì mỗi project dùng một profile.
 
@@ -14,33 +14,35 @@ Thành công: nhìn một màn hình là biết đang dùng account nào và cò
 ## 2. Phạm vi
 Có: danh sách account; một account "đang dùng"; mở Claude bằng account đó; quota 5 giờ và 7 ngày; cảnh báo; chuyển tay; tự chuyển sang API key; lịch sử chuyển; profile MCP và gắn project với profile.
 
-Không có trong bản đầu: gắn Claude account với project, tự tạo token, chợ MCP có sẵn để tìm và cài, đồng bộ nhiều máy, cửa sổ macOS riêng, Windows và Linux.
+Không có trong bản đầu: gắn Claude account với project, tự tạo token, chợ MCP có sẵn để tìm và cài, đồng bộ nhiều máy, App Store, Windows và Linux.
 
 Không được xảy ra:
 - **[Bạn]** Đổi account làm ảnh hưởng phiên đang chạy khi người dùng chưa đồng ý.
 - Project của client này thấy Jira, Gmail hoặc Slack của client khác.
 - App tự xoay vòng giữa các subscription. Tự động **chỉ** chuyển sang API key; sang subscription khác luôn do người dùng bấm.
-- Token, key hoặc secret nằm trong file, log, tham số dòng lệnh, hay được gửi ngược về trang web.
+- Token, key hoặc secret nằm trong file, log, tham số dòng lệnh, hay được lõi gửi ngược về giao diện.
 - App tự tiêu tiền API khi người dùng chưa bật tự chuyển.
 - App sửa `~/.claude/settings.json` hoặc đăng nhập của account chính.
 
 ## 3. Các cách đã cân nhắc
 | Cách | Được | Mất |
 |---|---|---|
-| **1. Lõi Blood, giao diện web chạy trên máy** (chọn) | Giữ gần nguyên bản mẫu, ít rủi ro | Mở trong tab trình duyệt |
+| **1. Lõi Blood, app SwiftUI/AppKit** (chọn) | App macOS thật: Liquid Glass, thanh menu, thông báo và phím tắt của hệ thống; không cần server | Hai ngôn ngữ; cần Xcode để build |
+| 1b. Lõi Blood, giao diện web chạy trên máy | Giữ nguyên bản mẫu HTML | Mở trong trình duyệt, phải bảo vệ server; người dùng đã loại ngày 2026-12-28 |
 | 2. Lõi Blood, cửa sổ riêng bằng `pkg/ui` | Giống app thật | Chưa biết có vẽ được như bản mẫu không |
 | 3. Proxy tráo token theo từng request | Đổi ngầm, không mở lại phiên | Token đi qua lớp trung gian; đã loại |
 | 4. Mỗi account một `CLAUDE_CONFIG_DIR`, đăng nhập đầy đủ | Cách Anthropic có tài liệu, nhiều khả năng có quota | Cài đặt, lịch sử và MCP tách riêng từng account. Là phương án dự phòng nếu token không trả về quota |
 | 5. Dùng CCS cho account | Có sẵn: nhiều account, quota, dashboard | Không thấy có profile MCP theo project; tự đổi account đi qua proxy. Là phương án dự phòng nếu cách 4 cũng không được |
 
-**[Đề xuất]** Cách 1. Người dùng đã chốt giao diện dashboard, còn việc nó chạy trong trình duyệt là đề xuất. Lõi tách khỏi giao diện để sau này thêm cách 2.
+**[Bạn]** Cách 1: giao diện là app native bằng SwiftUI/AppKit, không dùng web. **[Đề xuất]** Mọi quy tắc nằm trong lõi Blood; app chỉ hiển thị và gọi lõi.
 
 ## 4. Các phần
-Một file chạy tên `baton` **[Đề xuất]**:
+`Baton.app` (SwiftUI) và một file chạy tên `baton` (Blood) nằm sẵn trong app **[Đề xuất]**:
 
 | Lệnh | Việc |
 |---|---|
-| `baton` | Bật server trên máy, mở dashboard |
+| `baton` | Mở `Baton.app` |
+| `baton status --json` | Lệnh cho app: account, quota, phiên, cài đặt trong một lần đọc |
 | `baton run [tham số claude]` | Chạy Claude trong thư mục hiện tại bằng account đang dùng |
 | `baton mcp-header <tên>` | Lệnh nội bộ để Claude Code lấy token Jira hoặc GitHub lúc kết nối |
 | `baton mcp-exec <tên>` | Lệnh nội bộ để chạy MCP tùy chỉnh kèm biến bí mật |
@@ -52,7 +54,7 @@ Một file chạy tên `baton` **[Đề xuất]**:
 - `~/.local/state/baton/`: quota từng account, phiên đang chạy, lịch sử chuyển.
 - Token và key: Keychain, tên `baton-<account>`, ghi bằng `security -i` qua stdin.
 - Ghi file tạm rồi đổi tên, quyền 0600. File có số phiên bản; gặp phiên bản mới hơn thì chỉ đọc, không ghi.
-- Chỉ `baton run` thực hiện việc chuyển. Dashboard và lệnh khác chỉ ghi yêu cầu.
+- Chỉ `baton run` thực hiện việc chuyển. App và lệnh khác chỉ ghi yêu cầu.
 - Bản cài nằm theo phiên bản trong `~/.local/share/baton`, có quay lại bản trước, gỡ cài đặt và `baton doctor`.
 
 ### 4.2 `baton run`
@@ -75,7 +77,7 @@ Một file chạy tên `baton` **[Đề xuất]**:
 - Nhiều phiên có thể chạy cùng lúc bằng các account khác nhau.
 
 ### 4.5 Cảnh báo và tự chuyển
-- Ngưỡng **cảnh báo** mặc định là còn 10%, ngưỡng **tự chuyển** riêng mặc định là còn 5% và không lớn hơn ngưỡng cảnh báo. Cảnh báo tính cho cả khung 5 giờ và 7 ngày; mỗi khung báo một lần cho đến khi reset. Thông báo macOS gửi từ hook nên vẫn chạy khi đã đóng dashboard.
+- Ngưỡng **cảnh báo** mặc định là còn 10%, ngưỡng **tự chuyển** riêng mặc định là còn 5% và không lớn hơn ngưỡng cảnh báo. Cảnh báo tính cho cả khung 5 giờ và 7 ngày; mỗi khung báo một lần cho đến khi reset. Thông báo macOS gửi từ hook nên vẫn chạy khi đã đóng app.
 - **Tự chuyển mặc định tắt**, chỉ theo khung **5 giờ**. Khi bật có hai mức: (1) phiên **mở mới** dùng API key dự phòng đến giờ reset; (2) phiên **đang chạy** cũng chuyển sau khi xong lượt, có công tắc riêng, mặc định tắt, chỉ khi bản thử cho thấy Claude Code cho phép êm. Khung 7 ngày chỉ cảnh báo, vì tự chuyển có thể tốn tiền nhiều ngày liền. **[Đề xuất]**
 - Người dùng chọn account trong lúc đang hỏi thì lựa chọn đó thắng.
 - Mức (2): khi phiên **rảnh**, hiện hộp thoại 30 giây có Hủy và Chuyển ngay, nói rõ sẽ tốn tiền và mất chữ đang gõ. Người dùng gửi thêm yêu cầu thì đợi hết lượt mới. Hủy áp dụng cho mọi phiên của account đó đến lúc reset.
@@ -133,7 +135,7 @@ Cách làm:
 - Client chặn kết nối thì app hiện lỗi, không tìm cách vượt qua.
 
 ### 4.7 Giao diện
-**[Bạn]** Theo ngôn ngữ thiết kế mới nhất của Apple, dễ dùng. Bản mẫu là chuẩn; trang `2026-12-27-claude-accounts-review.html` gom mọi màn hình để duyệt.
+**[Bạn]** App native bằng SwiftUI/AppKit, theo ngôn ngữ thiết kế mới nhất của Apple, dễ dùng. Bản mẫu là chuẩn về bố cục và nội dung, còn nút, danh sách, sidebar, bảng chọn dùng thành phần của hệ thống; trang `2026-12-27-claude-accounts-review.html` gom mọi màn hình để duyệt.
 
 | Màn hình | Việc chính |
 |---|---|
@@ -147,13 +149,15 @@ Cách làm:
 - Quota hiển thị là phần **còn lại**. Vòng ngoài 5 giờ, vòng trong 7 ngày. Xanh khi còn nhiều, cam từ 40% trở xuống, đỏ khi chạm ngưỡng. Luôn kèm con số, không chỉ dựa vào màu.
 - Sidebar sát mép, toolbar liền khối. Hiệu ứng trong mờ chỉ dùng cho điều hướng, không dùng cho nội dung.
 - Sáng/tối theo macOS, dùng được bằng bàn phím, tôn trọng cài đặt giảm chuyển động và giảm trong suốt.
-- **[Đề xuất]** Mở thành cửa sổ riêng bằng chế độ app của Chrome nếu máy có, nếu không thì mở tab thường. Không vẽ ba nút cửa sổ giả như trong bản mẫu.
+- **[Đề xuất]** SwiftUI cho mọi màn hình. AppKit chỉ dùng khi SwiftUI không làm được, ví dụ chỉnh cửa sổ hoặc thanh menu.
+- **[Đề xuất]** Thêm biểu tượng trên thanh menu: quota còn lại của account đang dùng, bấm vào để đổi account.
+- **[Đề xuất]** Yêu cầu macOS 26 trở lên, là bản đầu có Liquid Glass.
 - Account chưa có số liệu thì ghi rõ. Số cũ kèm giờ cập nhật; qua giờ reset thì không hiện số cũ nữa.
 - Token dài hạn: hỏi ngày tạo, tính hạn 1 năm, nhắc khi còn 30 ngày.
 - Đổi tên, thay token, xóa account. Không xóa được account đang dùng trước khi chọn account khác.
 - Chi phí API là ước tính từ các phiên chạy qua app.
 
-**Phải bổ sung vào bản mẫu trước kế hoạch 2:**
+**Bản mẫu còn thiếu, app phải có:**
 - Cảnh báo cho mọi account đang có phiên chạy, không chỉ account đang chọn, kèm tên phiên.
 - Phiên: đang chờ chuyển (có Hủy), kẹt giữa lượt (có Chuyển ngay), chuyển lỗi; hỏi xác nhận trước khi đổi account của một phiên; "Tạm dùng API key đến 15:40".
 - Account: Đổi tên, Thay token, Xóa; token sắp hết hạn được làm nổi bật; token bị từ chối.
@@ -162,11 +166,13 @@ Cách làm:
 - Ghi rõ account đang chọn chỉ áp dụng cho phiên mở qua `baton`, kèm lệnh `baton run` và cách bật hàm `claude` trong shell.
 - Giữ vị trí con trỏ bàn phím sau mỗi thao tác, đặt tên cho hộp thoại, không đọc đếm ngược mỗi giây.
 
-### 4.8 An toàn của trang web trên máy
-Chỉ nghe ở `127.0.0.1`, cổng và khóa ngẫu nhiên mỗi lần bật, kiểm tra `Host` và `Origin`. Token chỉ gửi một chiều khi lưu; server chỉ trả về 3 ký tự cuối.
-- Link mở app chứa mã dùng một lần, đổi lấy cookie `HttpOnly; SameSite=Strict`, rồi xóa khỏi thanh địa chỉ. Mọi API khác, kể cả đọc, đều cần cookie.
-- Kiểm tra đúng `Host` kèm cổng và đúng `Origin`; chỉ nhận JSON; không bật CORS. CSP chặt, `frame-ancestors 'none'`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`.
-- Tên account, repo, MCP hiển thị dạng văn bản, không ghép vào HTML.
+### 4.8 App nói chuyện với lõi
+**[Đề xuất]** Không có server và không mở cổng mạng nào.
+- App chạy file `baton` nằm trong chính nó, với tham số riêng lẻ, không qua shell. Kết quả đọc bằng `--json`, có số phiên bản; lệnh lỗi trả mã lỗi và một câu tiếng Việt.
+- Token và key chỉ đi một chiều qua stdin của `baton`, không qua tham số. Lõi chỉ trả về 3 ký tự cuối. App không tự đọc Keychain và không giữ token sau khi gửi.
+- App theo dõi thư mục trạng thái để cập nhật ngay khi quota hoặc phiên đổi, rồi gọi lại `baton status --json`. App không tự đọc hay ghi các file đó.
+- App không chạy trong sandbox, vì phải gọi `claude`, `gh` và `security`. Ký để chạy trên máy này; phát hành cho người khác cần ký và công chứng riêng.
+- Đăng nhập MCP vẫn mở trang của Jira, Slack... trong trình duyệt, vì đó là cách các dịch vụ này cho đăng nhập.
 
 ## 5. Giới hạn đã biết
 - Claude Code chỉ báo quota của phiên đang chạy, sau phản hồi đầu tiên. Account nghỉ chỉ có số lần cuối.
@@ -194,12 +200,12 @@ Chỉ nghe ở `127.0.0.1`, cổng và khóa ngẫu nhiên mỗi lần bật, ki
 | Claude có hỏi xác nhận khi gặp API key lần đầu không? | Hướng dẫn xác nhận khi thêm key; chưa xong thì chưa cho bật tự chuyển |
 | `--settings` có gắn được status line và hook cho riêng một phiên không? | Hỏi người dùng trước khi sửa cài đặt chung |
 | Blood có chạy được `claude` dùng chung terminal, dừng và mở lại không? | Dùng script shell nhỏ cho phần này |
-| Blood có chạy được server web nhỏ và JSON trên macOS không? | Hỏi người dùng: Blood là yêu cầu, không tự đổi ngôn ngữ |
+| App SwiftUI có gọi được `baton` nằm trong app, đọc JSON và gửi token qua stdin không? | Hỏi người dùng trước khi đổi cách nối |
 
 Bản thử dùng xong bỏ. Compiler Blood chưa có trong PATH; hỏi người dùng trước khi cài.
 
 ## 7. Kiểm thử
-- Tự động với `claude` giả: chọn biến môi trường, không đụng phiên đang chạy khi đổi account, ngưỡng và báo một lần, chuyển tạm rồi trở lại, JSON thiếu trường, lệnh MCP được gọi đúng thư mục và đúng profile, token không lọt ra file, log hay phản hồi server.
+- Tự động với `claude` giả: chọn biến môi trường, không đụng phiên đang chạy khi đổi account, ngưỡng và báo một lần, chuyển tạm rồi trở lại, JSON thiếu trường, lệnh MCP được gọi đúng thư mục và đúng profile, token không lọt ra file, log hay JSON trả cho app.
 - Thử tay với account và MCP thật: người dùng tự nhập token và đăng nhập.
 
 ## 8. Để người xây quyết
