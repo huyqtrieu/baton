@@ -1,0 +1,13 @@
+#!/bin/sh
+# Fake Claude Code: logs the credential it got and its arguments, then waits for $FAKE_EXIT.
+cred=
+[ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] && cred="$cred CLAUDE_CODE_OAUTH_TOKEN"
+[ -n "$ANTHROPIC_API_KEY" ] && cred="$cred ANTHROPIC_API_KEY"
+[ -n "$ANTHROPIC_AUTH_TOKEN" ] && cred="$cred ANTHROPIC_AUTH_TOKEN"
+printf 'pid=%s cred=%s account=%s session=%s args=%s\n' "$$" "${cred:- none}" "$BATON_ACCOUNT" "$BATON_SESSION" "$*" >> "$FAKE_LOG"
+trap 'echo int >> "$FAKE_LOG"' INT
+trap 'echo term >> "$FAKE_LOG"; exit 143' TERM
+trap 'echo hup >> "$FAKE_LOG"; exit 129' HUP
+[ -z "$FAKE_RAW" ] || stty raw -echo
+while [ ! -f "$FAKE_EXIT" ]; do sleep 0.05; done
+exit "$(cat "$FAKE_EXIT")"

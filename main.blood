@@ -9,6 +9,12 @@ const MAX_SECRET: u64 = 512
 pub enum Baton {
     /// Thêm, xem và sửa account
     Account(AccountCommand)
+    /// Mở Claude trong thư mục này bằng account đang dùng
+    Run {
+        /// Tham số chuyển nguyên cho Claude
+        @cli.Command(positional: true, trailing_var_arg: true)
+        args: Vec<str>
+    }
     /// Chọn account cho các phiên mới
     Use {
         @cli.Command(positional: true)
@@ -146,10 +152,11 @@ fails { StoreError, AccountError, VaultError, std.sys.IoError, std.Malformed, st
 }
 
 fn run_command(cmd: Baton) -> u8
-needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.Tty, Vault }
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.Tty, std.sys.Process, std.sys.Signals, Vault }
 fails { StoreError, AccountError, VaultError, std.sys.IoError, std.Malformed, std.os.Errno } {
     match cmd {
         .Account(sub) => run_account(sub)?
+        .Run { args } => run(args)?
         .Use { name } => {
             let a = find_account(load_config()?, name)?
             use_account(a.id)?
@@ -161,7 +168,7 @@ fails { StoreError, AccountError, VaultError, std.sys.IoError, std.Malformed, st
 
 /// Runs a command and turns every failure into one sentence that says what to do.
 fn answer(cmd: Baton) -> u8
-needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.Tty, Vault } {
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.Tty, std.sys.Process, std.sys.Signals, Vault } {
     let problem = try { return run_command(cmd)? } catch {
         StoreError.Corrupt { path } => "File bị hỏng, hãy sửa hoặc xóa: $path"
         StoreError.TooNew { path, found } => "File thuộc bản Baton mới hơn (phiên bản $found): $path"
@@ -186,6 +193,9 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Random, std.sys.Stdio, s
 
 pub fn main() -> u8 {
     provide { std.sys.Host, Vault.Keychain } {
+        let args = std.os.args()
+        // Claude's own options must reach Claude untouched, so `run` is not parsed here.
+        if args.len() > 0 && args[0] == "run" { return answer(Baton.Run { args: args.slice(1, args.len()) }) }
         cli.run_as<Baton>("baton", "", { cmd => answer(cmd) })
     }
 }

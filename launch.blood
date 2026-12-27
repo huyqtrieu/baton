@@ -92,6 +92,19 @@ pub fn credential_override(paths: Vec<str>) -> Option<str> needs { std.sys.Fs } 
     .None
 }
 
+/// True when the user turned every hook off, so Claude will not report to Baton.
+pub fn hooks_disabled(paths: Vec<str>) -> bool needs { std.sys.Fs } {
+    for path in paths {
+        let text: Option<str> = try std.sys.Fs.read_text(path)
+        let .Some(t) = text else { continue }
+        let root: Option<std.json.Value> = try std.json.Value.parse(t)
+        let .Some(v) = root else { continue }
+        let flag: Option<std.json.Value> = try v.get("disableAllHooks")
+        if flag is .Some(f) && (f.as_bool() ?? false) { return true }
+    }
+    false
+}
+
 fn repo_root(cwd: str) -> Option<str> needs { std.sys.Fs } {
     let dir = cwd.clone()
     while true {

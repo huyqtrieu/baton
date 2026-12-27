@@ -31,7 +31,7 @@ Kế hoạch 2, 3 và 4 phụ thuộc kết quả bản thử, nên chưa viết
 | D | Kế hoạch 2 | App native | Bản A |
 | E1, E2, E3 | Kế hoạch 3 | Profile với GitHub và Jira; rồi Slack, Notion, tùy chỉnh; rồi Gmail | Task 2, bản A |
 
-Sau bản B, hỏi người dùng làm C hay D và E1 trước. Đề xuất D và E1, vì C rủi ro kỹ thuật cao nhất. Nói rõ khi hỏi: làm D trước C thì màn hình Phiên đang chạy chỉ để xem và nút Dùng chỉ áp dụng cho phiên mới; làm D trước E1 thì ẩn Project và Profile MCP.
+**Thứ tự người dùng đã chốt (2026-12-28): A, rồi D (app native), rồi B.** Sau bản B, hỏi người dùng làm C hay E1 trước. Đề xuất D và E1, vì C rủi ro kỹ thuật cao nhất. Nói rõ khi hỏi: làm D trước C thì màn hình Phiên đang chạy chỉ để xem và nút Dùng chỉ áp dụng cho phiên mới; làm D trước E1 thì ẩn Project và Profile MCP.
 
 Tiêu chí nghiệm thu:
 - **D:** thấy account và quota trên một màn hình, đổi bằng một cú bấm.

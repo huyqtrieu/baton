@@ -74,6 +74,15 @@ test "harmless or unreadable settings are not reported" {
     }
 }
 
+test "switched off hooks are noticed in any settings file" {
+    provide { std.sys.MemFs } {
+        std.sys.write_text("/a.json", "{\"disableAllHooks\":false}")?
+        std.sys.write_text("/b.json", "{\"disableAllHooks\":true}")?
+        assert !hooks_disabled(["/none.json", "/a.json"])
+        assert hooks_disabled(["/a.json", "/b.json"])
+    }
+}
+
 test "settings are looked up for the user, the folder and the repo root" {
     provide { std.sys.MemFs } {
         std.sys.Fs.make_dir_all("/r/.git")?
