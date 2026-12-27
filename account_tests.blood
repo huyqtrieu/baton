@@ -1,0 +1,143 @@
+namespace baton
+
+const TOKEN: str = "sk-ant-oat01-abc7Qx"
+const KEY: str = "sk-ant-api03-abc9fK"
+
+fn test_home() -> std.sys.EnvMap fails { std.Malformed } {
+    std.sys.EnvMap.from([("HOME", "/h")])?
+}
+
+bundle Fake = { std.sys.MemFs, std.sys.Clock.Test, std.sys.Random.Live }
+
+test "an added account keeps its tail and its secret goes to the vault" {
+    provide { Fake, std.sys.Env.Fixed(test_home()?), Vault.Memory } {
+        let a = add_account("Work", "token", TOKEN, 5)?
+        assert a.tail == "7Qx"
+        assert a.created_ms == 5
+        assert !a.proven
+        assert Vault.read(a.id)? == TOKEN
+        assert load_config()?.accounts.len() == 2
+        assert load_config()?.active == "main"
+        assert !std.sys.Fs.read_text("/h/.config/baton/config.json")?.contains("sk-ant")
+    }
+}
+
+test "the first api key becomes the backup" {
+    provide { Fake, std.sys.Env.Fixed(test_home()?), Vault.Memory } {
+        let _ = add_account("Work", "token", TOKEN, 0)?
+        assert load_config()?.backup_key == ""
+        let first = add_account("Key", "api_key", KEY, 0)?
+        let _ = add_account("Key 2", "api_key", KEY, 0)?
+        assert load_config()?.backup_key == first.id
+    }
+}
+
+test "removing the backup key turns auto switch off" {
+    provide { Fake, std.sys.Env.Fixed(test_home()?), Vault.Memory } {
+        let key = add_account("Key", "api_key", KEY, 0)?
+        update_config { mut c => c.auto_switch = true }?
+        remove_account(key.id)?
+        let c = load_config()?
+        assert c.backup_key == ""
+        assert !c.auto_switch
+        assert c.accounts.len() == 1
+        assert (try Vault.read(key.id)).is_err()
+    }
+}
+
+test "the active account cannot be removed" {
+    provide { Fake, std.sys.Env.Fixed(test_home()?), Vault.Memory } {
+        let a = add_account("Work", "token", TOKEN, 0)?
+        use_account(a.id)?
+        let refused = try { remove_account(a.id)?; false } catch { AccountError.InUse => true, _ => false }
+        assert refused
+        assert Vault.read(a.id)? == TOKEN
+    }
+}
+
+test "the main account cannot be removed" {
+    provide { Fake, std.sys.Env.Fixed(test_home()?), Vault.Memory } {
+        let a = add_account("Work", "token", TOKEN, 0)?
+        use_account(a.id)?
+        let refused = try { remove_account("main")?; false } catch { AccountError.IsMain => true, _ => false }
+        assert refused
+    }
+}
+
+test "a duplicate name is refused" {
+    provide { Fake, std.sys.Env.Fixed(test_home()?), Vault.Memory } {
+        let a = add_account("Work", "token", TOKEN, 0)?
+        for name in ["Work", " Work ", "main", "Account chính", a.id.clone()] {
+            let refused = try { let _ = add_account(name, "token", TOKEN, 0)?; false } catch { AccountError.NameTaken => true, _ => false }
+            assert refused
+        }
+        let renamed = try { rename_account(a.id, "main")?; false } catch { AccountError.NameTaken => true, _ => false }
+        assert renamed
+        assert load_config()?.accounts.len() == 2
+    }
+}
+
+test "an account can be renamed, also to its own name" {
+    provide { Fake, std.sys.Env.Fixed(test_home()?), Vault.Memory } {
+        let a = add_account("Work", "token", TOKEN, 0)?
+        rename_account(a.id, "Work")?
+        rename_account(a.id, "Client A")?
+        assert find_account(load_config()?, "Client A")?.id == a.id
+        assert find_account(load_config()?, a.id)?.name == "Client A"
+    }
+}
+
+test "a rejected secret leaves no account" {
+    provide { Fake, std.sys.Env.Fixed(test_home()?), Vault.Memory } {
+        let refused = try { let _ = add_account("Work", "token", KEY, 0)?; false } catch { VaultError.WrongKind { .. } => true, _ => false }
+        assert refused
+        assert load_config()? == Config.initial()
+    }
+}
+
+test "a rejected replacement keeps the old secret" {
+    provide { Fake, std.sys.Env.Fixed(test_home()?), Vault.Memory } {
+        let a = add_account("Work", "token", TOKEN, 0)?
+        let refused = try { replace_secret(a.id, KEY, 9)?; false } catch { VaultError.WrongKind { .. } => true, _ => false }
+        assert refused
+        assert Vault.read(a.id)? == TOKEN
+        assert load_config()?.accounts[1].created_ms == 0
+    }
+}
+
+test "a replaced secret must be proven again" {
+    provide { Fake, std.sys.Env.Fixed(test_home()?), Vault.Memory } {
+        let a = add_account("Work", "token", TOKEN, 0)?
+        update_config { mut c =>
+            c.accounts[1].proven = true
+            c.accounts[1].error = "401"
+        }?
+        replace_secret(a.id, "sk-ant-oat01-new123", 9)?
+        let now = load_config()?.accounts[1].clone()
+        assert !now.proven
+        assert now.error == ""
+        assert now.tail == "123"
+        assert now.created_ms == 9
+        assert Vault.read(a.id)? == "sk-ant-oat01-new123"
+    }
+}
+
+test "choosing an account beats an earlier automatic switch" {
+    provide { Fake, std.sys.Env.Fixed(test_home()?), Vault.Memory } {
+        let a = add_account("Work", "token", TOKEN, 0)?
+        put_override(Override { from: a.id.clone(), to: "x", until: 100 })?
+        use_account(a.id)?
+        let c = load_config()?
+        assert c.active == a.id
+        assert c.choice_rev == 1
+        assert load_overrides()?.is_empty()
+        assert events(1)?[0].kind == "use"
+    }
+}
+
+test "an unknown account is not found" {
+    provide { Fake, std.sys.Env.Fixed(test_home()?), Vault.Memory } {
+        let missing = try { use_account("nope")?; false } catch { AccountError.NotFound => true, _ => false }
+        assert missing
+    }
+}

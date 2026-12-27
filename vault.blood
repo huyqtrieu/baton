@@ -1,0 +1,101 @@
+namespace baton
+
+const KEYCHAIN_ACCOUNT: str = "baton"
+const MISSING_ITEM: u8 = 44
+
+/// No variant ever carries the secret itself.
+@derive(Eq, Show)
+pub enum VaultError {
+    Missing { id: str }
+    Denied { id: str }
+    WrongKind { expected: str }
+    BadCharacters
+}
+
+/// Where secrets are kept, by account id.
+pub service Vault {
+    fn write(id: str, secret: str) fails { VaultError }
+    fn read(id: str) -> str fails { VaultError }
+    fn remove(id: str) fails { VaultError }
+}
+
+fn is_word(b: u8) -> bool {
+    (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_' || b == '-'
+}
+
+fn is_plain(text: str) -> bool {
+    for i in 0..text.len() {
+        if !is_word(text.byte(i)) { return false }
+    }
+    !text.is_empty()
+}
+
+/// Checks a secret in memory, before anything is stored, and answers its last 3 characters.
+/// Only plain characters pass, so the secret is also safe inside a `security -i` command.
+pub fn check_secret(kind: str, secret: str) -> str fails { VaultError } {
+    let prefix = match kind {
+        "token" => "sk-ant-oat"
+        "api_key" => "sk-ant-api"
+        _ => fail VaultError.WrongKind { expected: "sk-ant-oat hoặc sk-ant-api" }
+    }
+    if !secret.starts_with(prefix) { fail VaultError.WrongKind { expected: prefix.clone() } }
+    if !is_plain(secret) { fail VaultError.BadCharacters }
+    let dash = secret.find_from("-", prefix.len()) ?? secret.len()
+    if secret.len() < dash + 4 { fail VaultError.WrongKind { expected: prefix.clone() } }
+    secret[secret.len() - 3..secret.len()].clone()
+}
+
+fn service_name(id: str) -> str { "baton-$id" }
+
+fn security(args: Vec<str>) -> std.sys.Output needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.command("security")
+    for a in args { std.sys.arg(mut cmd, a) }
+    std.sys.Process.run_status(cmd)?
+}
+
+fn feed(mut child: std.sys.IoChild, text: str) needs { std.sys.Process } fails { std.sys.IoError } {
+    child.write_all(text)?
+    child.close_stdin()
+}
+
+/// Sends one command to `security -i` on stdin, so a secret never shows in the process list.
+fn security_stdin(line: str) needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.command("security")
+    std.sys.arg(mut cmd, "-i")
+    let opts = std.sys.SpawnOptions { stdin: .Pipe, stdout: .Null, stderr: .Null, own_group: false, reset_sigpipe: true }
+    let child = std.sys.spawn_io(cmd, opts)?
+    let sent = try feed(mut child, line)
+    let _ = std.sys.IoChild.wait(move child)?
+    sent?
+}
+
+fn keychain_read(id: str) -> str needs { std.sys.Process } fails { VaultError } {
+    let args: Vec<str> = ["find-generic-password", "-a", KEYCHAIN_ACCOUNT, "-s", service_name(id), "-w"]
+    let out = try { security(args)? } catch { std.sys.IoError { .. } => fail VaultError.Denied { id: id.clone() } }
+    match out.status {
+        .Code { code } if code == 0 => out.stdout.trim()
+        .Code { code } if code == MISSING_ITEM => fail VaultError.Missing { id: id.clone() }
+        _ => fail VaultError.Denied { id: id.clone() }
+    }
+}
+
+/// The macOS login keychain.
+pub layer Vault.Keychain: Vault needs { std.sys.Process } {
+    fn write(id: str, secret: str) fails { VaultError } {
+        if !is_plain(id) || !is_plain(secret) { fail VaultError.BadCharacters }
+        let service = service_name(id)
+        let line = "add-generic-password -U -a $KEYCHAIN_ACCOUNT -s $service -w $secret\n"
+        try { security_stdin(line)? } catch { std.sys.IoError { .. } => fail VaultError.Denied { id: id.clone() } }
+        // `security -i` can exit 0 even when the command inside it failed.
+        if keychain_read(id)? != secret { fail VaultError.Denied { id: id.clone() } }
+    }
+    fn read(id: str) -> str fails { VaultError } { keychain_read(id)? }
+    fn remove(id: str) fails { VaultError } {
+        let args: Vec<str> = ["delete-generic-password", "-a", KEYCHAIN_ACCOUNT, "-s", service_name(id)]
+        let out = try { security(args)? } catch { std.sys.IoError { .. } => fail VaultError.Denied { id: id.clone() } }
+        match out.status {
+            .Code { code } if code == 0 || code == MISSING_ITEM => {}
+            _ => fail VaultError.Denied { id: id.clone() }
+        }
+    }
+}

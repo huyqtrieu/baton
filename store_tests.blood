@@ -193,7 +193,7 @@ test "state files are private" {
     }
 }
 
-fn add_account(dir: str, n: u64) needs { std.sys.Fs, std.sys.Clock } fails { StoreError, std.Malformed } {
+fn push_account(dir: str, n: u64) needs { std.sys.Fs, std.sys.Clock } fails { StoreError, std.Malformed } {
     provide { std.sys.Env.Fixed(at_home(dir)?) } {
         update_config { mut c =>
             c.accounts.push(Account { id: "a$n", name: "a$n", kind: "token", created_ms: 0, tail: "" })
@@ -204,7 +204,7 @@ fn add_account(dir: str, n: u64) needs { std.sys.Fs, std.sys.Clock } fails { Sto
 fn check_parallel(dir: str) needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks, std.test.Asserts } fails { StoreError, std.Malformed } {
     let ns: Vec<u64> = []
     for n in 0..20 { ns.push(n) }
-    std.tasks.par_for(ns, { n => add_account(dir, n) ?? () })
+    std.tasks.par_for(ns, { n => push_account(dir, n) ?? () })
     provide { std.sys.Env.Fixed(at_home(dir)?) } {
         assert load_config()?.accounts.len() == 21
     }

@@ -1,0 +1,45 @@
+namespace baton
+
+/// Keeps secrets in the test's in-memory file system. Lives in a test file so that no real
+/// command can ever reach it.
+layer Vault.Memory: Vault needs { std.sys.Fs } {
+    fn write(id: str, secret: str) fails { VaultError } {
+        try { std.sys.Fs.make_dir_all("/vault")? } catch { std.sys.IoError { .. } => fail VaultError.Denied { id: id.clone() } }
+        try { std.sys.write_text("/vault/$id", secret)? } catch { std.sys.IoError { .. } => fail VaultError.Denied { id: id.clone() } }
+    }
+    fn read(id: str) -> str fails { VaultError } {
+        try { std.sys.Fs.read_text("/vault/$id")? } catch {
+            std.sys.IoError { .. } => fail VaultError.Missing { id: id.clone() }
+            std.Malformed { .. } => fail VaultError.Denied { id: id.clone() }
+        }
+    }
+    fn remove(id: str) fails { VaultError } {
+        std.sys.Fs.remove("/vault/$id") ?? ()
+    }
+}
+
+test "a secret is checked against its kind and only its tail is kept" {
+    assert check_secret("token", "sk-ant-oat01-abc7Qx")? == "7Qx"
+    assert check_secret("api_key", "sk-ant-api03-abc9fK")? == "9fK"
+    assert (try check_secret("token", "sk-ant-api03-abc9fK")).is_err()
+    assert (try check_secret("api_key", "sk-ant-oat01-abc7Qx")).is_err()
+    assert (try check_secret("token", "sk-ant-oat01-a\"b")).is_err()
+    assert (try check_secret("token", "sk-ant-oat01-a\nb")).is_err()
+    assert (try check_secret("login", "sk-ant-oat01-abc")).is_err()
+}
+
+test "a secret with nothing after its prefix is refused" {
+    assert (try check_secret("token", "sk-ant-oat01-")).is_err()
+    assert (try check_secret("token", "")).is_err()
+}
+
+test "the memory vault stores, replaces and forgets" {
+    provide { std.sys.MemFs, Vault.Memory } {
+        assert (try Vault.read("a")) == .Err(VaultError.Missing { id: "a" })
+        Vault.write("a", "one")?
+        Vault.write("a", "two")?
+        assert Vault.read("a")? == "two"
+        Vault.remove("a")?
+        assert (try Vault.read("a")).is_err()
+    }
+}

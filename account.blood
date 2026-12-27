@@ -1,0 +1,117 @@
+namespace baton
+
+@derive(Eq, Show)
+pub enum AccountError {
+    NotFound
+    NameTaken
+    BadName
+    InUse
+    IsMain
+}
+
+/// Finds an account by its id or its name.
+pub fn find_account(c: Config, key: str) -> Account fails { AccountError } {
+    for a in c.accounts {
+        if a.id == key || a.name == key { return a.clone() }
+    }
+    fail AccountError.NotFound
+}
+
+/// Trims `name` and refuses one that already points to another account than `own_id`.
+fn free_name(c: Config, name: str, own_id: str) -> str fails { AccountError } {
+    let clean = name.trim()
+    if clean.is_empty() || clean.contains("\n") || clean.contains("\t") { fail AccountError.BadName }
+    for a in c.accounts {
+        if a.id != own_id && (a.id == clean || a.name == clean) { fail AccountError.NameTaken }
+    }
+    clean
+}
+
+fn new_id() -> str needs { std.sys.Random } fails { std.os.Errno } {
+    let digits = "0123456789abcdef"
+    let id = "a"
+    for b in std.sys.Random.bytes(4)? {
+        let hi = (b / 16).to_u64()
+        let lo = (b % 16).to_u64()
+        id.push(digits[hi..hi + 1])
+        id.push(digits[lo..lo + 1])
+    }
+    id
+}
+
+fn forget_secret(id: str) needs { Vault } {
+    Vault.remove(id) ?? ()
+}
+
+/// Checks the secret first, so a refused one leaves neither an account nor a keychain item.
+pub fn add_account(name: str, kind: str, secret: str, now_ms: i64) -> Account
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Random, Vault }
+fails { StoreError, AccountError, VaultError, std.os.Errno } {
+    let tail = check_secret(kind, secret)?
+    let clean = free_name(load_config()?, name, "")?
+    let a = Account { id: new_id()?, name: clean, kind: kind.clone(), created_ms: now_ms, tail }
+    Vault.write(a.id, secret)?
+    errdefer forget_secret(a.id)
+    update_config { mut c =>
+        let _ = free_name(c, a.name, a.id)?
+        if a.kind == "api_key" && c.backup_key.is_empty() { c.backup_key = a.id.clone() }
+        c.accounts.push(a.clone())
+    }?
+    a
+}
+
+/// Replaces the token or key of an account; it must prove itself again.
+pub fn replace_secret(id: str, secret: str, now_ms: i64)
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, Vault } fails { StoreError, AccountError, VaultError } {
+    let a = find_account(load_config()?, id)?
+    if a.kind == "login" { fail AccountError.IsMain }
+    let tail = check_secret(a.kind, secret)?
+    Vault.write(a.id, secret)?
+    update_config { mut c =>
+        for x in mut c.accounts {
+            if x.id != a.id { continue }
+            x.tail = tail.clone()
+            x.created_ms = now_ms
+            x.proven = false
+            x.error = ""
+        }
+    }?
+}
+
+pub fn remove_account(id: str)
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, Vault } fails { StoreError, AccountError, VaultError } {
+    update_config { mut c =>
+        let a = find_account(c, id)?
+        if a.kind == "login" { fail AccountError.IsMain }
+        if c.active == a.id { fail AccountError.InUse }
+        c.accounts = c.accounts.filter { x => x.id != a.id }
+        if c.backup_key == a.id {
+            c.backup_key = ""
+            c.auto_switch = false
+        }
+    }?
+    Vault.remove(id)?
+}
+
+pub fn rename_account(id: str, name: str)
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError, AccountError } {
+    update_config { mut c =>
+        let a = find_account(c, id)?
+        let clean = free_name(c, name, a.id)?
+        for x in mut c.accounts {
+            if x.id == a.id { x.name = clean.clone() }
+        }
+    }?
+}
+
+/// The user's own choice: it also ends any automatic switch in progress.
+pub fn use_account(id: str)
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError, AccountError } {
+    let from = load_config()?.active.clone()
+    update_config { mut c =>
+        c.active = find_account(c, id)?.id
+        c.choice_rev += 1
+    }?
+    clear_overrides()?
+    log_event(Event { at_ms: std.time.wall_ns() / 1_000_000, kind: "use", from, to: id.clone(), cause: "user" })?
+}

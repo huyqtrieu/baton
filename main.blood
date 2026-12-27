@@ -1,13 +1,191 @@
 namespace baton
 
-pub fn greet() -> str {
-    "hello from baton\n"
+const TOKEN_WARN_DAYS: i64 = 30
+const MAX_SECRET: u64 = 512
+
+/// Quản lý nhiều Claude account
+@derive(cli.Command)
+@cli.Command(name: "baton", version: "0.1.0")
+pub enum Baton {
+    /// Thêm, xem và sửa account
+    Account(AccountCommand)
+    /// Chọn account cho các phiên mới
+    Use {
+        @cli.Command(positional: true)
+        name: str
+    }
 }
 
-pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
-    std.sys.Stdio.write_out(greet())?
+@derive(cli.Command)
+pub enum AccountCommand {
+    /// Thêm một token dài hạn hoặc API key
+    Add {
+        @cli.Command(positional: true)
+        name: str
+        /// Token tạo bằng `claude setup-token`
+        token: bool
+        /// API key của Anthropic
+        api_key: bool
+        /// Ngày tạo token (YYYY-MM-DD), mặc định hôm nay
+        created: Option<str>
+    }
+    /// Liệt kê account
+    List
+    /// Thay token hoặc key
+    Token {
+        @cli.Command(positional: true)
+        name: str
+    }
+    /// Đổi tên account
+    Rename {
+        @cli.Command(positional: true)
+        name: str
+        @cli.Command(positional: true)
+        new_name: str
+    }
+    /// Xóa account
+    Remove {
+        @cli.Command(positional: true)
+        name: str
+    }
 }
 
-test "greets" {
-    assert greet() == "hello from baton\n"
+/// Exactly one of the two flags must be given.
+fn kind_of(token: bool, api_key: bool) -> Option<str> {
+    if token == api_key { return .None }
+    .Some(if token { "token" } else { "api_key" })
+}
+
+fn ago(ms: i64) -> str {
+    let minutes = ms / 60_000
+    if minutes < 1 { return "vừa xong" }
+    if minutes < 60 { return "$minutes phút trước" }
+    let hours = minutes / 60
+    if hours < 48 { return "$hours giờ trước" }
+    let days = hours / 24
+    "$days ngày trước"
+}
+
+fn quota_text(quota: Option<Quota>, now_ms: i64) -> str {
+    let .Some(stored) = quota else { return "chưa có quota" }
+    let q = Quota.live(stored, now_ms / 1000)
+    let parts: Vec<str> = []
+    if q.five_hour is .Some(w) { parts.push("${w.left}% (5 giờ)") }
+    if q.seven_day is .Some(w) { parts.push("${w.left}% (7 ngày)") }
+    if parts.is_empty() { return "chưa có quota" }
+    let left = std.text.join(parts, ", ")
+    let age = ago(now_ms - q.updated_ms)
+    "còn $left  cập nhật $age"
+}
+
+/// One line of `baton account list`.
+fn account_line(a: Account, active: bool, quota: Option<Quota>, now_ms: i64) -> str {
+    let line = if active { "* " } else { "  " }
+    line.push(a.name)
+    if !a.tail.is_empty() { line.push("  …${a.tail}") }
+    line.push("  ")
+    line.push(quota_text(quota, now_ms))
+    if days_left(a, now_ms) is .Some(days) {
+        if days <= 0 {
+            line.push("  token đã hết hạn, hãy tạo lại")
+        } else {
+            line.push("  token còn $days ngày")
+            if days <= TOKEN_WARN_DAYS { line.push(", nên tạo lại") }
+        }
+    }
+    if !a.error.is_empty() { line.push("  lỗi: ${a.error}") }
+    line
+}
+
+fn now_ms() -> i64 needs { std.sys.Clock } { std.time.wall_ns() / 1_000_000 }
+
+fn ask_secret(kind: str) -> str needs { std.sys.Stdio, std.sys.Tty } fails { std.sys.IoError, std.Malformed } {
+    let what = if kind == "token" { "token dài hạn (sk-ant-oat…)" } else { "API key (sk-ant-api…)" }
+    std.sys.Tty.prompt_no_echo("Dán $what rồi Enter, chữ sẽ không hiện: ", MAX_SECRET)?.to_str()?.trim()
+}
+
+fn say(text: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("$text\n")?
+}
+
+fn run_account(cmd: AccountCommand) -> u8
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.Tty, Vault }
+fails { StoreError, AccountError, VaultError, std.sys.IoError, std.Malformed, std.os.Errno } {
+    match cmd {
+        .Add { name, token, api_key, created } => {
+            let .Some(kind) = kind_of(token, api_key) else {
+                std.sys.Stdio.eprintln("Chọn đúng một loại: --token hoặc --api-key")
+                return 2
+            }
+            let made = now_ms()
+            if created is .Some(day) { made = std.time.days_from_civil(std.time.parse_date(day)?) * 86_400_000 }
+            let _ = free_name(load_config()?, name, "")?
+            let a = add_account(name, kind, ask_secret(kind)?, made)?
+            say("Đã thêm ${a.name} (…${a.tail})")?
+        }
+        .List => {
+            let c = load_config()?
+            for a in c.accounts { say(account_line(a, a.id == c.active, load_quota(a.id)?, now_ms()))? }
+        }
+        .Token { name } => {
+            let a = find_account(load_config()?, name)?
+            if a.kind == "login" { fail AccountError.IsMain }
+            replace_secret(a.id, ask_secret(a.kind)?, now_ms())?
+            say("Đã thay ${a.name}")?
+        }
+        .Rename { name, new_name } => {
+            rename_account(find_account(load_config()?, name)?.id, new_name)?
+            say("Đã đổi tên thành ${new_name.trim()}")?
+        }
+        .Remove { name } => {
+            remove_account(find_account(load_config()?, name)?.id)?
+            say("Đã xóa $name")?
+        }
+    }
+    0
+}
+
+fn run_command(cmd: Baton) -> u8
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.Tty, Vault }
+fails { StoreError, AccountError, VaultError, std.sys.IoError, std.Malformed, std.os.Errno } {
+    match cmd {
+        .Account(sub) => run_account(sub)?
+        .Use { name } => {
+            let a = find_account(load_config()?, name)?
+            use_account(a.id)?
+            say("Đang dùng ${a.name}. Phiên đang chạy giữ account cũ.")?
+            0
+        }
+    }
+}
+
+/// Runs a command and turns every failure into one sentence that says what to do.
+fn answer(cmd: Baton) -> u8
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.Tty, Vault } {
+    let problem = try { return run_command(cmd)? } catch {
+        StoreError.Corrupt { path } => "File bị hỏng, hãy sửa hoặc xóa: $path"
+        StoreError.TooNew { path, found } => "File thuộc bản Baton mới hơn (phiên bản $found): $path"
+        StoreError.Busy { path } => "Baton khác đang giữ khóa, hãy thử lại: $path"
+        StoreError.Io { path } => "Không đọc hoặc ghi được: $path"
+        AccountError.NotFound => "Không có account này. Xem: baton account list"
+        AccountError.NameTaken => "Tên này đã có"
+        AccountError.BadName => "Tên không hợp lệ"
+        AccountError.InUse => "Account đang dùng. Chọn account khác trước: baton use TÊN"
+        AccountError.IsMain => "Không làm được với account chính. Hãy dùng /login trong Claude"
+        VaultError.Missing { .. } => "Không thấy token trong Keychain. Thêm lại: baton account token TÊN"
+        VaultError.Denied { .. } => "Keychain từ chối. Hãy mở khóa Keychain rồi thử lại"
+        VaultError.WrongKind { expected } => "Sai loại hoặc thiếu ký tự: phải bắt đầu bằng $expected"
+        VaultError.BadCharacters => "Có ký tự lạ, hãy copy lại"
+        std.sys.IoError { .. } => "Không nhập được. Hãy chạy lệnh này trong Terminal"
+        std.Malformed { .. } => "Dữ liệu nhập không hợp lệ. Ngày phải có dạng YYYY-MM-DD"
+        std.os.Errno { .. } => "macOS không tạo được mã ngẫu nhiên"
+    }
+    std.sys.Stdio.eprintln(problem)
+    1
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, Vault.Keychain } {
+        cli.run_as<Baton>("baton", "", { cmd => answer(cmd) })
+    }
 }

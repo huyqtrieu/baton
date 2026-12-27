@@ -1,0 +1,42 @@
+namespace baton
+
+const NOW_MS: i64 = 1_000_000_000_000
+
+fn sample(kind: str) -> Account {
+    Account { id: "a", name: "Work", kind: kind.clone(), created_ms: NOW_MS, tail: "7Qx" }
+}
+
+test "the active account is starred and shows its quota" {
+    let q = Quota { five_hour: .Some(Window { left: 40, resets_at: 2_000_000_000 }), seven_day: .Some(Window { left: 42, resets_at: 2_000_000_000 }), updated_ms: NOW_MS - 120_000 }
+    let line = account_line(sample("token"), true, .Some(q), NOW_MS)
+    assert line == "* Work  …7Qx  còn 40% (5 giờ), 42% (7 ngày)  cập nhật 2 phút trước  token còn 365 ngày"
+}
+
+test "an account with no quota yet says so" {
+    assert account_line(sample("api_key"), false, .None, NOW_MS) == "  Work  …7Qx  chưa có quota"
+}
+
+test "a token close to its end asks for a new one" {
+    let soon = NOW_MS + 335 * 86_400_000
+    let late = NOW_MS + 366 * 86_400_000
+    assert account_line(sample("token"), false, .None, soon).ends_with("token còn 30 ngày, nên tạo lại")
+    assert account_line(sample("token"), false, .None, late).ends_with("token đã hết hạn, hãy tạo lại")
+}
+
+test "a window that has reset is not shown" {
+    let q = Quota { five_hour: .Some(Window { left: 3, resets_at: 1 }), seven_day: .None, updated_ms: NOW_MS }
+    assert account_line(sample("api_key"), false, .Some(q), NOW_MS) == "  Work  …7Qx  chưa có quota"
+}
+
+test "account commands are parsed" {
+    let args: Vec<str> = ["account", "add", "Client A", "--token", "--created", "2026-01-02"]
+    let parsed = cli.parse<Baton>(args)?
+    assert parsed is .Account(.Add { name: "Client A", token: true, api_key: false, created: .Some("2026-01-02") })
+}
+
+test "a token needs exactly one kind" {
+    assert kind_of(true, false) == .Some("token")
+    assert kind_of(false, true) == .Some("api_key")
+    assert kind_of(true, true).is_none()
+    assert kind_of(false, false).is_none()
+}
