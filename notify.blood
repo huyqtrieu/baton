@@ -1,0 +1,91 @@
+namespace baton
+
+const SEND_LIMIT_NS: u64 = 5_000_000_000
+/// How much longer than its own countdown a dialog may take before it counts as stuck.
+const ASK_MARGIN_S: u64 = 10
+
+const SEND_SCRIPT: str = "on run argv\ndisplay notification (item 2 of argv) with title (item 1 of argv)\nend run"
+
+/// Cancel is the default button, so a stray Enter never agrees. Pressing it makes osascript fail.
+const ASK_SCRIPT: str = "on run argv\nset r to display dialog (item 2 of argv) with title (item 1 of argv) buttons {\"Hủy\", item 3 of argv} default button \"Hủy\" cancel button \"Hủy\" giving up after ((item 4 of argv) as integer)\nif gave up of r then return \"timeout\"\nreturn \"now\"\nend run"
+
+@derive(Copy, Eq, Show)
+pub enum Answer {
+    Now
+    Cancel
+    TimedOut
+}
+
+/// Messages to the user outside the terminal.
+pub service Notify {
+    /// Best effort: a message that can not be shown is dropped.
+    fn send(title: str, body: str)
+    /// Asks with the buttons `Hủy` and `ok`, and closes by itself after `seconds`.
+    fn ask(title: str, body: str, ok: str, seconds: u64) -> Answer
+}
+
+/// The texts follow `--` as arguments, so they are never read as options or as script.
+fn osascript(script: str, texts: Vec<str>, limit_ns: u64) -> std.sys.Output needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.command("osascript")
+    let fixed: Vec<str> = ["-e", script.clone(), "--"]
+    for a in fixed { std.sys.arg(mut cmd, a) }
+    for a in texts { std.sys.arg(mut cmd, a) }
+    std.sys.timeout(mut cmd, limit_ns)
+    std.sys.Process.run_status(cmd)?
+}
+
+/// Anything but a clear answer is `Cancel`, so that nothing is spent by accident.
+fn answer_of(out: std.sys.Output) -> Answer {
+    match out.status {
+        .Code { code } if code == 0 => match out.stdout.trim() {
+            "now" => .Now
+            "timeout" => .TimedOut
+            _ => .Cancel
+        }
+        _ => .Cancel
+    }
+}
+
+/// macOS notifications and dialogs.
+pub layer Notify.Mac: Notify needs { std.sys.Process } {
+    fn send(title: str, body: str) {
+        let _ = try osascript(SEND_SCRIPT, [title.clone(), body.clone()], SEND_LIMIT_NS)
+    }
+    fn ask(title: str, body: str, ok: str, seconds: u64) -> Answer {
+        let texts: Vec<str> = [title.clone(), body.clone(), ok.clone(), "$seconds"]
+        try { answer_of(osascript(ASK_SCRIPT, texts, (seconds + ASK_MARGIN_S) * 1_000_000_000)?) } catch {
+            std.sys.IoError { .. } => .Cancel
+        }
+    }
+}
+
+/// `at_s` (Unix seconds) in local time.
+fn local_text(at_s: i64, format: str) -> str needs { std.sys.Clock } {
+    let at: Option<std.time.DateTime> = try std.time.local(std.time.Timestamp { ns: at_s * 1_000_000_000 })
+    match at {
+        .Some(t) => std.time.format_civil(t, format)
+        .None => "--:--"
+    }
+}
+
+/// `HH:MM` in local time.
+pub fn clock_text(at_s: i64) -> str needs { std.sys.Clock } { local_text(at_s, "%H:%M") }
+
+fn warn_window(a: Account, w: Window, key: str, span: str, reset: str)
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, Notify } fails { StoreError } {
+    if !first_alert(a.id, key, w.resets_at)? { return }
+    Notify.send("${a.name} sắp hết quota", "Còn ${w.left}% trong $span, reset lúc $reset.\nXem các account: baton account list")
+}
+
+/// Warns once per window and reset time when `account` is at or under the warning threshold.
+pub fn warn_low(account: Account, q: Quota, now_ms: i64)
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, Notify } fails { StoreError } {
+    let limit = load_config()?.threshold_left
+    let live = Quota.live(q, now_ms / 1000)
+    if live.five_hour is .Some(w) && w.left <= limit {
+        warn_window(account, w, "5h", "5 giờ", clock_text(w.resets_at))?
+    }
+    if live.seven_day is .Some(w) && w.left <= limit {
+        warn_window(account, w, "7d", "7 ngày", local_text(w.resets_at, "%H:%M ngày %d/%m"))?
+    }
+}
