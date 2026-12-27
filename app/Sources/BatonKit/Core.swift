@@ -1,0 +1,23 @@
+import Foundation
+
+/// Everything the app may ask of the core. The app holds no rules of its own.
+public protocol Core: Sendable {
+    func status() async throws -> Status
+    /// Emits whenever the core's state may have changed, and once at the start.
+    func changes() -> AsyncStream<Void>
+    func use(_ id: String) async throws
+    /// `secret` goes to the core's stdin and is never kept, logged or passed as an argument.
+    func add(name: String, kind: AccountKind, secret: String, created: Date?) async throws
+    func replaceSecret(of id: String, with secret: String) async throws
+    func rename(_ id: String, to name: String) async throws
+    func remove(_ id: String) async throws
+    func setWarning(left: Int) async throws
+    func setAuto(on: Bool, left: Int?) async throws
+}
+
+/// The core refused or failed; `message` is one Vietnamese sentence to show as it is.
+public struct CoreError: Error, Equatable, LocalizedError, Sendable {
+    public var message: String
+    public init(_ message: String) { self.message = message }
+    public var errorDescription: String? { message }
+}

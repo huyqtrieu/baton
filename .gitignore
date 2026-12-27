@@ -9,3 +9,6 @@
 /baton
 /bin/
 .superpowers/
+/app/.build/
+/dist/
+.DS_Store

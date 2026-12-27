@@ -1,0 +1,20 @@
+# Hợp đồng giữa Baton.app và lõi `baton`
+
+App chạy file `baton` bằng danh sách tham số, không qua shell. Mã thoát `0` là xong. Khác `0` thì stderr là một câu tiếng Việt, app hiện nguyên câu đó.
+
+| Lệnh | Việc |
+|---|---|
+| `baton status --json` | In trạng thái. Mẫu: `app/Tests/BatonKitTests/Fixtures/status.json` |
+| `baton use ID` | Chọn account |
+| `baton account add TÊN --token --stdin [--created YYYY-MM-DD]` | Thêm token, đọc bí mật từ stdin |
+| `baton account add TÊN --api-key --stdin` | Thêm API key |
+| `baton account token ID --stdin` | Thay token hoặc key |
+| `baton account rename ID TÊN`, `baton account remove ID` | Đổi tên, xóa |
+| `baton warn-at N` | Ngưỡng cảnh báo, 1 đến 50 |
+| `baton auto on [--at N]`, `baton auto off` | Tự dùng API key cho phiên mới |
+
+- Tên bắt đầu bằng `-` phải đứng sau `--`, cùng mọi tham số vị trí khác: `baton account add --token --stdin -- -tên`.
+- `version` lớn hơn `1`: app báo cần cập nhật app, không đoán.
+- Trường vắng mặt nghĩa là không có: `days_left`, `quota`, `five_hour`, `seven_day`.
+- Trạng thái đổi khi có file đổi trong `state_dir` hoặc `~/.config/baton`. App theo dõi hai thư mục này rồi gọi lại `status`; không tự đọc file bên trong.
+- Bí mật chỉ đi qua stdin, theo một chiều. Lõi chỉ trả về 3 ký tự cuối.

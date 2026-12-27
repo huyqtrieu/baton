@@ -1,0 +1,90 @@
+{
+  "version": 1,
+  "active": "a1",
+  "backup_key": "a3",
+  "threshold_left": 10,
+  "auto_left": 5,
+  "auto_switch": false,
+  "accounts": [
+    {
+      "id": "main",
+      "name": "Account chính",
+      "kind": "login",
+      "tail": "",
+      "proven": true,
+      "error": "",
+      "quota": {
+        "five_hour": {
+          "left": 93,
+          "resets_at": 4000000000
+        },
+        "seven_day": {
+          "left": 41,
+          "resets_at": 4000400000
+        },
+        "updated_ms": 1798394400000
+      }
+    },
+    {
+      "id": "a1",
+      "name": "Client A",
+      "kind": "token",
+      "tail": "7Qx",
+      "proven": true,
+      "error": "",
+      "days_left": 14,
+      "quota": {
+        "five_hour": {
+          "left": 8,
+          "resets_at": 4000000000
+        },
+        "updated_ms": 1798394400000
+      }
+    },
+    {
+      "id": "a2",
+      "name": "Cũ",
+      "kind": "token",
+      "tail": "x12",
+      "proven": false,
+      "error": "đăng nhập bị từ chối",
+      "days_left": -3
+    },
+    {
+      "id": "a3",
+      "name": "API",
+      "kind": "api_key",
+      "tail": "9fK",
+      "proven": false,
+      "error": ""
+    }
+  ],
+  "sessions": [
+    {
+      "id": "s1",
+      "cwd": "/Users/me/work/api",
+      "account": "a1",
+      "busy": true,
+      "idle_since_ms": 0
+    },
+    {
+      "id": "s2",
+      "cwd": "/Users/me/work/web",
+      "account": "main",
+      "busy": false,
+      "idle_since_ms": 1798394000000
+    }
+  ],
+  "events": [
+    {
+      "at_ms": 1798394300000,
+      "kind": "use",
+      "session": "",
+      "from": "main",
+      "to": "a1",
+      "cause": "user",
+      "result": ""
+    }
+  ],
+  "state_dir": "/Users/me/.local/state/baton"
+}
