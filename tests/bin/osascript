@@ -1,0 +1,15 @@
+#!/bin/sh
+# Fake macOS osascript(1) for tests: shows nothing. Each call is one line of tab separated
+# arguments in $BATON_FAKE_DIR/osascript.log. A dialog waits $FAKE_DELAY seconds, then answers
+# $FAKE_ANSWER: "now", "timeout", or anything else for the cancel button.
+{ printf '%s\t' "$@" | tr '\n' ' '; echo; } >> "${BATON_FAKE_DIR:?}/osascript.log"
+
+case $2 in
+*'display dialog'*) ;;
+*) exit 0 ;;
+esac
+sleep "${FAKE_DELAY:-0}"
+case ${FAKE_ANSWER:-cancel} in
+now | timeout) echo "$FAKE_ANSWER" ;;
+*) echo 'execution error: User canceled. (-128)' >&2; exit 1 ;;
+esac

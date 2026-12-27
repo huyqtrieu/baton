@@ -1,0 +1,153 @@
+namespace baton
+
+const MAX_WARNING: u64 = 50
+const OFFER_SECONDS: u64 = 30
+
+@derive(Eq, Show)
+pub enum AutoError {
+    /// There is no API key to fall back to.
+    NoBackup
+    /// The backup key has not finished a turn in Claude yet.
+    NotProven { name: str }
+    /// The automatic threshold may not be above the warning threshold.
+    AboveWarning
+    /// The warning threshold goes from 1 to 50, the automatic one starts at 1.
+    OutOfRange
+}
+
+/// The backup API key; `.None` when `backup_key` names anything else.
+fn backup_of(c: Config) -> Option<Account> {
+    for a in c.accounts {
+        if a.id == c.backup_key && a.kind == "api_key" { return .Some(a.clone()) }
+    }
+    .None
+}
+
+fn works(a: Account) -> bool { a.proven && a.error.is_empty() }
+
+fn is_known_claude(c: Config, version: str) -> bool {
+    version == TESTED_CLAUDE || (!version.is_empty() && c.accepted_claude.contains(version))
+}
+
+/// Turns the fallback for new sessions on or off. `at` is the percentage left that triggers it;
+/// `.None` keeps the current one.
+pub fn set_auto(on: bool, at: Option<u64>)
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError, AutoError } {
+    update_config { mut c =>
+        if on {
+            let .Some(key) = backup_of(c) else { fail AutoError.NoBackup }
+            if !works(key) { fail AutoError.NotProven { name: key.name.clone() } }
+            let left = at ?? c.auto_left
+            if left == 0 { fail AutoError.OutOfRange }
+            if left > c.threshold_left { fail AutoError.AboveWarning }
+            c.auto_left = left
+        }
+        c.auto_switch = on
+        c.choice_rev += 1
+    }?
+    if !on { clear_overrides()? }
+}
+
+/// Sets the percentage left at which the user is warned.
+pub fn set_warning(n: u64) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError, AutoError } {
+    update_config { mut c =>
+        if n == 0 || n > MAX_WARNING { fail AutoError.OutOfRange }
+        if n < c.auto_left { fail AutoError.AboveWarning }
+        c.threshold_left = n
+    }?
+}
+
+/// The only place that picks an automatic target, and that target is always the backup API key.
+/// Only the 5 hour window counts: a week on an API key could cost a lot.
+pub fn fallback_target(c: Config, a: Account, q: Quota, claude_version: str, now_s: i64) -> Option<Override> {
+    if !c.auto_switch || a.id != c.active || a.kind == "api_key" { return .None }
+    if !is_known_claude(c, claude_version) { return .None }
+    let .Some(w) = Quota.live(q, now_s).five_hour else { return .None }
+    if w.left > c.auto_left { return .None }
+    let .Some(key) = backup_of(c) else { return .None }
+    if !works(key) { return .None }
+    .Some(Override { from: a.id.clone(), to: key.id.clone(), until: w.resets_at })
+}
+
+/// The offer to make now for the account `id`; `.None` when there is none or it was already made.
+pub fn pending_offer(id: str, q: Quota, claude_version: str, now_s: i64) -> Option<Override>
+needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
+    let c = load_config()?
+    let .Some(a) = account_with(c, id) else { return .None }
+    let .Some(o) = fallback_target(c, a, q, claude_version, now_s) else { return .None }
+    if was_alerted(o.from, "offer", o.until)? { return .None }
+    .Some(o)
+}
+
+fn account_with(c: Config, id: str) -> Option<Account> {
+    for a in c.accounts {
+        if a.id == id { return .Some(a.clone()) }
+    }
+    .None
+}
+
+fn unix_s() -> i64 needs { std.sys.Clock } { std.time.wall_ns() / 1_000_000_000 }
+
+/// Asks once per reset whether new sessions may use the API key, and waits for the answer.
+/// Silence is consent, because the user turned this on; a choice made meanwhile always wins.
+pub fn offer_new_sessions(o: Override)
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, Notify } fails { StoreError } {
+    let c = load_config()?
+    if !c.auto_switch || c.active != o.from { return }
+    let .Some(from) = account_with(c, o.from) else { return }
+    let .Some(key) = account_with(c, o.to) else { return }
+    if key.kind != "api_key" { return }
+    let .Some(q) = load_quota(o.from)? else { return }
+    let .Some(w) = Quota.live(q, unix_s()).five_hour else { return }
+    if !first_alert(o.from, "offer", o.until)? { return }
+    let body = "${from.name} còn ${w.left}%. Phiên mới sẽ tính tiền API đến ${clock_text(o.until)}. Phiên đang chạy không đổi."
+    if Notify.ask("Dùng ${key.name} cho phiên mới?", body, "Đồng ý", OFFER_SECONDS) == .Cancel {
+        decline(o.from, o.until)?
+        return
+    }
+    if o.until <= unix_s() || !put_override_if(o, c.choice_rev)? { return }
+    log_event(Event { at_ms: unix_s() * 1000, kind: "use", from: o.from.clone(), to: o.to.clone(), cause: "auto" })?
+}
+
+/// Says once per Claude version that the fallback is on but paused, because that version is untested.
+pub fn warn_paused(claude_version: str)
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, Notify } fails { StoreError } {
+    let c = load_config()?
+    if !c.auto_switch || is_known_claude(c, claude_version) { return }
+    if first_alert(claude_version, "claude", 0)? { Notify.send("Baton", "Tự chuyển đang tạm dừng. Chạy: baton doctor") }
+}
+
+/// The override that a session starting now would follow, in agreement with `effective_account`.
+pub fn active_override(c: Config, all: Vec<Override>, now_s: i64) -> Option<Override> {
+    let to = effective_account(c, all, now_s)
+    if to == c.active { return .None }
+    for o in all {
+        if o.from == c.active && o.to == to && o.until > now_s { return .Some(o.clone()) }
+    }
+    .None
+}
+
+/// What `baton run` prints when a session starts on the fallback key.
+pub fn fallback_text(c: Config, o: Override) -> str needs { std.sys.Clock } {
+    let name = match account_with(c, o.to) {
+        .Some(a) => a.name.clone()
+        .None => o.to.clone()
+    }
+    "Tạm dùng $name đến ${clock_text(o.until)}"
+}
+
+/// Once `return_at` has passed, forgets it and tells the user that the session still costs money.
+/// Takes the lock, so call it only when that time has come.
+pub fn remind_return(session: str, now_s: i64)
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, Notify } fails { StoreError } {
+    let due = ""
+    let _ = update_session(session) { mut s =>
+        if s.return_at > 0 && s.return_at <= now_s {
+            due = s.return_to.clone()
+            s.return_to = ""
+            s.return_at = 0
+        }
+    }?
+    let .Some(a) = account_with(load_config()?, due) else { return }
+    Notify.send("Quota của ${a.name} đã reset", "Phiên này vẫn tính tiền API. Mở phiên mới để dùng lại ${a.name}.")
+}

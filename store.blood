@@ -245,3 +245,23 @@ pub fn events(limit: u64) -> Vec<Event> needs { std.sys.Fs, std.sys.Env } fails 
     }
     found
 }
+
+/// Like `put_override`, but only while `choice_rev` is still the user's latest choice. False when
+/// nothing was written.
+pub fn put_override_if(o: Override, choice_rev: u64) -> bool
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+    locked() {
+        if load_config()?.choice_rev != choice_rev { return false }
+        let all = load_overrides()?.filter { x => x.from != o.from }
+        all.push(o.clone())
+        save_text(state_path("overrides.json")?, std.json.encode(all))?
+        true
+    }?
+}
+
+/// Whether `first_alert` already answered true for these, without recording anything.
+pub fn was_alerted(account: str, window: str, resets_at: i64) -> bool
+needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
+    let all: Vec<Mark> = read_state<Vec<Mark>>(state_path("alerts.json")?) ?? []
+    all.contains(Mark { account: account.clone(), window: window.clone(), resets_at })
+}

@@ -1,0 +1,164 @@
+namespace baton
+
+const NOTES: str = "/notify/sent"
+const ASKED: str = "/notify/asked"
+const REPLY: str = "/notify/reply"
+
+/// Keeps notifications in the test's in-memory file system and answers questions with what
+/// `capture_reply` stored, or `TimedOut`. Lives in a test file so that no real command can reach it.
+layer Notify.Capture: Notify needs { std.sys.Fs } {
+    fn send(title: str, body: str) { capture_line(NOTES, "$title|$body") }
+    fn ask(title: str, body: str, ok: str, seconds: u64) -> Answer {
+        capture_line(ASKED, "$title|$body|$ok|$seconds")
+        match std.sys.Fs.read_text(REPLY) ?? "" {
+            "now" => .Now
+            "cancel" => .Cancel
+            _ => .TimedOut
+        }
+    }
+}
+
+fn capture_line(path: str, line: str) needs { std.sys.Fs } {
+    let before = std.sys.Fs.read_text(path) ?? ""
+    std.sys.Fs.make_dir_all("/notify") ?? ()
+    std.sys.write_text(path, "$before$line\n---\n") ?? ()
+}
+
+fn capture_reply(reply: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all("/notify")?
+    std.sys.write_text(REPLY, reply)?
+}
+
+fn captured(path: str) -> Vec<str> needs { std.sys.Fs } {
+    let all: Vec<str> = []
+    for x in (std.sys.Fs.read_text(path) ?? "").split("\n---\n") {
+        if !x.is_empty() { all.push(x.clone()) }
+    }
+    all
+}
+
+fn notify_home() -> std.sys.EnvMap fails { std.Malformed } {
+    std.sys.EnvMap.from([("HOME", "/h")])?
+}
+
+fn notify_window(left: u64, resets_at: i64) -> Option<Window> { .Some(Window { left, resets_at }) }
+
+fn notify_main() -> Account { Config.initial().accounts[0].clone() }
+
+/// A machine in Hanoi, 7 hours ahead of UTC.
+layer HanoiClock: std.sys.Clock needs { std.sys.Clock } {
+    fn zone_offset(t: std.time.Timestamp) -> i64 { 25_200 }
+    ..
+}
+
+/// Records every command and answers from `/run/code` and `/run/out`, so osascript never starts.
+layer RecordedProcess: std.sys.Process needs { std.sys.Fs, std.sys.Process } {
+    fn run_status(cmd: std.sys.Command) -> std.sys.Output fails { std.sys.IoError } {
+        std.sys.Fs.make_dir_all("/run")?
+        std.sys.write_text("/run/cmd", std.text.join(cmd.args, "\n===\n"))?
+        std.sys.write_text("/run/program", cmd.program)?
+        let out = std.sys.Fs.read_text("/run/out") ?? ""
+        if out == "broken" { fail std.sys.IoError { kind: .NotFound, path: "osascript" } }
+        let code: u8 = if out == "" { 1 } else { 0 }
+        std.sys.Output { status: .Code { code }, stdout: out, stderr: "" }
+    }
+    ..
+}
+
+test "ten percent left warns once" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(notify_home()?), std.sys.Clock.Test, Notify.Capture } {
+        let q = Quota { five_hour: notify_window(10, 52_800), seven_day: .None, updated_ms: 0 }
+        warn_low(notify_main(), q, 1000)?
+        let want: Vec<str> = ["Account chính sắp hết quota|Còn 10% trong 5 giờ, reset lúc 14:40.\nXem các account: baton account list"]
+        assert captured(NOTES) == want
+        warn_low(notify_main(), q, 2000)?
+        assert captured(NOTES).len() == 1
+    }
+}
+
+test "eleven percent left does not warn" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(notify_home()?), std.sys.Clock.Test, Notify.Capture } {
+        warn_low(notify_main(), Quota { five_hour: notify_window(11, 100), seven_day: notify_window(11, 100), updated_ms: 0 }, 0)?
+        assert captured(NOTES).is_empty()
+    }
+}
+
+test "the reset time is local" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(notify_home()?), std.sys.Clock.Test, HanoiClock, Notify.Capture } {
+        warn_low(notify_main(), Quota { five_hour: notify_window(3, 52_800), seven_day: .None, updated_ms: 0 }, 0)?
+        assert captured(NOTES)[0].contains("reset lúc 21:40.")
+    }
+}
+
+test "each window warns on its own" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(notify_home()?), std.sys.Clock.Test, Notify.Capture } {
+        let five = Quota { five_hour: notify_window(8, 3600), seven_day: notify_window(50, 176_400), updated_ms: 0 }
+        warn_low(notify_main(), five, 0)?
+        assert captured(NOTES).len() == 1
+        warn_low(notify_main(), Quota { five_hour: notify_window(8, 3600), seven_day: notify_window(9, 176_400), updated_ms: 0 }, 0)?
+        let sent = captured(NOTES)
+        assert sent.len() == 2
+        assert sent[1].contains("Còn 9% trong 7 ngày, reset lúc 01:00 ngày 03/01.")
+    }
+}
+
+test "a new reset warns again" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(notify_home()?), std.sys.Clock.Test, Notify.Capture } {
+        warn_low(notify_main(), Quota { five_hour: notify_window(8, 100), seven_day: .None, updated_ms: 0 }, 0)?
+        warn_low(notify_main(), Quota { five_hour: notify_window(8, 200), seven_day: .None, updated_ms: 0 }, 0)?
+        assert captured(NOTES).len() == 2
+    }
+}
+
+test "a window that already reset does not warn" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(notify_home()?), std.sys.Clock.Test, Notify.Capture } {
+        warn_low(notify_main(), Quota { five_hour: notify_window(1, 100), seven_day: .None, updated_ms: 0 }, 100_000)?
+        assert captured(NOTES).is_empty()
+    }
+}
+
+test "the warning follows the chosen threshold" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(notify_home()?), std.sys.Clock.Test, Notify.Capture } {
+        update_config { mut c => c.threshold_left = 30 }?
+        warn_low(notify_main(), Quota { five_hour: notify_window(30, 100), seven_day: .None, updated_ms: 0 }, 0)?
+        assert captured(NOTES).len() == 1
+    }
+}
+
+test "text reaches osascript only as arguments" {
+    let nasty = "-e \" & do shell script \"x"
+    provide { std.sys.MemFs, std.sys.Process.Test, RecordedProcess, Notify.Mac } {
+        Notify.send(nasty, "body")
+        assert std.sys.Fs.read_text("/run/program")? == "osascript"
+        let sent = std.sys.Fs.read_text("/run/cmd")?.split("\n===\n")
+        assert sent.len() == 5
+        assert !sent[1].contains("shell")
+        assert sent[2] == "--"
+        assert sent[3] == nasty
+        assert sent[4] == "body"
+        let _ = Notify.ask(nasty, "body", "Đồng ý", 30)
+        let asked = std.sys.Fs.read_text("/run/cmd")?.split("\n===\n")
+        assert asked.len() == 7
+        assert !asked[1].contains("shell")
+        assert asked[1].contains("default button \"Hủy\"")
+        assert asked[3] == nasty
+        assert asked[5] == "Đồng ý"
+        assert asked[6] == "30"
+    }
+}
+
+test "only a clear answer counts as consent" {
+    provide { std.sys.MemFs, std.sys.Process.Test, RecordedProcess, Notify.Mac } {
+        std.sys.Fs.make_dir_all("/run")?
+        assert Notify.ask("t", "b", "ok", 1) == .Cancel
+        std.sys.write_text("/run/out", "broken")?
+        Notify.send("t", "b")
+        assert Notify.ask("t", "b", "ok", 1) == .Cancel
+        std.sys.write_text("/run/out", "what\n")?
+        assert Notify.ask("t", "b", "ok", 1) == .Cancel
+        std.sys.write_text("/run/out", "timeout\n")?
+        assert Notify.ask("t", "b", "ok", 1) == .TimedOut
+        std.sys.write_text("/run/out", "now\n")?
+        assert Notify.ask("t", "b", "ok", 1) == .Now
+    }
+}
