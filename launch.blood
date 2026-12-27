@@ -1,0 +1,140 @@
+namespace baton
+
+/// `injected` must be empty or end with a flag that takes no value, so that the user's prompt
+/// is never read as that flag's value.
+pub struct LaunchPlan {
+    pub user: Vec<str>
+    pub injected: Vec<str>
+    pub settings: str
+}
+
+pub fn first_args(l: LaunchPlan) -> Vec<str> {
+    let args: Vec<str> = ["--settings", l.settings.clone()]
+    for a in l.injected { args.push(a.clone()) }
+    for a in l.user { args.push(a.clone()) }
+    args
+}
+
+/// Claude's environment: the credential of `a` and no other.
+pub fn child_env(base: std.sys.EnvMap, a: Account, secret: str, s: Session) -> std.sys.EnvMap fails { std.Malformed } {
+    let e = base.clone()
+    for name in credential_vars() { e = std.sys.EnvMap.unset(move e, name) }
+    if a.kind == "token" { e = std.sys.EnvMap.set(move e, TOKEN_VAR, secret)? }
+    if a.kind == "api_key" { e = std.sys.EnvMap.set(move e, KEY_VAR, secret)? }
+    e = std.sys.EnvMap.set(move e, "BATON_SESSION", s.id)?
+    std.sys.EnvMap.set(move e, "BATON_ACCOUNT", a.id)?
+}
+
+/// `K=V` entries for `std.sys.Command.env`. Entries that are not UTF-8 are left out.
+pub fn env_list(e: std.sys.EnvMap) -> Vec<str> {
+    let all: Vec<str> = []
+    for x in e.entries_bytes() {
+        let key: Option<str> = try x.key.to_str()
+        let value: Option<str> = try x.value.to_str()
+        if key is .Some(k) && value is .Some(v) { all.push("$k=$v") }
+    }
+    all
+}
+
+/// The first variable that forbids starting Claude, by name only.
+pub fn refused_env(base: std.sys.EnvMap) -> Option<str> {
+    for x in base.entries_bytes() {
+        let key: Option<str> = try x.key.to_str()
+        let .Some(name) = key else { continue }
+        let value: Option<str> = try x.value.to_str()
+        if is_refused_var(name, value ?? "?") { return .Some(name) }
+    }
+    .None
+}
+
+fn shell_quoted(text: str) -> str {
+    let inner = text.replace("'", "'\\''")
+    "'$inner'"
+}
+
+fn command_json(self_path: str, event: str) -> str {
+    let command = std.json.encode("${shell_quoted(self_path)} hook $event")
+    "{\"type\":\"command\",\"command\":$command}"
+}
+
+/// The per-session settings that make Claude report to this very binary.
+pub fn settings_json(self_path: str) -> str {
+    let hooks: Vec<str> = []
+    for h in hook_events() {
+        hooks.push("\"${h.0}\":[{\"hooks\":[${command_json(self_path, h.1)}]}]")
+    }
+    "{\"statusLine\":${command_json(self_path, "statusline")},\"hooks\":{${std.text.join(hooks, ",")}}}"
+}
+
+fn setting_text(v: std.json.Value) -> str { v.as_str() ?? v.encode() }
+
+fn override_in(text: str) -> Option<str> {
+    let parsed: Option<std.json.Value> = try std.json.Value.parse(text)
+    let .Some(root) = parsed else { return .None }
+    let helper: Option<std.json.Value> = try root.get("apiKeyHelper")
+    if helper is .Some(h) && !setting_text(h).is_empty() { return .Some("apiKeyHelper") }
+    let vars: Option<std.json.Value> = try root.get("env")
+    let .Some(.Object { keys, values }) = vars else { return .None }
+    for i in 0..keys.len() {
+        let value = setting_text(values[i])
+        if value.is_empty() { continue }
+        if credential_vars().contains(keys[i]) || is_refused_var(keys[i], value) { return .Some("env.${keys[i]}") }
+    }
+    .None
+}
+
+/// The first setting that would override Baton's account, as `<file>: <key>` and never its value.
+pub fn credential_override(paths: Vec<str>) -> Option<str> needs { std.sys.Fs } {
+    for path in paths {
+        let text: Option<str> = try std.sys.Fs.read_text(path)
+        if text is .Some(t) && override_in(t) is .Some(key) { return .Some("$path: $key") }
+    }
+    .None
+}
+
+fn repo_root(cwd: str) -> Option<str> needs { std.sys.Fs } {
+    let dir = cwd.clone()
+    while true {
+        if std.sys.Fs.exists(std.path.join(dir, ".git")) ?? false { return .Some(dir) }
+        let up = std.path.parent(dir) ?? ""
+        if up.is_empty() || up == dir { return .None }
+        dir = up
+    }
+    .None
+}
+
+/// Every settings file Claude reads for a session started in `cwd`.
+pub fn settings_paths(config_dir: str, cwd: str) -> Vec<str> needs { std.sys.Fs } {
+    let paths: Vec<str> = [std.path.join(config_dir, "settings.json")]
+    let dirs: Vec<str> = [cwd.clone()]
+    if repo_root(cwd) is .Some(root) && root != cwd { dirs.push(root) }
+    for dir in dirs {
+        paths.push(std.path.join(dir, ".claude/settings.json"))
+        paths.push(std.path.join(dir, ".claude/settings.local.json"))
+    }
+    paths
+}
+
+/// The user's options, up to `--`.
+fn options(user: Vec<str>) -> Vec<str> {
+    let all: Vec<str> = []
+    for a in user {
+        if a == "--" { break }
+        all.push(a.clone())
+    }
+    all
+}
+
+pub fn is_print(user: Vec<str>) -> bool {
+    for a in options(user) {
+        if a == "-p" || a == "--print" || a == "-cp" { return true }
+    }
+    false
+}
+
+pub fn has_settings_flag(user: Vec<str>) -> bool {
+    for a in options(user) {
+        if a == "--settings" || a.starts_with("--settings=") { return true }
+    }
+    false
+}

@@ -1,0 +1,36 @@
+namespace baton
+
+// Everything Baton assumes about Claude Code. See docs/spikes.md for how it was checked.
+
+pub const TESTED_CLAUDE: str = "2.1.358"
+
+const TOKEN_VAR: str = "CLAUDE_CODE_OAUTH_TOKEN"
+const KEY_VAR: str = "ANTHROPIC_API_KEY"
+
+/// Every variable that can sign Claude in.
+fn credential_vars() -> Vec<str> { [KEY_VAR, "ANTHROPIC_AUTH_TOKEN", TOKEN_VAR] }
+
+/// Claude's hook names and the `baton hook` event each one reports.
+fn hook_events() -> Vec<(str, str)> {
+    [("SessionStart", "start"), ("UserPromptSubmit", "busy"), ("Stop", "idle"), ("StopFailure", "failed"), ("Interrupt", "interrupted")]
+}
+
+/// The commands and aliases of `claude --help`; they manage Claude and start no session.
+pub fn subcommands() -> Vec<str> {
+    [
+        "accept-program", "agents", "attach", "auth", "auto-mode", "doctor", "gateway", "import", "install", "logs", "mcp",
+        "plugin", "plugins", "purge", "respawn", "rm", "setup-token", "stop", "kill", "ultrareview", "update", "upgrade"
+    ]
+}
+
+fn is_off(value: str) -> bool {
+    let off: Vec<str> = ["", "0", "false", "no", "off"]
+    off.contains(std.text.ascii_lower_str(value.trim()))
+}
+
+/// Variables that could send a token somewhere other than Anthropic.
+pub fn is_refused_var(name: str, value: str) -> bool {
+    if name.starts_with("CLAUDE_CODE_USE_") { return !is_off(value) }
+    let redirects = name == "ANTHROPIC_CUSTOM_HEADERS" || (name.starts_with("ANTHROPIC_") && name.ends_with("_BASE_URL"))
+    redirects && !value.is_empty()
+}

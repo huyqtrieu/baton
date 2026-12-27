@@ -1,0 +1,124 @@
+namespace baton
+
+fn claude_session() -> Session { Session { id: "s1", pid: 1, cwd: "/", account: "a" } }
+
+fn of_kind(kind: str) -> Account {
+    Account { id: "a", name: "a", kind: kind.clone(), created_ms: 0, tail: "" }
+}
+
+fn dirty_env() -> std.sys.EnvMap fails { std.Malformed } {
+    std.sys.EnvMap.from([("ANTHROPIC_API_KEY", "x"), ("ANTHROPIC_AUTH_TOKEN", "y"), ("CLAUDE_CODE_OAUTH_TOKEN", "z"), ("PATH", "/bin")])?
+}
+
+test "exactly one credential reaches claude" {
+    let e = child_env(dirty_env()?, of_kind("token"), "tok", claude_session())?
+    assert e.get("CLAUDE_CODE_OAUTH_TOKEN") == .Some("tok")
+    assert e.get("ANTHROPIC_API_KEY").is_none()
+    assert e.get("ANTHROPIC_AUTH_TOKEN").is_none()
+    assert e.get("BATON_SESSION") == .Some("s1")
+    assert e.get("BATON_ACCOUNT") == .Some("a")
+    assert env_list(e).contains("PATH=/bin")
+}
+
+test "the main account sets no credential" {
+    let e = child_env(dirty_env()?, of_kind("login"), "", claude_session())?
+    assert e.get("CLAUDE_CODE_OAUTH_TOKEN").is_none()
+    assert e.get("ANTHROPIC_API_KEY").is_none()
+    assert e.get("ANTHROPIC_AUTH_TOKEN").is_none()
+    assert e.get("BATON_ACCOUNT") == .Some("a")
+}
+
+test "an api key account sets only ANTHROPIC_API_KEY" {
+    let e = child_env(dirty_env()?, of_kind("api_key"), "key", claude_session())?
+    assert e.get("ANTHROPIC_API_KEY") == .Some("key")
+    assert e.get("CLAUDE_CODE_OAUTH_TOKEN").is_none()
+    assert e.get("ANTHROPIC_AUTH_TOKEN").is_none()
+}
+
+test "each endpoint and provider variable is refused by name" {
+    for name in ["ANTHROPIC_BASE_URL", "ANTHROPIC_BEDROCK_BASE_URL", "ANTHROPIC_CUSTOM_HEADERS", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_SOMETHING_NEW"] {
+        let env = std.sys.EnvMap.from([("PATH", "/bin"), (name.clone(), "1")])?
+        assert refused_env(env) == .Some(name.clone())
+    }
+}
+
+test "switched off and unrelated variables pass" {
+    let env = std.sys.EnvMap.from([("CLAUDE_CODE_USE_BEDROCK", "0"), ("CLAUDE_CODE_USE_VERTEX", ""), ("CLAUDE_CODE_USE_X", "False"), ("ANTHROPIC_BASE_URL", ""), ("ANTHROPIC_MODEL", "haiku")])?
+    assert refused_env(env).is_none()
+}
+
+test "a credential in settings is reported by file and key" {
+    let cases: Vec<(str, str)> = [
+        ("{\"apiKeyHelper\":\"SECRET\"}", "apiKeyHelper"),
+        ("{\"env\":{\"ANTHROPIC_API_KEY\":\"SECRET\"}}", "env.ANTHROPIC_API_KEY"),
+        ("{\"env\":{\"ANTHROPIC_AUTH_TOKEN\":\"SECRET\"}}", "env.ANTHROPIC_AUTH_TOKEN"),
+        ("{\"env\":{\"CLAUDE_CODE_OAUTH_TOKEN\":\"SECRET\"}}", "env.CLAUDE_CODE_OAUTH_TOKEN"),
+        ("{\"env\":{\"A\":\"1\",\"ANTHROPIC_BASE_URL\":\"SECRET\"}}", "env.ANTHROPIC_BASE_URL"),
+        ("{\"env\":{\"CLAUDE_CODE_USE_VERTEX\":1}}", "env.CLAUDE_CODE_USE_VERTEX")
+    ]
+    for c in cases {
+        provide { std.sys.MemFs } {
+            std.sys.write_text("/s.json", c.0)?
+            let found = credential_override(["/none.json", "/s.json"])
+            assert found == .Some("/s.json: ${c.1}")
+        }
+    }
+}
+
+test "harmless or unreadable settings are not reported" {
+    for text in ["{\"env\":{\"A\":\"1\"},\"model\":\"haiku\"}", "{\"apiKeyHelper\":\"\"}", "{", "[]"] {
+        provide { std.sys.MemFs } {
+            std.sys.write_text("/s.json", text)?
+            assert credential_override(["/s.json"]).is_none()
+        }
+    }
+}
+
+test "settings are looked up for the user, the folder and the repo root" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/r/.git")?
+        std.sys.Fs.make_dir_all("/r/a/b")?
+        assert settings_paths("/h/.claude", "/r/a/b") == ["/h/.claude/settings.json", "/r/a/b/.claude/settings.json", "/r/a/b/.claude/settings.local.json", "/r/.claude/settings.json", "/r/.claude/settings.local.json"]
+        assert settings_paths("/h/.claude", "/r").len() == 3
+        assert settings_paths("/h/.claude", "/x").len() == 3
+    }
+}
+
+test "every hook calls baton" {
+    let v = std.json.Value.parse(settings_json("/opt/baton"))?
+    assert v.get("statusLine")?.get("command")?.as_str() == .Some("'/opt/baton' hook statusline")
+    let cases: Vec<(str, str)> = [("SessionStart", "start"), ("UserPromptSubmit", "busy"), ("Stop", "idle"), ("StopFailure", "failed"), ("Interrupt", "interrupted")]
+    for c in cases {
+        let hook = v.get("hooks")?.get(c.0)?.at(0)?.get("hooks")?.at(0)?
+        assert hook.get("type")?.as_str() == .Some("command")
+        assert hook.get("command")?.as_str() == .Some("'/opt/baton' hook ${c.1}")
+    }
+}
+
+test "a quote in the binary path is escaped" {
+    let v = std.json.Value.parse(settings_json("/it's \"x\"/baton"))?
+    assert v.get("statusLine")?.get("command")?.as_str() == .Some("'/it'\\''s \"x\"/baton' hook statusline")
+}
+
+test "print mode is detected" {
+    assert is_print(["-p", "hi"])
+    assert is_print(["--print"])
+    assert is_print(["-cp", "hi"])
+    assert !is_print(["hi"])
+    assert !is_print(["--", "-p"])
+    assert !is_print(["-c"])
+}
+
+test "a settings flag is detected" {
+    assert has_settings_flag(["--settings", "x"])
+    assert has_settings_flag(["--settings=x"])
+    assert !has_settings_flag(["--setting-sources", "user"])
+    assert !has_settings_flag(["--", "--settings"])
+}
+
+test "the user's arguments come last and unchanged" {
+    let plain = LaunchPlan { user: ["-c", "fix it"], injected: [], settings: "{}" }
+    assert first_args(plain) == ["--settings", "{}", "-c", "fix it"]
+    let mcp = LaunchPlan { user: ["fix it"], injected: ["--mcp-config", "x", "--strict-mcp-config"], settings: "{}" }
+    assert first_args(mcp) == ["--settings", "{}", "--mcp-config", "x", "--strict-mcp-config", "fix it"]
+}
