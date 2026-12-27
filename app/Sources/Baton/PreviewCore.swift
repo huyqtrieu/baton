@@ -82,6 +82,8 @@ actor PreviewCore: Core {
         }
     }
 
+    func stopFallback() async throws { try await change { $0.fallback = nil } }
+
     func setAuto(on: Bool, left: Int?) async throws {
         try await change { state in
             state.autoSwitch = on

@@ -35,7 +35,7 @@ enum AccountText {
 
     static func menuTitle(_ status: Status?, now: Date) -> String {
         guard let account = status?.activeAccount else { return "--" }
-        if account.kind == .apiKey { return "API" }
+        if account.kind == .apiKey || status?.fallbackAccount(at: now) != nil { return "API" }
         return account.quota?.live(at: now)?.fiveHour.map { "\($0.left)%" } ?? "--"
     }
 }
@@ -48,6 +48,12 @@ extension Account {
 extension Status {
     var activeAccount: Account? { accounts.first { $0.id == active } }
     var backupAccount: Account? { accounts.first { $0.id == backupKey && $0.kind == .apiKey } }
+    /// The API key that new sessions use right now instead of the active account.
+    func fallbackAccount(at now: Date) -> Account? {
+        guard let fallback, Double(fallback.until) > now.timeIntervalSince1970 else { return nil }
+        return accounts.first { $0.id == fallback.to }
+    }
+
     var newestEvents: [Event] { events.sorted { $0.atMs > $1.atMs } }
 
     func accountName(_ id: String) -> String { accounts.first { $0.id == id }?.name ?? "Account đã xóa" }

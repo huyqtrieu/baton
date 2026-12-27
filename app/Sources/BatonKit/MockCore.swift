@@ -102,6 +102,10 @@ public final class MockCore: Core {
         }
     }
 
+    public func stopFallback() async throws {
+        try update { $0.fallback = nil }
+    }
+
     public func setAuto(on: Bool, left: Int?) async throws {
         try update { status in
             if on {

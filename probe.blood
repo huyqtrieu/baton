@@ -48,7 +48,7 @@ fn wide_path() -> str needs { std.sys.Env } fails { StoreError } {
 }
 
 /// Asks Claude one tiny question with no tools, hooks, MCP servers or saved session.
-fn ask_claude(env: std.sys.EnvMap, dir: str) -> str needs { std.sys.Process } fails { std.sys.IoError } {
+fn ask_claude(env: std.sys.EnvMap, dir: str) -> ProbeVerdict needs { std.sys.Process } fails { std.sys.IoError } {
     let cmd = std.sys.command("sh")
     let fixed: Vec<str> = [
         "-c", "exec claude \"$$@\" </dev/null", "sh", "-p", "Reply with only: ok", "--model", "haiku", "--output-format", "json",
@@ -58,7 +58,9 @@ fn ask_claude(env: std.sys.EnvMap, dir: str) -> str needs { std.sys.Process } fa
     cmd.env = .Some(env_list(env))
     std.sys.in_dir(mut cmd, dir)
     std.sys.timeout(mut cmd, PROBE_LIMIT_NS)
-    std.sys.Process.run_status(cmd)?.stdout
+    let out = std.sys.Process.run_status(cmd)?
+    if out.status is .Code { code } && code == NOT_FOUND { return failed_probe("", "không tìm thấy lệnh claude") }
+    probe_verdict(out.stdout)
 }
 
 /// Tries an account for real and remembers what it showed. The answer is the verdict on it.
@@ -72,7 +74,13 @@ fails { StoreError, VaultError, std.sys.IoError, std.Malformed } {
     ensure_dir(dir)?
     let s = Session { id: "probe", pid: 0, cwd: dir.clone(), account: a.id.clone() }
     let env = std.sys.EnvMap.set(child_env(base, a, secret_of(a)?, s)?, "PATH", wide_path()?)?
-    let v = probe_verdict(ask_claude(env, dir)?)
-    if v.works || !v.blame.is_empty() { judge(a.id, v.works, v.blame)? }
+    let v = ask_claude(env, dir)?
+    if !v.blame.is_empty() { judge(a.id, false, v.blame)? }
+    if v.works {
+        // `claude -p` uses a key without asking, but a session asks first. So a key is proven only by
+        // a session, and a session that ran on another sign-in stays on record.
+        let keeps = a.kind == "api_key"
+        judge(a.id, if keeps { a.proven } else { true }, if keeps && a.error == KEY_UNUSED { KEY_UNUSED } else { "" })?
+    }
     v
 }

@@ -29,6 +29,23 @@ struct SecretTests {
     }
 }
 
+struct FallbackTests {
+    private let key = Account(id: "k", name: "API", kind: .apiKey)
+    private let main = Account(id: "main", name: "Chính", kind: .login)
+
+    @Test func theKeyInUseIsNamedOnlyUntilTheReset() {
+        let status = Status(active: "main", autoSwitch: true, fallback: Fallback(to: "k", until: 100), accounts: [main, key])
+        #expect(status.fallbackAccount(at: Date(timeIntervalSince1970: 99))?.name == "API")
+        #expect(status.fallbackAccount(at: Date(timeIntervalSince1970: 100)) == nil)
+        #expect(Status(active: "main", accounts: [main, key]).fallbackAccount(at: Date()) == nil)
+    }
+
+    @Test func theMenuBarSaysWhenNewSessionsCostMoney() {
+        let status = Status(active: "main", autoSwitch: true, fallback: Fallback(to: "k", until: 100), accounts: [main, key])
+        #expect(AccountText.menuTitle(status, now: Date(timeIntervalSince1970: 50)) == "API")
+    }
+}
+
 @MainActor
 struct ConnectionTests {
     let core = FakeCore()

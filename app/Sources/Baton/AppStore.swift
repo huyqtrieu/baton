@@ -6,7 +6,7 @@ import Observation
 @MainActor @Observable
 final class AppStore {
     enum Request: Hashable {
-        case use(String), add, replace(String), rename(String), remove(String), test(String), warning, auto
+        case use(String), add, replace(String), rename(String), remove(String), test(String), warning, auto, stop
     }
 
     enum Check: Equatable { case works, failed(String) }
@@ -79,6 +79,9 @@ final class AppStore {
 
     @discardableResult
     func use(_ id: String) async -> Bool { await runShowingError(.use(id)) { try await $0.use(id) } }
+
+    @discardableResult
+    func stopFallback() async -> Bool { await runShowingError(.stop) { try await $0.stopFallback() } }
 
     /// Sends one tiny question through the account; the result is shown next to it.
     func test(_ id: String) async {

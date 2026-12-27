@@ -12,10 +12,12 @@ App chạy file `baton` bằng danh sách tham số, không qua shell. Mã thoá
 | `baton account test ID` | Gửi một câu rất ngắn qua Claude bằng account đó. Có thể mất tới 60 giây |
 | `baton account rename ID TÊN`, `baton account remove ID` | Đổi tên, xóa |
 | `baton warn-at N` | Ngưỡng cảnh báo, 1 đến 50 |
+| `baton auto stop` | Ngừng dùng API key lần này, vẫn bật cho lần sau |
 | `baton auto on [--at N]`, `baton auto off` | Tự dùng API key cho phiên mới |
 
 - Tên bắt đầu bằng `-` phải đứng sau `--`, cùng mọi tham số vị trí khác: `baton account add --token --stdin -- -tên`.
 - `version` lớn hơn `1`: app báo cần cập nhật app, không đoán.
-- Trường vắng mặt nghĩa là không có: `days_left`, `quota`, `five_hour`, `seven_day`.
+- `fallback` có `to` và `until` khi phiên mới đang tạm dùng API key thay cho `active`. App phải hiện rõ điều này.
+- Trường vắng mặt nghĩa là không có: `fallback`, `days_left`, `quota`, `five_hour`, `seven_day`.
 - Trạng thái đổi khi có file đổi trong `state_dir` hoặc `~/.config/baton`. App theo dõi hai thư mục này rồi gọi lại `status`; không tự đọc file bên trong.
 - Bí mật chỉ đi qua stdin, theo một chiều. Lõi chỉ trả về 3 ký tự cuối.

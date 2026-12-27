@@ -47,6 +47,8 @@ pub enum AutoCommand {
     }
     /// Tắt
     Off
+    /// Ngừng dùng API key lần này, vẫn bật cho lần sau
+    Stop
 }
 
 @derive(cli.Command)
@@ -215,6 +217,11 @@ fails { StoreError, AccountError, VaultError, AutoError, std.sys.IoError, std.Ma
         .Auto(.On { at }) => {
             set_auto(true, at)?
             say("Đã bật. Khi khung 5 giờ còn từ ${load_config()?.auto_left}% trở xuống, phiên mới dùng API key và tính tiền API. Hãy đặt trần chi tiêu trong Claude Console.")?
+            0
+        }
+        .Auto(.Stop) => {
+            clear_overrides()?
+            say("Phiên mới dùng lại account đang chọn.")?
             0
         }
         .Auto(.Off) => {

@@ -32,6 +32,7 @@ private func failure(_ body: () async throws -> Void) async -> CoreError? {
     Call(["warn-at", "15"]) { try await $0.setWarning(left: 15) },
     Call(["auto", "on"]) { try await $0.setAuto(on: true, left: nil) },
     Call(["auto", "on", "--at", "7"]) { try await $0.setAuto(on: true, left: 7) },
+    Call(["auto", "stop"]) { try await $0.stopFallback() },
     Call(["auto", "off"]) { try await $0.setAuto(on: false, left: 7) },
 ])
 func passesArguments(call: Call) async throws {

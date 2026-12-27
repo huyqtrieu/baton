@@ -86,6 +86,10 @@ public struct BatonCLI: Core {
         try await run(["warn-at"], positional: [String(left)])
     }
 
+    public func stopFallback() async throws {
+        try await run(["auto", "stop"])
+    }
+
     public func setAuto(on: Bool, left: Int?) async throws {
         guard on else { return _ = try await run(["auto", "off"]) }
         try await run(["auto", "on"], options: left.map { ["--at", String($0)] } ?? [])

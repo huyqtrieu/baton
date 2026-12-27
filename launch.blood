@@ -18,7 +18,10 @@ pub fn first_args(l: LaunchPlan) -> Vec<str> {
 /// Claude's environment: the credential of `a` and no other.
 pub fn child_env(base: std.sys.EnvMap, a: Account, secret: str, s: Session) -> std.sys.EnvMap fails { std.Malformed } {
     let e = base.clone()
-    for name in credential_vars() { e = std.sys.EnvMap.unset(move e, name) }
+    for x in base.entries_bytes() {
+        let key: Option<str> = try x.key.to_str()
+        if key is .Some(name) && is_credential_var(name) { e = std.sys.EnvMap.unset(move e, name) }
+    }
     if a.kind == "token" { e = std.sys.EnvMap.set(move e, TOKEN_VAR, secret)? }
     if a.kind == "api_key" { e = std.sys.EnvMap.set(move e, KEY_VAR, secret)? }
     e = std.sys.EnvMap.set(move e, "BATON_SESSION", s.id)?
@@ -78,7 +81,7 @@ fn override_in(text: str) -> Option<str> {
     for i in 0..keys.len() {
         let value = setting_text(values[i])
         if value.is_empty() { continue }
-        if credential_vars().contains(keys[i]) || is_refused_var(keys[i], value) { return .Some("env.${keys[i]}") }
+        if is_credential_var(keys[i]) || is_refused_var(keys[i], value) { return .Some("env.${keys[i]}") }
     }
     .None
 }

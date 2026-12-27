@@ -29,6 +29,9 @@ struct AccountView {
 struct SessionView { id: str, cwd: str, account: str, busy: bool, idle_since_ms: i64 }
 
 @derive(std.Json)
+struct FallbackView { to: str, until: i64 }
+
+@derive(std.Json)
 struct StatusView {
     version: u64
     active: str
@@ -36,6 +39,8 @@ struct StatusView {
     threshold_left: u64
     auto_left: u64
     auto_switch: bool
+    @std.Json(omit_empty: true)
+    fallback: Option<FallbackView>
     accounts: Vec<AccountView>
     sessions: Vec<SessionView>
     events: Vec<Event>
@@ -63,8 +68,10 @@ pub fn status_json(now_ms: i64) -> str needs { std.sys.Fs, std.sys.Env } fails {
     for s in load_sessions()? {
         sessions.push(SessionView { id: s.id.clone(), cwd: s.cwd.clone(), account: s.account.clone(), busy: s.busy, idle_since_ms: s.idle_since_ms })
     }
+    let fallback: Option<FallbackView> = .None
+    if active_override(c, load_overrides()?, now_ms / 1000) is .Some(o) { fallback = .Some(FallbackView { to: o.to.clone(), until: o.until }) }
     std.json.encode(StatusView {
         version: 1, active: c.active.clone(), backup_key: c.backup_key.clone(), threshold_left: c.threshold_left, auto_left: c.auto_left,
-        auto_switch: c.auto_switch, accounts, sessions, events: events(STATUS_EVENTS)?, state_dir: home_path(".local/state/baton")?
+        auto_switch: c.auto_switch, fallback, accounts, sessions, events: events(STATUS_EVENTS)?, state_dir: home_path(".local/state/baton")?
     })
 }

@@ -7,8 +7,15 @@ pub const TESTED_CLAUDE: str = "2.1.358"
 const TOKEN_VAR: str = "CLAUDE_CODE_OAUTH_TOKEN"
 const KEY_VAR: str = "ANTHROPIC_API_KEY"
 
+/// Recorded when an API key session turns out to run on another sign-in.
+const KEY_UNUSED: str = "Claude không dùng key này"
+
 /// Every variable that can sign Claude in.
-fn credential_vars() -> Vec<str> { [KEY_VAR, "ANTHROPIC_AUTH_TOKEN", TOKEN_VAR] }
+fn is_credential_var(name: str) -> bool {
+    let known: Vec<str> = [KEY_VAR, "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE"]
+    known.contains(name) || name.starts_with("ANTHROPIC_IDENTITY_TOKEN") || name.starts_with(TOKEN_VAR)
+        || name.starts_with("CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR")
+}
 
 /// Claude's hook names and the `baton hook` event each one reports.
 fn hook_events() -> Vec<(str, str)> {
@@ -40,6 +47,8 @@ fn is_off(value: str) -> bool {
 /// Variables that could send a token somewhere other than Anthropic.
 pub fn is_refused_var(name: str, value: str) -> bool {
     if name.starts_with("CLAUDE_CODE_USE_") { return !is_off(value) }
-    let redirects = name == "ANTHROPIC_CUSTOM_HEADERS" || (name.starts_with("ANTHROPIC_") && name.ends_with("_BASE_URL"))
+    let known: Vec<str> = ["ANTHROPIC_CUSTOM_HEADERS", "ANTHROPIC_UNIX_SOCKET"]
+    let ours = name.starts_with("ANTHROPIC_") || name.starts_with("CLAUDE_CODE_")
+    let redirects = known.contains(name) || (ours && (name.ends_with("_BASE_URL") || name.ends_with("_OAUTH_URL")))
     redirects && !value.is_empty()
 }

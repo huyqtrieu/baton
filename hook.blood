@@ -80,7 +80,7 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
     let .Some(q) = quota else { return .None }
     if is_api_key(h.account)? {
         // An API key has no plan limits: Claude is running on another sign-in.
-        judge(h.account, false, "Claude không dùng key này")?
+        judge(h.account, false, KEY_UNUSED)?
         return .None
     }
     save_quota(h.account, q)?

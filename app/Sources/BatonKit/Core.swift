@@ -15,6 +15,8 @@ public protocol Core: Sendable {
     func test(_ id: String) async throws
     func setWarning(left: Int) async throws
     func setAuto(on: Bool, left: Int?) async throws
+    /// Ends the fallback in progress; automatic use stays on for the next time.
+    func stopFallback() async throws
 }
 
 /// The core refused or failed; `message` is one Vietnamese sentence to show as it is.

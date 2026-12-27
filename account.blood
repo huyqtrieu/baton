@@ -78,19 +78,26 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock, Vault } fails { StoreError, Acco
     }?
 }
 
+fn removable(c: Config, id: str) -> Account fails { AccountError } {
+    let a = find_account(c, id)?
+    if a.kind == "login" { fail AccountError.IsMain }
+    if c.active == a.id { fail AccountError.InUse }
+    a
+}
+
 pub fn remove_account(id: str)
 needs { std.sys.Fs, std.sys.Env, std.sys.Clock, Vault } fails { StoreError, AccountError, VaultError } {
+    removable(load_config()?, id)?
+    // The secret goes first: when the keychain refuses, the account is still there to try again.
+    Vault.remove(id)?
     update_config { mut c =>
-        let a = find_account(c, id)?
-        if a.kind == "login" { fail AccountError.IsMain }
-        if c.active == a.id { fail AccountError.InUse }
+        let a = removable(c, id)?
         c.accounts = c.accounts.filter { x => x.id != a.id }
         if c.backup_key == a.id {
             c.backup_key = ""
             c.auto_switch = false
         }
     }?
-    Vault.remove(id)?
 }
 
 pub fn rename_account(id: str, name: str)

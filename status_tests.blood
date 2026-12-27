@@ -38,6 +38,20 @@ test "the status follows docs/app-contract.md" {
     }
 }
 
+test "a fallback in progress is shown with its end" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(status_home()?), std.sys.Clock.Test } {
+        update_config { mut c =>
+            c.accounts.push(Account { id: "k", name: "Key", kind: "api_key", created_ms: 0, tail: "" })
+            c.auto_switch = true
+        }?
+        assert std.json.Value.parse(status_json(STATUS_NOW_MS)?)?.get_view("fallback").is_none()
+        put_override(Override { from: "main", to: "k", until: 2_000_000_000 })?
+        let f = std.json.Value.parse(status_json(STATUS_NOW_MS)?)?.get("fallback")?
+        assert f.get("to")?.as_str() == .Some("k")
+        assert f.get("until")?.as_i64() == .Some(2_000_000_000)
+    }
+}
+
 test "a quota with every window reset is absent" {
     provide { std.sys.MemFs, std.sys.Env.Fixed(status_home()?), std.sys.Clock.Test } {
         save_quota("main", Quota { five_hour: .Some(Window { left: 8, resets_at: 1 }), seven_day: .None, updated_ms: 7 })?

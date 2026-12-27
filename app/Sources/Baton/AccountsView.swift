@@ -7,6 +7,7 @@ struct AccountsView: View {
 
     @State private var sheet: AccountSheet? = PreviewOptions.sheet
     @State private var removing: Account?
+    @State private var paying: Account?
     /// The resets the user has already been warned about and put off.
     @State private var hushed: Set<Int64> = []
     @FocusState private var activeFocused: Bool
@@ -17,6 +18,7 @@ struct AccountsView: View {
     var body: some View {
         Form {
             if let account = status.activeAccount {
+                fallback()
                 lowQuota(account)
                 Section {
                     ActiveAccountView(account: account, status: status, focus: $activeFocused, spokenFocus: $activeSpoken) { menu(account) }
@@ -29,7 +31,7 @@ struct AccountsView: View {
                     }
                 }
                 ForEach(others) { account in
-                    AccountRow(account: account, status: status, use: { use(account) }) { menu(account) }
+                    AccountRow(account: account, status: status, use: { choose(account) }) { menu(account) }
                         .contextMenu { menu(account) }
                 }
             } header: {
@@ -46,6 +48,16 @@ struct AccountsView: View {
                 .keyboardShortcut("n")
         }
         .sheet(item: $sheet) { AccountSheetView(sheet: $0) }
+        .confirmationDialog(
+            "Dùng \(paying?.name ?? "API key") cho phiên mới?",
+            isPresented: Binding(get: { paying != nil }, set: { if !$0 { paying = nil } }),
+            presenting: paying
+        ) { account in
+            Button("Dùng và trả tiền") { use(account) }
+            Button("Hủy", role: .cancel) {}
+        } message: { _ in
+            Text("Mọi phiên mới sẽ tính tiền theo lượng dùng cho đến khi bạn tự đổi lại, kể cả sau khi quota đã reset.")
+        }
         .confirmationDialog(
             "Xóa \(removing?.name ?? "account")?",
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
@@ -78,7 +90,7 @@ struct AccountsView: View {
                     Spacer()
                     Button("Để sau") { hushed.formUnion(low.map(\.window.resetsAt)) }
                     if let key = status.backupAccount {
-                        Button("Dùng API key") { use(key) }
+                        Button("Dùng API key…") { choose(key) }
                             .disabled(store.isRunning(.use(key.id)))
                             .help("Phiên mới sẽ trả tiền theo lượng dùng")
                     }
@@ -100,6 +112,30 @@ struct AccountsView: View {
                 .disabled(block != nil || store.isRunning(.remove(account.id)))
             if let block { Text(block) }
         }
+    }
+
+    /// New sessions cost money although another account is shown as active, so this comes first.
+    @ViewBuilder private func fallback() -> some View {
+        if let key = status.fallbackAccount(at: store.now), let until = status.fallback?.until {
+            Section {
+                HStack(spacing: 12) {
+                    Image(systemName: "creditcard.fill").font(.title2).foregroundStyle(.orange).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Phiên mới đang dùng \(key.name) và tính tiền").fontWeight(.semibold)
+                        Text("Đến khi quota \(TimeText().reset(Date(timeIntervalSince1970: Double(until)), now: store.now)).")
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                    Spacer()
+                    Button("Ngừng dùng") { Task { await store.stopFallback() } }.disabled(store.isRunning(.stop))
+                }
+            }
+        }
+    }
+
+    /// An API key keeps costing money until the user changes back, so it is confirmed first.
+    private func choose(_ account: Account) {
+        if account.kind == .apiKey { paying = account } else { use(account) }
     }
 
     private func use(_ account: Account) {

@@ -20,6 +20,16 @@ test "exactly one credential reaches claude" {
     assert env_list(e).contains("PATH=/bin")
 }
 
+test "no other way to sign in is passed on" {
+    let names: Vec<str> = ["ANTHROPIC_PROFILE", "ANTHROPIC_IDENTITY_TOKEN", "ANTHROPIC_IDENTITY_TOKEN_FILE", "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR", "CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR"]
+    let base = std.sys.EnvMap.from([("PATH", "/bin"), ("CLAUDE_CODE_MAX_OUTPUT_TOKENS", "5")])?
+    for name in names { base = std.sys.EnvMap.set(move base, name, "x")? }
+    let e = child_env(base, of_kind("token"), "tok", claude_session())?
+    for name in names { assert e.get(name).is_none() }
+    assert e.get("CLAUDE_CODE_OAUTH_TOKEN") == .Some("tok")
+    assert e.get("CLAUDE_CODE_MAX_OUTPUT_TOKENS") == .Some("5")
+}
+
 test "the main account sets no credential" {
     let e = child_env(dirty_env()?, of_kind("login"), "", claude_session())?
     assert e.get("CLAUDE_CODE_OAUTH_TOKEN").is_none()
@@ -36,7 +46,7 @@ test "an api key account sets only ANTHROPIC_API_KEY" {
 }
 
 test "each endpoint and provider variable is refused by name" {
-    for name in ["ANTHROPIC_BASE_URL", "ANTHROPIC_BEDROCK_BASE_URL", "ANTHROPIC_CUSTOM_HEADERS", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_SOMETHING_NEW"] {
+    for name in ["ANTHROPIC_UNIX_SOCKET", "CLAUDE_CODE_API_BASE_URL", "CLAUDE_CODE_CUSTOM_OAUTH_URL", "ANTHROPIC_BASE_URL", "ANTHROPIC_BEDROCK_BASE_URL", "ANTHROPIC_CUSTOM_HEADERS", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_SOMETHING_NEW"] {
         let env = std.sys.EnvMap.from([("PATH", "/bin"), (name.clone(), "1")])?
         assert refused_env(env) == .Some(name.clone())
     }

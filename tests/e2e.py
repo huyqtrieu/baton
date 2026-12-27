@@ -435,9 +435,17 @@ def silence_uses_the_api_key_for_new_sessions(b):
     b.write(b.exit, "0")
     assert new.wait() == 0 and t.wait() == 0
     os.remove(b.exit)
-    b.call("auto", "off")
+    key = [a["id"] for a in json.loads(b.call("status", "--json"))["accounts"] if a["name"] == "Key"][0]
+    assert json.loads(b.call("status", "--json"))["fallback"]["to"] == key
+    b.call("auto", "stop")
+    status = json.loads(b.call("status", "--json"))
+    assert "fallback" not in status and status["auto_switch"], status
     t = b.term("run")
     assert " cred= none " in b.started(t, 4)
+    assert b.finish(t) == 0
+    b.call("auto", "off")
+    t = b.term("run")
+    assert " cred= none " in b.started(t, 5)
     assert b.finish(t) == 0
 
 
@@ -502,7 +510,16 @@ def the_connection_can_be_tested(b):
     b.call("auto", "on", code=1)
     assert "Key hoạt động" in b.call("account", "test", "Key")
     assert " cred= ANTHROPIC_API_KEY " in b.lines()[-1], b.lines()
-    b.call("auto", "on")
+    # claude -p never asks whether to use the key, so this does not prove that a session will use it.
+    b.call("auto", "on", code=1)
+    b.call("use", "Key")
+    t = b.term("run")
+    line = b.started(t, len([l for l in b.lines() if l.startswith("pid=")]) + 1)
+    hook(b, line, "statusLine", low(50))
+    b.call("account", "test", "Key")
+    assert "Claude không dùng key này" in b.call("account", "list"), "the test hid that sessions do not use the key"
+    assert b.finish(t) == 0
+    b.call("use", "main")
     count = len(b.lines())
     out = b.call("account", "test", "Work", code=1, env={"ANTHROPIC_BASE_URL": "http://x"})
     assert "ANTHROPIC_BASE_URL" in out and len(b.lines()) == count, out
@@ -514,13 +531,22 @@ def the_connection_can_be_tested(b):
     assert b.sessions() == []
 
 
+def a_missing_claude_is_named(b):
+    os.symlink(ROOT + "/tests/bin/security", b.fake + "/security")
+    env = {"PATH": b.fake + ":/usr/bin:/bin", "HOME": b.home}
+    out = b.call("account", "test", "main", code=1, env=env)
+    if not any(os.path.exists(p + "/claude") for p in ("/opt/homebrew/bin", "/usr/local/bin")):
+        assert "không tìm thấy lệnh claude" in out, out
+
+
 CASES = [token_account_and_exit_code, main_account_and_api_key, interrupt_reaches_only_claude, signals_stop_claude,
          killed_claude_leaves_a_sane_terminal, overrides_are_refused, missing_token_is_explained,
          disabled_hooks_only_warn, dead_sessions_are_forgotten, users_status_line_is_kept, quota_and_errors_are_listed,
          hooks_never_fail, installed_hooks_survive_an_update, the_shell_function_routes_commands, doctor_reports,
          the_app_can_drive_the_core, low_quota_warns_once, silence_uses_the_api_key_for_new_sessions, cancel_keeps_the_account,
          a_choice_during_the_dialog_wins, an_api_session_is_reminded_after_reset, an_untested_claude_pauses_auto,
-         the_connection_can_be_tested]
+         the_connection_can_be_tested,
+         a_missing_claude_is_named]
 
 failed = 0
 ran = [c for c in CASES if ONLY in c.__name__]
@@ -533,9 +559,9 @@ for case in ran:
         if case not in (overrides_are_refused, disabled_hooks_only_warn, users_status_line_is_kept, doctor_reports):
             assert hashlib.sha256(open(box.settings, "rb").read()).hexdigest() == before, "settings.json changed"
         print("ok   " + case.__name__)
-    except AssertionError as e:
+    except Exception as e:
         failed += 1
-        print("FAIL %s: %s" % (case.__name__, str(e)[:600]))
+        print("FAIL %s: %s %s" % (case.__name__, type(e).__name__, str(e)[:600]))
     finally:
         box.write(box.exit, "0")
         time.sleep(0.15)

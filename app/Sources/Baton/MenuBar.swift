@@ -15,6 +15,7 @@ struct MenuBarLabel: View {
     }
 
     private var spoken: String {
+        if let key = store.status?.fallbackAccount(at: store.now) { return "Phiên mới đang dùng \(key.name) và tính tiền" }
         guard let account = store.status?.activeAccount else { return AccountText.noQuota }
         return "\(account.name). \(AccountText.spoken(account.quota?.live(at: store.now)))"
     }
@@ -38,6 +39,10 @@ struct MenuBarContent: View {
                     ))
                     .disabled(store.isRunning(.use(account.id)))
                 }
+            }
+            if let key = status.fallbackAccount(at: store.now) {
+                Text("Phiên mới đang dùng \(key.name) và tính tiền")
+                Button("Ngừng dùng \(key.name)") { Task { await store.stopFallback() } }
             }
             Text("Phiên đang chạy giữ account cũ")
             Divider()

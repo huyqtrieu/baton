@@ -8,6 +8,8 @@ public struct Status: Codable, Equatable, Sendable {
     public var thresholdLeft: Int
     public var autoLeft: Int
     public var autoSwitch: Bool
+    /// Set while new sessions start on the API key instead of `active`.
+    public var fallback: Fallback?
     public var accounts: [Account]
     public var sessions: [Session]
     public var events: [Event]
@@ -15,7 +17,7 @@ public struct Status: Codable, Equatable, Sendable {
 
     public init(
         version: Int = 1, active: String, backupKey: String = "", thresholdLeft: Int = 10, autoLeft: Int = 5,
-        autoSwitch: Bool = false, accounts: [Account], sessions: [Session] = [], events: [Event] = [], stateDir: String = ""
+        autoSwitch: Bool = false, fallback: Fallback? = nil, accounts: [Account], sessions: [Session] = [], events: [Event] = [], stateDir: String = ""
     ) {
         self.version = version
         self.active = active
@@ -23,6 +25,7 @@ public struct Status: Codable, Equatable, Sendable {
         self.thresholdLeft = thresholdLeft
         self.autoLeft = autoLeft
         self.autoSwitch = autoSwitch
+        self.fallback = fallback
         self.accounts = accounts
         self.sessions = sessions
         self.events = events
@@ -30,12 +33,23 @@ public struct Status: Codable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case version, active, accounts, sessions, events
+        case version, active, fallback, accounts, sessions, events
         case backupKey = "backup_key"
         case thresholdLeft = "threshold_left"
         case autoLeft = "auto_left"
         case autoSwitch = "auto_switch"
         case stateDir = "state_dir"
+    }
+}
+
+public struct Fallback: Codable, Equatable, Sendable {
+    public var to: String
+    /// Unix seconds.
+    public var until: Int64
+
+    public init(to: String, until: Int64) {
+        self.to = to
+        self.until = until
     }
 }
 

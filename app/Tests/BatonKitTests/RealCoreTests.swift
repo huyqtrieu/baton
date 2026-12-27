@@ -38,6 +38,8 @@ func drivesTheRealCore() async throws {
     await #expect(throws: CoreError("Account đang dùng. Chọn account khác trước: baton use TÊN")) { try await core.remove(id) }
     await #expect(throws: CoreError("Mở Claude bằng API một lần trước: baton use API && baton run")) { try await core.setAuto(on: true, left: 5) }
     try await core.setAuto(on: false, left: nil)
+    try await core.stopFallback()
+    #expect(try await core.status().fallback == nil)
     try await core.use("main")
     try await core.remove(id)
     #expect(try await core.status().accounts.count == 2)
