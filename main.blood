@@ -20,6 +20,13 @@ pub enum Baton {
         @cli.Command(positional: true)
         name: str
     }
+    /// Cảnh báo khi quota còn từ N% trở xuống
+    WarnAt {
+        @cli.Command(positional: true)
+        n: u64
+    }
+    /// Tự dùng API key cho phiên mới khi gần hết quota
+    Auto(AutoCommand)
     /// In hàm zsh để lệnh `claude` đi qua baton
     ShellInit
     /// Kiểm tra Claude, hook và Keychain
@@ -29,6 +36,17 @@ pub enum Baton {
     Status {
         json: bool
     }
+}
+
+@derive(cli.Command)
+pub enum AutoCommand {
+    /// Bật, tốn tiền API khi được dùng
+    On {
+        /// Dùng API key khi khung 5 giờ còn từ N% trở xuống
+        at: Option<u64>
+    }
+    /// Tắt
+    Off
 }
 
 @derive(cli.Command)
@@ -170,11 +188,26 @@ fails { StoreError, AccountError, VaultError, std.sys.IoError, std.Malformed, st
 }
 
 fn run_command(cmd: Baton) -> u8
-needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.Tty, std.sys.Process, std.sys.Signals, Vault }
-fails { StoreError, AccountError, VaultError, std.sys.IoError, std.Malformed, std.os.Errno } {
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.Tty, std.sys.Process, std.sys.Signals, Vault, Notify }
+fails { StoreError, AccountError, VaultError, AutoError, std.sys.IoError, std.Malformed, std.os.Errno } {
     match cmd {
         .Account(sub) => run_account(sub)?
         .Run { args } => run(args)?
+        .WarnAt { n } => {
+            set_warning(n)?
+            say("Sẽ cảnh báo khi quota còn từ $n% trở xuống")?
+            0
+        }
+        .Auto(.On { at }) => {
+            set_auto(true, at)?
+            say("Đã bật. Khi khung 5 giờ còn từ ${load_config()?.auto_left}% trở xuống, phiên mới dùng API key và tính tiền API. Hãy đặt trần chi tiêu trong Claude Console.")?
+            0
+        }
+        .Auto(.Off) => {
+            set_auto(false, .None)?
+            say("Đã tắt. Phiên mới dùng lại account đang chọn.")?
+            0
+        }
         .ShellInit => {
             std.sys.Stdio.write_out(shell_function())?
             0
@@ -196,7 +229,7 @@ fails { StoreError, AccountError, VaultError, std.sys.IoError, std.Malformed, st
 
 /// Runs a command and turns every failure into one sentence that says what to do.
 fn answer(cmd: Baton) -> u8
-needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.Tty, std.sys.Process, std.sys.Signals, Vault } {
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.Tty, std.sys.Process, std.sys.Signals, Vault, Notify } {
     let problem = try { return run_command(cmd)? } catch {
         StoreError.Corrupt { path } => "File bị hỏng, hãy sửa hoặc xóa: $path"
         StoreError.TooNew { path, found } => "File thuộc bản Baton mới hơn (phiên bản $found): $path"
@@ -211,6 +244,10 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Random, std.sys.Stdio, s
         VaultError.Denied { .. } => "Keychain từ chối. Hãy mở khóa Keychain rồi thử lại"
         VaultError.WrongKind { expected } => "Sai loại hoặc thiếu ký tự: phải bắt đầu bằng $expected"
         VaultError.BadCharacters => "Có ký tự lạ, hãy copy lại"
+        AutoError.NoBackup => "Chưa có API key. Thêm trước: baton account add TÊN --api-key"
+        AutoError.NotProven { name } => "Mở Claude bằng $name một lần trước: baton use $name && baton run"
+        AutoError.AboveWarning => "Ngưỡng tự chuyển không được lớn hơn ngưỡng cảnh báo"
+        AutoError.OutOfRange => "Ngưỡng phải từ 1 đến 50"
         std.sys.IoError { .. } => "Không nhập được. Hãy chạy lệnh này trong Terminal"
         std.Malformed { .. } => "Dữ liệu nhập không hợp lệ. Ngày phải có dạng YYYY-MM-DD"
         std.os.Errno { .. } => "macOS không tạo được mã ngẫu nhiên"
@@ -220,7 +257,7 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Random, std.sys.Stdio, s
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Host, Vault.Keychain } {
+    provide { std.sys.Host, Vault.Keychain, Notify.Mac } {
         let args = std.os.args()
         // Claude's own options must reach Claude untouched, so `run` is not parsed here.
         if args.len() == 2 && args[0] == "hook" {

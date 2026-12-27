@@ -30,10 +30,16 @@ fn stop_claude(mut child: std.sys.IoChild, sig: std.sys.Signal) -> u8 needs { st
 }
 
 /// Waits for Claude. Ctrl-C reaches Claude through the terminal, so Baton only ignores it.
-fn watch(mut child: std.sys.IoChild, signals: std.sys.SignalWatcher) -> u8
-needs { std.sys.Process, std.sys.Signals } fails { std.sys.IoError } {
+/// A session that started on the API key is reminded once when the account's quota is back.
+fn watch(mut child: std.sys.IoChild, signals: std.sys.SignalWatcher, s: Session) -> u8
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, std.sys.Signals, Notify } fails { std.sys.IoError } {
     let code: Option<u8> = .None
+    let waiting = s.return_at > 0
     while code.is_none() {
+        if waiting && now_ms() / 1000 >= s.return_at {
+            waiting = false
+            remind_return(s.id, now_ms() / 1000) ?? ()
+        }
         if std.sys.Signals.try_recv(signals)? is .Some(sig) && sig != .Int {
             code = .Some(stop_claude(mut child, sig)?)
             continue
@@ -43,11 +49,12 @@ needs { std.sys.Process, std.sys.Signals } fails { std.sys.IoError } {
     code ?? 1
 }
 
-fn supervise(args: Vec<str>, env: std.sys.EnvMap) -> u8 needs { std.sys.Process, std.sys.Signals } fails { std.sys.IoError } {
+fn supervise(args: Vec<str>, env: std.sys.EnvMap, s: Session) -> u8
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, std.sys.Signals, Notify } fails { std.sys.IoError } {
     let signals = std.sys.Signals.open([.Int, .Term, .Hup, .Quit])?
     defer std.sys.SignalWatcher.close(move signals) ?? ()
     let child = start_claude(args, env)?
-    let code: Option<u8> = try watch(mut child, signals)
+    let code: Option<u8> = try watch(mut child, signals, s)
     let _ = std.sys.IoChild.close_exit(move child)?
     code ?? 1
 }
@@ -84,7 +91,7 @@ fn secret_of(a: Account) -> str needs { Vault } fails { VaultError } {
 
 /// Runs Claude in this terminal under the chosen account and answers its exit code.
 pub fn run(args: Vec<str>) -> u8
-needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.Tty, std.sys.Process, std.sys.Signals, Vault }
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.Tty, std.sys.Process, std.sys.Signals, Vault, Notify }
 fails { StoreError, AccountError, VaultError, std.sys.IoError, std.Malformed, std.os.Errno } {
     let base = std.sys.Env.snapshot()
     if refused_env(base) is .Some(name) {
@@ -106,14 +113,20 @@ fails { StoreError, AccountError, VaultError, std.sys.IoError, std.Malformed, st
         _ => ?
     }
     let s = Session { id: new_id()?, pid: std.sys.Process.pid().to_u64(), cwd, account: a.id.clone() }
+    let temporary = active_override(c, load_overrides()?, now_ms() / 1000)
+    if temporary is .Some(o) {
+        s.return_to = o.from.clone()
+        s.return_at = o.until
+    }
     let env = child_env(base, a, secret, s)?
     let plan = LaunchPlan { user: args.clone(), injected: [], settings: settings_json(std.sys.Fs.resolve(std.sys.Process.self_path()?)?) }
     std.sys.Stdio.eprintln("Account: ${a.name}")
+    if temporary is .Some(o) { std.sys.Stdio.eprintln(fallback_text(c, o)) }
     if hooks_disabled(paths) { std.sys.Stdio.eprintln("Không theo dõi được quota vì hook đang tắt") }
     put_session(s)?
     defer remove_session(s.id) ?? ()
     let mode = terminal_mode()
-    let code = try { supervise(first_args(plan), env)? } catch {
+    let code = try { supervise(first_args(plan), env, s)? } catch {
         std.sys.IoError { kind: .NotFound, .. } => {
             std.sys.Stdio.eprintln("Không tìm thấy lệnh claude")
             NOT_FOUND

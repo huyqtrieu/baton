@@ -190,11 +190,49 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, std.sys.Stdio }
     if user_status_line(paths) is .Some(command) { std.sys.Stdio.write_out(run_user_line(command, input)?)? }
 }
 
+/// Starts `baton hook offer` on its own, because a dialog must not hold up Claude.
+fn spawn_offer() needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.command(std.sys.Process.self_path()?)
+    std.sys.arg(mut cmd, "hook")
+    std.sys.arg(mut cmd, "offer")
+    let opts = std.sys.SpawnOptions { stdin: .Null, stdout: .Null, stderr: .Null, own_group: true, reset_sigpipe: true, detached: true }
+    let child = std.sys.spawn_io(cmd, opts)?
+    match move std.sys.IoChild.detach(move child) {
+        .Ok(_) => {}
+        .Err(std.sys.IoDetachError { child: c, .. }) => std.sys.IoChild.abort(move c)
+    }
+}
+
+/// Warns about a low quota, then offers the API key when the user turned that on.
+fn react(h: HookFrom, q: Quota, input: str, now_ms: i64)
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, Notify } fails { StoreError } {
+    let version = hook_input(input).version
+    for a in load_config()?.accounts {
+        if a.id == h.account { warn_low(a, q, now_ms)? }
+    }
+    if !version.is_empty() { warn_paused(version)? }
+    if pending_offer(h.account, q, version, now_ms / 1000)?.is_some() { spawn_offer() ?? () }
+}
+
+/// `baton hook offer`: checks again, then asks.
+fn offer(h: HookFrom, now_ms: i64)
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, Notify } fails { StoreError } {
+    let version = ""
+    for s in load_sessions()? {
+        if s.id == h.session { version = s.claude_version.clone() }
+    }
+    let .Some(q) = load_quota(h.account)? else { return }
+    if pending_offer(h.account, q, version, now_ms / 1000)? is .Some(o) { offer_new_sessions(o)? }
+}
+
 fn record(event: str, h: HookFrom, input: str)
-needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, Notify } fails { StoreError } {
     let now = now_ms()
     match event {
-        "statusline" => { let _ = on_statusline(h, input, now)? }
+        "statusline" => {
+            if on_statusline(h, input, now)? is .Some(q) { react(h, q, input, now)? }
+        }
+        "offer" => offer(h, now)?
         "start" => on_start(h, input, now)?
         "busy" => on_busy(h, input, now)?
         "idle" => on_idle(h, input, now)?
@@ -206,7 +244,7 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
 
 /// `baton hook EVENT`. A hook must never disturb Claude, so every failure is dropped.
 pub fn run_hook(event: str)
-needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, std.sys.Stdio } {
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, std.sys.Stdio, Notify } {
     let bytes: Option<std.bytes.Bytes> = try std.sys.Stdio.read_all_bytes(MAX_INPUT)
     let text: Option<str> = try (bytes ?? std.bytes.Bytes.new()).to_str()
     let input = text ?? ""

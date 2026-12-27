@@ -371,11 +371,127 @@ def the_app_can_drive_the_core(b):
     app("account", "remove", odd)
 
 
+def low(left, resets_at=4000000000, version="2.1.358"):
+    return json.dumps({"session_id": "c1", "version": version, "rate_limits": {
+        "five_hour": {"used_percentage": 100 - left, "resets_at": resets_at}}})
+
+
+def asked(b):
+    path = b.fake + "/osascript.log"
+    return open(path).read().splitlines() if os.path.exists(path) else []
+
+
+def ready_for_auto(b):
+    """A proven API key, automatic switching on, and one session of the main account."""
+    b.add("Key", "api-key", KEY)
+    out = b.call("auto", "on", code=1)
+    assert "baton use Key && baton run" in out, out
+    b.call("use", "Key")
+    t = b.term("run")
+    assert hook(b, b.started(t), "Stop", '{"session_id":"c1"}').returncode == 0
+    assert b.finish(t) == 0
+    b.call("use", "main")
+    assert "tính tiền API" in b.call("auto", "on")
+    t = b.term("run")
+    return t, b.started(t, 2)
+
+
+def until(check, what, seconds=8):
+    end = time.time() + seconds
+    while time.time() < end:
+        if check():
+            return
+        time.sleep(0.05)
+    raise AssertionError("timed out waiting for " + what)
+
+
+def overrides(b):
+    path = b.home + "/.local/state/baton/overrides.json"
+    return json.load(open(path)) if os.path.exists(path) else []
+
+
+def low_quota_warns_once(b):
+    t = b.term("run")
+    line = b.started(t)
+    for _ in range(2):
+        hook(b, line, "statusLine", low(9))
+    shown = asked(b)
+    assert len(shown) == 1 and "Account chính sắp hết quota" in shown[0] and "Còn 9% trong 5 giờ" in shown[0], shown
+    assert b.call("warn-at", "99", code=1).strip() == "Ngưỡng phải từ 1 đến 50"
+    assert b.finish(t) == 0
+
+
+def silence_uses_the_api_key_for_new_sessions(b):
+    t, line = ready_for_auto(b)
+    begin = time.time()
+    hook(b, line, "statusLine", low(4), env={"FAKE_ANSWER": "timeout", "FAKE_DELAY": "1"})
+    assert time.time() - begin < 0.9, "the dialog held up Claude"
+    until(lambda: overrides(b), "the override")
+    assert t.poll() is None
+    new = b.term("run")
+    assert " cred= ANTHROPIC_API_KEY " in b.started(new, 3)
+    assert "Tạm dùng Key đến" in new.text(), new.text()
+    assert len([l for l in b.lines() if l.startswith("pid=")]) == 3, "a running session was restarted"
+    b.write(b.exit, "0")
+    assert new.wait() == 0 and t.wait() == 0
+    os.remove(b.exit)
+    b.call("auto", "off")
+    t = b.term("run")
+    assert " cred= none " in b.started(t, 4)
+    assert b.finish(t) == 0
+
+
+def cancel_keeps_the_account(b):
+    t, line = ready_for_auto(b)
+    for _ in range(2):
+        hook(b, line, "statusLine", low(4), env={"FAKE_ANSWER": "cancel"})
+        time.sleep(0.6)
+    assert len([l for l in asked(b) if "display dialog" in l]) == 1, asked(b)
+    assert overrides(b) == []
+    assert b.finish(t) == 0
+
+
+def a_choice_during_the_dialog_wins(b):
+    t, line = ready_for_auto(b)
+    hook(b, line, "statusLine", low(4), env={"FAKE_ANSWER": "timeout", "FAKE_DELAY": "1"})
+    until(lambda: any("display dialog" in l for l in asked(b)), "the dialog")
+    b.call("use", "main")
+    time.sleep(1.8)
+    assert overrides(b) == []
+    assert b.finish(t) == 0
+
+
+def an_api_session_is_reminded_after_reset(b):
+    t, line = ready_for_auto(b)
+    reset = int(time.time()) + 4
+    hook(b, line, "statusLine", low(4, reset), env={"FAKE_ANSWER": "now"})
+    until(lambda: overrides(b), "the override")
+    new = b.term("run")
+    assert " cred= ANTHROPIC_API_KEY " in b.started(new, 3)
+    seen = lambda: [l for l in asked(b) if "Quota của Account chính đã reset" in l]
+    until(seen, "the reminder")
+    time.sleep(0.8)
+    assert len(seen()) == 1
+    b.write(b.exit, "0")
+    assert new.wait() == 0 and t.wait() == 0
+
+
+def an_untested_claude_pauses_auto(b):
+    t, line = ready_for_auto(b)
+    for _ in range(2):
+        hook(b, line, "statusLine", low(4, version="9.9.9"), env={"FAKE_ANSWER": "now"})
+    time.sleep(0.5)
+    assert len([l for l in asked(b) if "Tự chuyển đang tạm dừng" in l]) == 1, asked(b)
+    assert overrides(b) == []
+    assert b.finish(t) == 0
+
+
 CASES = [token_account_and_exit_code, main_account_and_api_key, interrupt_reaches_only_claude, signals_stop_claude,
          killed_claude_leaves_a_sane_terminal, overrides_are_refused, missing_token_is_explained,
          disabled_hooks_only_warn, dead_sessions_are_forgotten, users_status_line_is_kept, quota_and_errors_are_listed,
          hooks_never_fail, installed_hooks_survive_an_update, the_shell_function_routes_commands, doctor_reports,
-         the_app_can_drive_the_core]
+         the_app_can_drive_the_core, low_quota_warns_once, silence_uses_the_api_key_for_new_sessions, cancel_keeps_the_account,
+         a_choice_during_the_dialog_wins, an_api_session_is_reminded_after_reset, an_untested_claude_pauses_auto]
 
 failed = 0
 ran = [c for c in CASES if ONLY in c.__name__]
