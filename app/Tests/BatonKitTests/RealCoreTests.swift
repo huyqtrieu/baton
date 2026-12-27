@@ -1,0 +1,44 @@
+import Foundation
+import Testing
+
+@testable import BatonKit
+
+/// Runs against the real core in a temporary home: BATON_BINARY=/path/to/bin/baton swift test.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["BATON_BINARY"] != nil))
+func drivesTheRealCore() async throws {
+    let inherited = ProcessInfo.processInfo.environment
+    let binary = try #require(inherited["BATON_BINARY"])
+    let tools = try #require(inherited["BATON_FAKE_TOOLS"])
+    let home = FileManager.default.temporaryDirectory.appending(path: "baton-real-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: home) }
+    let core = BatonCLI(
+        executable: URL(filePath: binary),
+        environment: ["HOME": home.path, "PATH": "\(tools):/usr/bin:/bin", "BATON_FAKE_DIR": home.path])
+
+    try await core.add(name: "-Client A", kind: .token, secret: "sk-ant-oat01-CANARYabc7Qx", created: Date())
+    try await core.add(name: "API", kind: .apiKey, secret: "sk-ant-api03-CANARYabc9fK", created: nil)
+    var status = try await core.status()
+    #expect(status.accounts.map(\.name) == ["Account chính", "-Client A", "API"])
+    #expect(status.accounts[1].daysLeft == 365)
+    let id = status.accounts[1].id
+    #expect(status.backupKey == status.accounts[2].id)
+
+    try await core.rename(id, to: "Client B")
+    try await core.replaceSecret(of: id, with: "sk-ant-oat01-CANARYnew123")
+    try await core.use(id)
+    try await core.setWarning(left: 20)
+    status = try await core.status()
+    #expect(status.active == id)
+    #expect(status.accounts[1].name == "Client B")
+    #expect(status.accounts[1].tail == "123")
+    #expect(status.thresholdLeft == 20)
+    #expect(status.events.first?.to == id)
+
+    await #expect(throws: CoreError("Account đang dùng. Chọn account khác trước: baton use TÊN")) { try await core.remove(id) }
+    await #expect(throws: CoreError("Mở Claude bằng API một lần trước: baton use API && baton run")) { try await core.setAuto(on: true, left: 5) }
+    try await core.setAuto(on: false, left: nil)
+    try await core.use("main")
+    try await core.remove(id)
+    #expect(try await core.status().accounts.count == 2)
+}
