@@ -1,0 +1,324 @@
+namespace baton
+
+const OFFER_UNTIL: i64 = 52_800
+
+bundle AutoFake = { std.sys.MemFs, std.sys.Clock.Test, Notify.Capture }
+
+/// The user picks the main account again while the dialog is open, then the dialog times out.
+layer Notify.UserChooses: Notify needs { std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    fn send(title: str, body: str) {}
+    fn ask(title: str, body: str, ok: str, seconds: u64) -> Answer {
+        use_account("main") ?? ()
+        .TimedOut
+    }
+}
+
+/// The dialog stays open until the quota has reset.
+layer Notify.Slow: Notify needs { std.sys.Clock } {
+    fn send(title: str, body: str) {}
+    fn ask(title: str, body: str, ok: str, seconds: u64) -> Answer {
+        std.sys.Clock.sleep(std.time.seconds(OFFER_UNTIL))
+        .TimedOut
+    }
+}
+
+fn auto_account(id: str, kind: str, proven: bool) -> Account {
+    Account { id: id.clone(), name: "Tên $id", kind: kind.clone(), created_ms: 0, tail: "abc", proven }
+}
+
+fn auto_config() -> Config {
+    let c = Config.initial()
+    c.accounts.push(auto_account("t1", "token", true))
+    c.accounts.push(auto_account("k1", "api_key", true))
+    c.backup_key = "k1"
+    c.auto_switch = true
+    c
+}
+
+fn auto_quota(left: u64) -> Quota {
+    Quota { five_hour: .Some(Window { left, resets_at: OFFER_UNTIL }), seven_day: .None, updated_ms: 0 }
+}
+
+fn auto_offer() -> Override { Override { from: "main", to: "k1", until: OFFER_UNTIL } }
+
+fn auto_target(c: Config, q: Quota) -> Option<Override> {
+    fallback_target(c, c.accounts[0], q, TESTED_CLAUDE, 0)
+}
+
+fn auto_seed(left: u64) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+    update_config { mut c => c = auto_config() }?
+    save_quota("main", auto_quota(left))?
+}
+
+test "the fallback is the backup key for the five hour window only" {
+    let c = auto_config()
+    assert auto_target(c, auto_quota(5)) == .Some(auto_offer())
+    assert auto_target(c, auto_quota(6)).is_none()
+    let week = Quota { five_hour: .None, seven_day: .Some(Window { left: 0, resets_at: OFFER_UNTIL }), updated_ms: 0 }
+    assert auto_target(c, week).is_none()
+    assert fallback_target(c, c.accounts[0], auto_quota(0), TESTED_CLAUDE, OFFER_UNTIL).is_none()
+}
+
+test "the fallback is never a subscription" {
+    for id in ["t1", "main", "gone", ""] {
+        let c = auto_config()
+        c.backup_key = id.clone()
+        assert auto_target(c, auto_quota(0)).is_none()
+    }
+}
+
+test "raising the warning threshold does not start spending earlier" {
+    let c = auto_config()
+    c.threshold_left = 30
+    assert auto_target(c, auto_quota(20)).is_none()
+}
+
+test "no fallback when off, on an api key, unproven, or on an untested claude version" {
+    let off = auto_config()
+    off.auto_switch = false
+    assert auto_target(off, auto_quota(0)).is_none()
+    let on_key = auto_config()
+    on_key.active = "k1"
+    assert fallback_target(on_key, on_key.accounts[2], auto_quota(0), TESTED_CLAUDE, 0).is_none()
+    let unproven = auto_config()
+    unproven.accounts[2].proven = false
+    assert auto_target(unproven, auto_quota(0)).is_none()
+    let broken = auto_config()
+    broken.accounts[2].error = "401"
+    assert auto_target(broken, auto_quota(0)).is_none()
+    let c = auto_config()
+    for version in ["9.9.9", ""] {
+        assert fallback_target(c, c.accounts[0], auto_quota(0), version, 0).is_none()
+    }
+}
+
+test "no fallback for an account that is not the active one" {
+    let c = auto_config()
+    assert fallback_target(c, c.accounts[1], auto_quota(0), TESTED_CLAUDE, 0).is_none()
+}
+
+test "an accepted claude version is allowed" {
+    let c = auto_config()
+    c.accepted_claude.push("9.9.9")
+    assert fallback_target(c, c.accounts[0], auto_quota(0), "9.9.9", 0).is_some()
+}
+
+test "the offer says what it costs and until when" {
+    provide { AutoFake, std.sys.Env.Fixed(notify_home()?) } {
+        auto_seed(4)?
+        offer_new_sessions(auto_offer())?
+        let want: Vec<str> = ["Dùng Tên k1 cho phiên mới?|Account chính còn 4%. Phiên mới sẽ tính tiền API đến 14:40. Phiên đang chạy không đổi.|Đồng ý|30"]
+        assert captured(ASKED) == want
+    }
+}
+
+test "agreeing or saying nothing uses the key for new sessions" {
+    for reply in ["now", "timeout"] {
+        provide { AutoFake, std.sys.Env.Fixed(notify_home()?) } {
+            auto_seed(4)?
+            capture_reply(reply)?
+            offer_new_sessions(auto_offer())?
+            assert effective_account(load_config()?, load_overrides()?, 0) == "k1"
+            assert effective_account(load_config()?, load_overrides()?, OFFER_UNTIL) == "main"
+            let last = events(1)?[0].clone()
+            assert last.kind == "use"
+            assert last.cause == "auto"
+            assert last.to == "k1"
+        }
+    }
+}
+
+test "cancel declines until reset" {
+    provide { AutoFake, std.sys.Env.Fixed(notify_home()?) } {
+        auto_seed(4)?
+        capture_reply("cancel")?
+        offer_new_sessions(auto_offer())?
+        assert load_overrides()?.is_empty()
+        assert is_declined("main", OFFER_UNTIL)?
+        capture_reply("now")?
+        offer_new_sessions(auto_offer())?
+        assert load_overrides()?.is_empty()
+        assert captured(ASKED).len() == 1
+    }
+}
+
+test "the offer is made once per reset" {
+    provide { AutoFake, std.sys.Env.Fixed(notify_home()?) } {
+        auto_seed(4)?
+        assert pending_offer("main", auto_quota(4), TESTED_CLAUDE, 0)? == .Some(auto_offer())
+        offer_new_sessions(auto_offer())?
+        assert pending_offer("main", auto_quota(4), TESTED_CLAUDE, 0)?.is_none()
+        offer_new_sessions(auto_offer())?
+        assert captured(ASKED).len() == 1
+        let later = OFFER_UNTIL + 18_000
+        let next = Quota { five_hour: .Some(Window { left: 1, resets_at: later }), seven_day: .None, updated_ms: 0 }
+        assert pending_offer("main", next, TESTED_CLAUDE, OFFER_UNTIL)?.is_some()
+        offer_new_sessions(Override { until: later, ..auto_offer() })?
+        assert captured(ASKED).len() == 2
+    }
+}
+
+test "choosing an account while the offer is open wins" {
+    provide { std.sys.MemFs, std.sys.Clock.Test, std.sys.Env.Fixed(notify_home()?), Notify.UserChooses } {
+        auto_seed(4)?
+        offer_new_sessions(auto_offer())?
+        assert load_overrides()?.is_empty()
+        assert events(1)?[0].cause == "user"
+    }
+}
+
+test "an answer after the reset spends nothing" {
+    provide { std.sys.MemFs, std.sys.Clock.Test, std.sys.Env.Fixed(notify_home()?), Notify.Slow } {
+        auto_seed(4)?
+        offer_new_sessions(auto_offer())?
+        assert load_overrides()?.is_empty()
+    }
+}
+
+test "an offer that no longer fits is not shown" {
+    provide { AutoFake, std.sys.Env.Fixed(notify_home()?) } {
+        auto_seed(4)?
+        offer_new_sessions(Override { to: "t1", ..auto_offer() })?
+        offer_new_sessions(Override { from: "t1", ..auto_offer() })?
+        update_config { mut c => c.auto_switch = false }?
+        offer_new_sessions(auto_offer())?
+        assert captured(ASKED).is_empty()
+    }
+}
+
+test "an override is only written for the choice it was made under" {
+    provide { AutoFake, std.sys.Env.Fixed(notify_home()?) } {
+        auto_seed(4)?
+        assert put_override_if(auto_offer(), 0)?
+        assert load_overrides()?.len() == 1
+        use_account("main")?
+        assert !put_override_if(auto_offer(), 0)?
+        assert load_overrides()?.is_empty()
+    }
+}
+
+test "turning auto on needs a proven backup key" {
+    provide { AutoFake, std.sys.Env.Fixed(notify_home()?) } {
+        auto_seed(50)?
+        update_config { mut c =>
+            c.auto_switch = false
+            c.accounts[2].proven = false
+        }?
+        assert auto_problem(true, .None) == .Some(AutoError.NotProven { name: "Tên k1" })
+        assert !load_config()?.auto_switch
+        update_config { mut c => c.accounts[2].proven = true }?
+        set_auto(true, .None)?
+        let c = load_config()?
+        assert c.auto_switch
+        assert c.auto_left == 5
+        assert c.choice_rev == 1
+    }
+}
+
+/// The `AutoError` of `set_auto`, if any.
+fn auto_problem(on: bool, at: Option<u64>) -> Option<AutoError> needs { std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    try {
+        set_auto(on, at)?
+        .None
+    } catch {
+        AutoError.NoBackup => .Some(AutoError.NoBackup)
+        AutoError.NotProven { name } => .Some(AutoError.NotProven { name })
+        AutoError.AboveWarning => .Some(AutoError.AboveWarning)
+        AutoError.OutOfRange => .Some(AutoError.OutOfRange)
+        StoreError.Corrupt { .. } | StoreError.TooNew { .. } | StoreError.Busy { .. } | StoreError.Io { .. } => .None
+    }
+}
+
+fn warning_problem(n: u64) -> Option<AutoError> needs { std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    try {
+        set_warning(n)?
+        .None
+    } catch {
+        AutoError.AboveWarning => .Some(AutoError.AboveWarning)
+        AutoError.OutOfRange => .Some(AutoError.OutOfRange)
+        AutoError.NoBackup | AutoError.NotProven { .. } => .None
+        StoreError.Corrupt { .. } | StoreError.TooNew { .. } | StoreError.Busy { .. } | StoreError.Io { .. } => .None
+    }
+}
+
+test "a subscription as backup is no backup" {
+    provide { AutoFake, std.sys.Env.Fixed(notify_home()?) } {
+        assert auto_problem(true, .None) == .Some(AutoError.NoBackup)
+        auto_seed(50)?
+        update_config { mut c => c.backup_key = "t1" }?
+        assert auto_problem(true, .None) == .Some(AutoError.NoBackup)
+    }
+}
+
+test "the automatic threshold stays between 1 and the warning" {
+    provide { AutoFake, std.sys.Env.Fixed(notify_home()?) } {
+        auto_seed(50)?
+        assert auto_problem(true, .Some(11)) == .Some(AutoError.AboveWarning)
+        assert auto_problem(true, .Some(0)) == .Some(AutoError.OutOfRange)
+        assert auto_problem(true, .Some(10)).is_none()
+        assert load_config()?.auto_left == 10
+        assert warning_problem(9) == .Some(AutoError.AboveWarning)
+        assert warning_problem(0) == .Some(AutoError.OutOfRange)
+        assert warning_problem(51) == .Some(AutoError.OutOfRange)
+        assert load_config()?.threshold_left == 10
+        assert warning_problem(50).is_none()
+        assert load_config()?.threshold_left == 50
+    }
+}
+
+test "turning auto off clears overrides" {
+    provide { AutoFake, std.sys.Env.Fixed(notify_home()?) } {
+        auto_seed(4)?
+        put_override(auto_offer())?
+        set_auto(false, .None)?
+        assert load_overrides()?.is_empty()
+        assert effective_account(load_config()?, load_overrides()?, 0) == "main"
+    }
+}
+
+test "choosing an account clears overrides" {
+    provide { AutoFake, std.sys.Env.Fixed(notify_home()?) } {
+        auto_seed(4)?
+        put_override(auto_offer())?
+        use_account("main")?
+        assert effective_account(load_config()?, load_overrides()?, 0) == "main"
+    }
+}
+
+test "a session opened on the fallback key is reminded once after reset" {
+    provide { AutoFake, std.sys.Env.Fixed(notify_home()?) } {
+        auto_seed(4)?
+        let all: Vec<Override> = [auto_offer()]
+        assert active_override(load_config()?, all, OFFER_UNTIL).is_none()
+        let .Some(o) = active_override(load_config()?, all, 0) else {
+            assert false
+            return
+        }
+        assert fallback_text(load_config()?, o) == "Tạm dùng Tên k1 đến 14:40"
+        put_session(Session { id: "s1", pid: 1, cwd: "/w", account: o.to.clone(), return_to: o.from.clone(), return_at: o.until })?
+        remind_return("s1", OFFER_UNTIL - 1)?
+        assert captured(NOTES).is_empty()
+        remind_return("s1", OFFER_UNTIL)?
+        remind_return("s1", OFFER_UNTIL)?
+        let want: Vec<str> = ["Quota của Account chính đã reset|Phiên này vẫn tính tiền API. Mở phiên mới để dùng lại Account chính."]
+        assert captured(NOTES) == want
+        let s = load_sessions()?[0].clone()
+        assert s.return_to == ""
+        assert s.return_at == 0
+    }
+}
+
+test "an untested claude version is reported once and only when auto is on" {
+    provide { AutoFake, std.sys.Env.Fixed(notify_home()?) } {
+        auto_seed(4)?
+        warn_paused(TESTED_CLAUDE)?
+        assert captured(NOTES).is_empty()
+        warn_paused("9.9.9")?
+        warn_paused("9.9.9")?
+        let want: Vec<str> = ["Baton|Tự chuyển đang tạm dừng. Chạy: baton doctor"]
+        assert captured(NOTES) == want
+        update_config { mut c => c.auto_switch = false }?
+        warn_paused("9.9.10")?
+        assert captured(NOTES).len() == 1
+    }
+}
