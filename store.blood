@@ -1,0 +1,247 @@
+namespace baton
+
+const LOCK_WAIT_MS: i64 = 1000
+const HISTORY_LINES: u64 = 500
+const PRIVATE_FILE: u32 = 0o600
+const PRIVATE_DIR: u32 = 0o700
+
+@derive(Eq, Show)
+pub enum StoreError {
+    Corrupt { path: str }
+    TooNew { path: str, found: u64 }
+    Busy { path: str }
+    Io { path: str }
+}
+
+/// Remembers that something was done for one account, window and reset time.
+@derive(std.Json, Eq)
+struct Mark {
+    account: str
+    window: str
+    resets_at: i64
+}
+
+fn home_path(rel: str) -> str needs { std.sys.Env } fails { StoreError } {
+    let .Some(home) = std.sys.Env.var_non_empty("HOME") else { fail StoreError.Io { path: "HOME" } }
+    std.path.join(home, rel)
+}
+
+fn config_path() -> str needs { std.sys.Env } fails { StoreError } {
+    home_path(".config/baton/config.json")?
+}
+
+fn state_path(rel: str) -> str needs { std.sys.Env } fails { StoreError } {
+    home_path(std.path.join(".local/state/baton", rel))?
+}
+
+/// Ids become file names and one of them comes from the environment.
+fn entry_path(dir: str, id: str) -> str needs { std.sys.Env } fails { StoreError } {
+    if id.is_empty() || id.starts_with(".") || id.contains("/") { fail StoreError.Io { path: dir.clone() } }
+    state_path("$dir/$id.json")?
+}
+
+fn io_failed(e: std.sys.IoError, path: str) -> StoreError {
+    match e.kind {
+        .TimedOut => StoreError.Busy { path: path.clone() }
+        _ => StoreError.Io { path: path.clone() }
+    }
+}
+
+fn ensure_dir(path: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    if std.sys.Fs.exists(path)? { return }
+    let parent = std.path.parent(path) ?? ""
+    if !parent.is_empty() { ensure_dir(parent)? }
+    try { std.sys.Fs.create_dir_mode(path, PRIVATE_DIR)? } catch {
+        std.sys.IoError { kind: .Exists, .. } => {}
+        e => fail e
+    }
+}
+
+fn publish(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    ensure_dir(std.path.parent(path) ?? "/")?
+    let f = std.sys.AtomicFile.create(path, PRIVATE_FILE)?
+    try { f.write_all(text)? } catch {
+        e => {
+            std.sys.AtomicFile.abort(move f)
+            fail e
+        }
+    }
+    std.sys.AtomicFile.commit(move f)?
+}
+
+fn save_text(path: str, text: str) needs { std.sys.Fs } fails { StoreError } {
+    try { publish(path, text)? } catch { e => fail io_failed(e, path) }
+}
+
+/// `.None` when the file does not exist.
+fn read_optional(path: str) -> Option<str> needs { std.sys.Fs } fails { StoreError } {
+    try { .Some(std.sys.Fs.read_text(path)?) } catch {
+        std.sys.IoError { kind: .NotFound, .. } => .None
+        std.sys.IoError { .. } => fail StoreError.Io { path: path.clone() }
+        std.Malformed { .. } => fail StoreError.Corrupt { path: path.clone() }
+    }
+}
+
+/// State can be rebuilt, so an unreadable state file counts as absent.
+fn read_state<T: std.Json>(path: str) -> Option<T> needs { std.sys.Fs } {
+    let .Some(text) = read_optional(path) ?? .None else { return .None }
+    let value: Option<T> = try std.json.decode<T>(text)
+    value
+}
+
+fn locked<R>(f: () -> R from { f } fails E) -> R
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError, E } {
+    let path = state_path("lock")?
+    try { ensure_dir(std.path.parent(path) ?? "/")? } catch { e => fail io_failed(e, path) }
+    let lock = try { std.sys.Fs.lock_path_within(path, std.time.millis(LOCK_WAIT_MS))? } catch { e => fail io_failed(e, path) }
+    defer std.sys.Fs.Lock.release(move lock)
+    f()?
+}
+
+pub fn load_config() -> Config needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
+    let path = config_path()?
+    let .Some(text) = read_optional(path)? else { return Config.initial() }
+    try { std.json.decode<Config>(text)? } catch { std.json.Bad { .. } => fail StoreError.Corrupt { path } }
+}
+
+/// Reads, changes and writes the config under the lock. Nothing is written when `f` fails.
+pub fn update_config(f: (mut Config) -> () from { f } fails E)
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError, E } {
+    locked() {
+        let c = load_config()?
+        let path = config_path()?
+        if c.version > CONFIG_VERSION { fail StoreError.TooNew { path, found: c.version } }
+        f(mut c)?
+        save_text(path, std.json.encode(c))?
+    }?
+}
+
+pub fn load_sessions() -> Vec<Session> needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
+    let dir = state_path("sessions")?
+    let names = std.sys.Fs.list(dir) ?? []
+    let found: Vec<Session> = []
+    for entry in names {
+        if entry.name.starts_with(".") || !entry.name.ends_with(".json") { continue }
+        if read_state<Session>(std.path.join(dir, entry.name)) is .Some(s) && s.version == SESSION_VERSION { found.push(s) }
+    }
+    found
+}
+
+/// `.None`, and no new file, when the session does not exist.
+pub fn update_session(id: str, f: (mut Session) -> () from { f }) -> Option<Session>
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+    let path = entry_path("sessions", id)?
+    locked() {
+        let .Some(s) = read_state<Session>(path) else { return .None }
+        if s.version != SESSION_VERSION { return .None }
+        f(mut s)
+        save_text(path, std.json.encode(s))?
+        .Some(s)
+    }?
+}
+
+pub fn put_session(s: Session) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+    let path = entry_path("sessions", s.id)?
+    locked() { save_text(path, std.json.encode(s))? }?
+}
+
+fn remove_file(path: str) needs { std.sys.Fs } fails { StoreError } {
+    try { std.sys.Fs.remove(path)? } catch {
+        std.sys.IoError { kind: .NotFound, .. } => {}
+        _ => fail StoreError.Io { path: path.clone() }
+    }
+}
+
+pub fn remove_session(id: str) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+    let path = entry_path("sessions", id)?
+    locked() { remove_file(path)? }?
+}
+
+/// Forgets the sessions whose process is gone.
+pub fn prune_sessions(alive: (u64) -> bool from { alive })
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+    locked() {
+        for s in load_sessions()? {
+            if !alive(s.pid) { remove_file(entry_path("sessions", s.id)?)? }
+        }
+    }?
+}
+
+pub fn load_quota(account: str) -> Option<Quota> needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
+    read_state<Quota>(entry_path("quota", account)?)
+}
+
+pub fn save_quota(account: str, q: Quota) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+    let path = entry_path("quota", account)?
+    locked() { save_text(path, std.json.encode(q))? }?
+}
+
+pub fn load_overrides() -> Vec<Override> needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
+    read_state<Vec<Override>>(state_path("overrides.json")?) ?? []
+}
+
+/// Replaces the override with the same `from`.
+pub fn put_override(o: Override) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+    locked() {
+        let all = load_overrides()?.filter { x => x.from != o.from }
+        all.push(o.clone())
+        save_text(state_path("overrides.json")?, std.json.encode(all))?
+    }?
+}
+
+pub fn clear_overrides() needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+    locked() { remove_file(state_path("overrides.json")?)? }?
+}
+
+/// Records `m` in `file`, replacing the older mark of its account and window. False when already there.
+fn mark_once(file: str, m: Mark) -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+    let path = state_path(file)?
+    locked() {
+        let all: Vec<Mark> = read_state<Vec<Mark>>(path) ?? []
+        if all.contains(m) { return false }
+        let kept = all.filter { x => x.account != m.account || x.window != m.window }
+        kept.push(m.clone())
+        save_text(path, std.json.encode(kept))?
+        true
+    }?
+}
+
+/// The user said no to switching away from `account` until `resets_at`.
+pub fn decline(account: str, resets_at: i64) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+    let _ = mark_once("declined.json", Mark { account: account.clone(), window: "5h", resets_at })?
+}
+
+pub fn is_declined(account: str, resets_at: i64) -> bool
+needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
+    let all: Vec<Mark> = read_state<Vec<Mark>>(state_path("declined.json")?) ?? []
+    all.contains(Mark { account: account.clone(), window: "5h", resets_at })
+}
+
+/// True exactly once for each account, window and reset time.
+pub fn first_alert(account: str, window: str, resets_at: i64) -> bool
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+    mark_once("alerts.json", Mark { account: account.clone(), window: window.clone(), resets_at })?
+}
+
+pub fn log_event(e: Event) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+    let path = state_path("history.jsonl")?
+    locked() {
+        let lines = (read_optional(path)? ?? "").lines()
+        lines.push(std.json.encode(e))
+        let from = lines.len().saturating_sub(HISTORY_LINES)
+        save_text(path, std.text.join(lines.slice(from, lines.len()), "\n"))?
+    }?
+}
+
+/// The latest events, newest first.
+pub fn events(limit: u64) -> Vec<Event> needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
+    let lines = (read_optional(state_path("history.jsonl")?)? ?? "").lines()
+    let found: Vec<Event> = []
+    let i = lines.len()
+    while i > 0 && found.len() < limit {
+        i -= 1
+        let e: Option<Event> = try std.json.decode<Event>(lines[i])
+        if e is .Some(x) { found.push(x) }
+    }
+    found
+}

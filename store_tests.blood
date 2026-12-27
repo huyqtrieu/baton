@@ -1,0 +1,217 @@
+namespace baton
+
+fn home() -> std.sys.EnvMap fails { std.Malformed } {
+    std.sys.EnvMap.from([("HOME", "/h")])?
+}
+
+fn at_home(dir: str) -> std.sys.EnvMap fails { std.Malformed } {
+    std.sys.EnvMap.from([("HOME", dir.clone())])?
+}
+
+fn seed(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(std.path.parent(path) ?? "/")?
+    std.sys.write_text(path, text)?
+}
+
+fn session(id: str, pid: u64) -> Session {
+    Session { id: id.clone(), pid, cwd: "/w", account: "main" }
+}
+
+const CONFIG: str = "/h/.config/baton/config.json"
+
+test "a missing config is the initial config" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(home()?), std.sys.Clock.Test } {
+        assert load_config()? == Config.initial()
+    }
+}
+
+test "a corrupt config is reported and kept" {
+    for text in ["{", ""] {
+        provide { std.sys.MemFs, std.sys.Env.Fixed(home()?), std.sys.Clock.Test } {
+            seed(CONFIG, text)?
+            let read = try load_config()
+            assert read.err() == .Some(StoreError.Corrupt { path: CONFIG })
+            let wrote = try update_config { mut c => c.auto_switch = true }
+            assert wrote.err() == .Some(StoreError.Corrupt { path: CONFIG })
+            assert std.sys.Fs.read_text(CONFIG)? == text
+        }
+    }
+}
+
+test "unknown fields survive reading" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(home()?), std.sys.Clock.Test } {
+        seed(CONFIG, "{\"version\":1,\"future\":1,\"active\":\"main\",\"accounts\":[]}")?
+        assert load_config()?.threshold_left == 10
+    }
+}
+
+test "a newer config is readable but never written" {
+    let text = "{\"version\":2,\"active\":\"main\",\"accounts\":[]}"
+    provide { std.sys.MemFs, std.sys.Env.Fixed(home()?), std.sys.Clock.Test } {
+        seed(CONFIG, text)?
+        assert load_config()?.active == "main"
+        let wrote = try update_config { mut c => c.auto_switch = true }
+        assert wrote.err() == .Some(StoreError.TooNew { path: CONFIG, found: 2 })
+        assert std.sys.Fs.read_text(CONFIG)? == text
+    }
+}
+
+test "an update is kept" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(home()?), std.sys.Clock.Test } {
+        update_config { mut c => c.auto_switch = true }?
+        assert load_config()?.auto_switch
+    }
+}
+
+test "a failing update writes nothing" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(home()?), std.sys.Clock.Test } {
+        let failed = try {
+            update_config { mut c =>
+                c.auto_switch = true
+                fail NotFound {}
+            }?
+            false
+        } catch {
+            NotFound { .. } => true
+            StoreError.Corrupt { .. } | StoreError.TooNew { .. } | StoreError.Busy { .. } | StoreError.Io { .. } => false
+        }
+        assert failed
+        assert load_config()? == Config.initial()
+    }
+}
+
+test "updating a missing session returns none and creates nothing" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(home()?), std.sys.Clock.Test } {
+        assert update_session("s1", { mut s => s.busy = true })?.is_none()
+        assert load_sessions()?.is_empty()
+    }
+}
+
+test "a session is updated in place and removed" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(home()?), std.sys.Clock.Test } {
+        put_session(session("s1", 1))?
+        put_session(session("s2", 2))?
+        let changed = update_session("s1", { mut s => s.busy = true })?
+        assert changed.is_some()
+        let all = load_sessions()?
+        assert all.len() == 2
+        for s in all { assert s.busy == (s.id == "s1") }
+        remove_session("s1")?
+        assert load_sessions()?.len() == 1
+    }
+}
+
+test "dead sessions are pruned" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(home()?), std.sys.Clock.Test } {
+        put_session(session("s1", 1))?
+        put_session(session("s2", 2))?
+        prune_sessions({ p => p == 2 })?
+        let left = load_sessions()?
+        assert left.len() == 1
+        assert left[0].pid == 2
+    }
+}
+
+test "an alert fires once per reset" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(home()?), std.sys.Clock.Test } {
+        assert first_alert("a", "5h", 100)?
+        assert !first_alert("a", "5h", 100)?
+        assert first_alert("a", "5h", 200)?
+        assert first_alert("b", "5h", 200)?
+    }
+}
+
+test "a declined switch is remembered until the next reset" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(home()?), std.sys.Clock.Test } {
+        assert !is_declined("main", 100)?
+        decline("main", 100)?
+        assert is_declined("main", 100)?
+        assert !is_declined("main", 200)?
+    }
+}
+
+test "quota is stored per account" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(home()?), std.sys.Clock.Test } {
+        let q = Quota { five_hour: .Some(Window { left: 8, resets_at: 100 }), seven_day: .None, updated_ms: 5 }
+        save_quota("a", q)?
+        assert load_quota("a")? == .Some(q)
+        assert load_quota("b")?.is_none()
+    }
+}
+
+test "a corrupt quota file is treated as absent" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(home()?), std.sys.Clock.Test } {
+        seed("/h/.local/state/baton/quota/a.json", "{")?
+        assert load_quota("a")?.is_none()
+    }
+}
+
+test "an id can not leave the state directory" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(home()?), std.sys.Clock.Test } {
+        let q = Quota { five_hour: .None, seven_day: .None, updated_ms: 5 }
+        let wrote = try save_quota("../../x", q)
+        assert wrote.is_err()
+    }
+}
+
+test "one override is kept per source" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(home()?), std.sys.Clock.Test } {
+        put_override(Override { from: "main", to: "k1", until: 1 })?
+        put_override(Override { from: "main", to: "k2", until: 2 })?
+        let all = load_overrides()?
+        assert all.len() == 1
+        assert all[0].to == "k2"
+        clear_overrides()?
+        assert load_overrides()?.is_empty()
+    }
+}
+
+test "events are newest first and capped at 500" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(home()?), std.sys.Clock.Test } {
+        seed("/h/.local/state/baton/history.jsonl", "{\"at_ms\":0,\"kind\":\"use\"}\n".repeat(500))?
+        log_event(Event { at_ms: 501, kind: "error" })?
+        assert events(1)?[0].at_ms == 501
+        assert events(1000)?.len() == 500
+    }
+}
+
+fn check_private(dir: str) needs { std.sys.Fs, std.sys.Clock, std.test.Asserts } fails { StoreError, std.sys.IoError, std.Malformed } {
+    provide { std.sys.Env.Fixed(at_home(dir)?) } {
+        put_session(session("s1", 1))?
+        update_config { mut c => c.auto_switch = true }?
+        let mask: u16 = 0o777
+        assert std.sys.Fs.stat("$dir/.local/state/baton/sessions/s1.json")?.mode & mask == 0o600
+        assert std.sys.Fs.stat("$dir/.config/baton/config.json")?.mode & mask == 0o600
+        assert std.sys.Fs.stat("$dir/.config/baton")?.mode & mask == 0o700
+        assert std.sys.Fs.stat("$dir/.local/state/baton/sessions")?.mode & mask == 0o700
+    }
+}
+
+test "state files are private" {
+    provide { std.sys.Host } {
+        std.r#test.with_temp_dir("baton", { dir => check_private(dir)? })?
+    }
+}
+
+fn add_account(dir: str, n: u64) needs { std.sys.Fs, std.sys.Clock } fails { StoreError, std.Malformed } {
+    provide { std.sys.Env.Fixed(at_home(dir)?) } {
+        update_config { mut c =>
+            c.accounts.push(Account { id: "a$n", name: "a$n", kind: "token", created_ms: 0, tail: "" })
+        }?
+    }
+}
+
+fn check_parallel(dir: str) needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks, std.test.Asserts } fails { StoreError, std.Malformed } {
+    let ns: Vec<u64> = []
+    for n in 0..20 { ns.push(n) }
+    std.tasks.par_for(ns, { n => add_account(dir, n) ?? () })
+    provide { std.sys.Env.Fixed(at_home(dir)?) } {
+        assert load_config()?.accounts.len() == 21
+    }
+}
+
+test "parallel updates are all kept" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        std.r#test.with_temp_dir("baton", { dir => check_parallel(dir)? })?
+    }
+}

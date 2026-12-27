@@ -16,7 +16,7 @@ Môi trường: macOS 27.2.1 arm64, Blood 0.0.25, Claude Code 2.1.358. Mã thử
 | S4 | Tín hiệu | Ctrl-C không làm chết tiến trình cha. SIGTERM cho cha: Claude dừng, mã thoát 143. Ctrl-Z rồi `fg`: cả hai dừng và chạy tiếp | Theo kế hoạch |
 | S4 | Chưa thử | Đóng cửa sổ (SIGHUP), SIGKILL Claude, đổi cỡ cửa sổ | Kiểm tra ở Task 6 |
 | S5 | Server web bằng `pkg/http` | Đạt: chỉ nghe ở `127.0.0.1`, trả JSON, file chạy khoảng 700 KB | Kế hoạch 2 khả thi |
-| S6 | Lệnh do Claude chạy có đọc được Keychain không? | **Có, không hỏi gì.** `security -i` qua stdin ghi được; mục không tồn tại trả mã 44 | Chờ người dùng quyết định |
+| S6 | Lệnh do Claude chạy có đọc được Keychain không? | **Có, không hỏi gì.** `security -i` qua stdin ghi được; mục không tồn tại trả mã 44 | Người dùng chấp nhận (2026-12-28) |
 
 ## Ghi chú cho người viết Blood
 

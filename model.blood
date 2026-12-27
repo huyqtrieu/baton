@@ -1,0 +1,118 @@
+namespace baton
+
+pub const CONFIG_VERSION: u64 = 1
+pub const SESSION_VERSION: u64 = 1
+const DAY_MS: i64 = 86_400_000
+const TOKEN_DAYS: i64 = 365
+
+/// `kind` is "login", "token" or "api_key". `tail` is the last 3 characters of the secret.
+@derive(std.Json, Eq)
+pub struct Account {
+    pub id: str
+    pub name: str
+    pub kind: str
+    pub created_ms: i64
+    pub tail: str
+    pub proven: bool = false
+    pub error: str = ""
+}
+
+/// `choice_rev` grows each time the user picks an account or toggles automatic switching.
+@derive(std.Json, Eq)
+pub struct Config {
+    pub version: u64 = 1
+    pub active: str
+    pub backup_key: str = ""
+    pub threshold_left: u64 = 10
+    pub auto_left: u64 = 5
+    pub auto_switch: bool = false
+    pub choice_rev: u64 = 0
+    pub accepted_claude: Vec<str> = []
+    pub accounts: Vec<Account>
+}
+
+/// `left` is a percentage, `resets_at` is in Unix seconds.
+@derive(std.Json, Eq)
+pub struct Window {
+    pub left: u64
+    pub resets_at: i64
+}
+
+@derive(std.Json, Eq)
+pub struct Quota {
+    pub five_hour: Option<Window>
+    pub seven_day: Option<Window>
+    pub updated_ms: i64
+}
+
+/// Until `until` (Unix seconds), new sessions meant for `from` start on `to`.
+@derive(std.Json, Eq)
+pub struct Override {
+    pub from: str
+    pub to: str
+    pub until: i64
+}
+
+@derive(std.Json, Eq)
+pub struct Session {
+    pub version: u64 = 1
+    pub id: str
+    pub pid: u64
+    pub cwd: str
+    pub account: str
+    pub claude_id: str = ""
+    pub busy: bool = false
+    pub idle_since_ms: i64 = 0
+    pub saw_limits: bool = false
+    pub last_hook_ms: i64 = 0
+    pub claude_version: str = ""
+    pub return_to: str = ""
+    pub return_at: i64 = 0
+}
+
+/// `kind` is "use", "switch" or "error"; `cause` is "user" or "auto".
+@derive(std.Json, Eq)
+pub struct Event {
+    pub at_ms: i64
+    pub kind: str
+    pub session: str = ""
+    pub from: str = ""
+    pub to: str = ""
+    pub cause: str = ""
+    pub result: str = ""
+}
+
+pub fn Config.initial() -> Config {
+    let main = Account { id: "main", name: "Account chính", kind: "login", created_ms: 0, tail: "" }
+    Config { active: "main", accounts: [main] }
+}
+
+fn live_window(w: Option<Window>, now_s: i64) -> Option<Window> {
+    match w {
+        .Some(x) if x.resets_at > now_s => .Some(x.clone())
+        _ => .None
+    }
+}
+
+/// Drops the windows that have already reset.
+pub fn Quota.live(q: Quota, now_s: i64) -> Quota {
+    Quota { five_hour: live_window(q.five_hour, now_s), seven_day: live_window(q.seven_day, now_s), updated_ms: q.updated_ms }
+}
+
+/// Days before a long-lived token expires; `.None` for the other kinds.
+pub fn days_left(a: Account, now_ms: i64) -> Option<i64> {
+    if a.kind != "token" { return .None }
+    .Some(TOKEN_DAYS - (now_ms - a.created_ms) / DAY_MS)
+}
+
+/// The account a new session starts on. An override only ever leads to an API key.
+pub fn effective_account(c: Config, all: Vec<Override>, now_s: i64) -> str {
+    if !c.auto_switch { return c.active.clone() }
+    for o in all {
+        if o.from != c.active || o.until <= now_s { continue }
+        for a in c.accounts {
+            if a.id == o.to && a.kind == "api_key" { return a.id.clone() }
+        }
+    }
+    c.active.clone()
+}

@@ -1,0 +1,40 @@
+namespace baton
+
+test "a window past its reset is dropped" {
+    let q = Quota { five_hour: .Some(Window { left: 8, resets_at: 100 }), seven_day: .Some(Window { left: 59, resets_at: 900 }), updated_ms: 0 }
+    let live = Quota.live(q, 100)
+    assert live.five_hour.is_none()
+    assert live.seven_day.is_some()
+}
+
+test "an override needs auto switch, time left and an api key" {
+    let main = Account { id: "main", name: "main", kind: "login", created_ms: 0, tail: "" }
+    let c = Config { active: "main", auto_switch: true, accounts: [main.clone(), Account { id: "key", kind: "api_key", ..main.clone() }, Account { id: "sub", kind: "token", ..main.clone() }] }
+    let o: Vec<Override> = [Override { from: "main", to: "key", until: 100 }]
+    let sub: Vec<Override> = [Override { from: "main", to: "sub", until: 100 }]
+    let gone: Vec<Override> = [Override { from: "main", to: "gone", until: 100 }]
+    let off = Config { auto_switch: false, ..c.clone() }
+    assert effective_account(c, o, 99) == "key"
+    assert effective_account(c, o, 100) == "main"
+    assert effective_account(off, o, 99) == "main"
+    assert effective_account(c, sub, 99) == "main"
+    assert effective_account(c, gone, 99) == "main"
+}
+
+test "only tokens expire, one year after creation" {
+    let day: i64 = 86_400_000
+    let a = Account { id: "a", name: "a", kind: "token", created_ms: 0, tail: "7Qx" }
+    let key = Account { kind: "api_key", ..a.clone() }
+    assert days_left(a, 353 * day) == .Some(12)
+    assert days_left(key, 0).is_none()
+}
+
+test "the initial config uses the main login" {
+    let c = Config.initial()
+    assert c.active == "main"
+    assert c.accounts.len() == 1
+    assert c.accounts[0].kind == "login"
+    assert c.threshold_left == 10
+    assert c.auto_left == 5
+    assert !c.auto_switch
+}
