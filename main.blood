@@ -73,6 +73,11 @@ pub enum AccountCommand {
         /// Đọc token từ stdin thay vì hỏi
         stdin: bool
     }
+    /// Thử account bằng một câu rất ngắn (tốn rất ít quota hoặc tiền)
+    Test {
+        @cli.Command(positional: true)
+        name: str
+    }
     /// Đổi tên account
     Rename {
         @cli.Command(positional: true)
@@ -151,7 +156,7 @@ fn say(text: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
 }
 
 fn run_account(cmd: AccountCommand) -> u8
-needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.Tty, Vault }
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.Tty, std.sys.Process, Vault }
 fails { StoreError, AccountError, VaultError, std.sys.IoError, std.Malformed, std.os.Errno } {
     match cmd {
         .Add { name, token, api_key, created, stdin } => {
@@ -174,6 +179,15 @@ fails { StoreError, AccountError, VaultError, std.sys.IoError, std.Malformed, st
             if a.kind == "login" { fail AccountError.IsMain }
             replace_secret(a.id, take_secret(a.kind, stdin)?, now_ms())?
             say("Đã thay ${a.name}")?
+        }
+        .Test { name } => {
+            let a = find_account(load_config()?, name)?
+            let v = probe_account(a)?
+            if !v.works {
+                std.sys.Stdio.eprintln("Không dùng được ${a.name}: ${v.blame}${v.text}")
+                return 1
+            }
+            say("${a.name} hoạt động")?
         }
         .Rename { name, new_name } => {
             rename_account(find_account(load_config()?, name)?.id, new_name)?

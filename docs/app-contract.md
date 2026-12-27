@@ -9,6 +9,7 @@ App chạy file `baton` bằng danh sách tham số, không qua shell. Mã thoá
 | `baton account add TÊN --token --stdin [--created YYYY-MM-DD]` | Thêm token, đọc bí mật từ stdin |
 | `baton account add TÊN --api-key --stdin` | Thêm API key |
 | `baton account token ID --stdin` | Thay token hoặc key |
+| `baton account test ID` | Gửi một câu rất ngắn qua Claude bằng account đó. Có thể mất tới 60 giây |
 | `baton account rename ID TÊN`, `baton account remove ID` | Đổi tên, xóa |
 | `baton warn-at N` | Ngưỡng cảnh báo, 1 đến 50 |
 | `baton auto on [--at N]`, `baton auto off` | Tự dùng API key cho phiên mới |

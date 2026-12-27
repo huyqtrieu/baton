@@ -86,6 +86,14 @@ public final class MockCore: Core {
         }
     }
 
+    public func test(_ id: String) async throws {
+        try update { status in
+            let index = try Self.index(of: id, in: status)
+            status.accounts[index].proven = true
+            status.accounts[index].error = ""
+        }
+    }
+
     public func setWarning(left: Int) async throws {
         try update { status in
             guard (1...50).contains(left) else { throw CoreError("Ngưỡng cảnh báo phải từ 1 đến 50") }

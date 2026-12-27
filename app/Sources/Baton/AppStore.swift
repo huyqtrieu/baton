@@ -6,8 +6,10 @@ import Observation
 @MainActor @Observable
 final class AppStore {
     enum Request: Hashable {
-        case use(String), add, replace(String), rename(String), remove(String), warning, auto
+        case use(String), add, replace(String), rename(String), remove(String), test(String), warning, auto
     }
+
+    enum Check: Equatable { case works, failed(String) }
 
     static let unknownFailure = "Không gọi được lõi Baton. Hãy thử lại."
 
@@ -19,6 +21,8 @@ final class AppStore {
     private(set) var actionError: String?
     /// Moves on its own, so ages and passed resets show without a new answer.
     private(set) var now = Date()
+    /// What the last connection test of each account showed, for this run of the app.
+    private(set) var checks: [String: Check] = [:]
     private var running: Set<Request> = []
 
     var isStale: Bool { loadError != nil }
@@ -76,6 +80,14 @@ final class AppStore {
     @discardableResult
     func use(_ id: String) async -> Bool { await runShowingError(.use(id)) { try await $0.use(id) } }
 
+    /// Sends one tiny question through the account; the result is shown next to it.
+    func test(_ id: String) async {
+        guard !isRunning(.test(id)) else { return }
+        checks[id] = nil
+        let problem = await run(.test(id)) { try await $0.test(id) }
+        checks[id] = problem.map(Check.failed) ?? .works
+    }
+
     @discardableResult
     func remove(_ id: String) async -> Bool { await runShowingError(.remove(id)) { try await $0.remove(id) } }
 
@@ -86,7 +98,8 @@ final class AppStore {
     }
 
     func replaceSecret(of id: String, with secret: String) async -> String? {
-        await run(.replace(id)) { try await $0.replaceSecret(of: id, with: secret) }
+        checks[id] = nil
+        return await run(.replace(id)) { try await $0.replaceSecret(of: id, with: secret) }
     }
 
     func rename(_ id: String, to name: String) async -> String? { await run(.rename(id)) { try await $0.rename(id, to: name) } }

@@ -88,6 +88,9 @@ struct AccountsView: View {
     }
 
     @ViewBuilder private func menu(_ account: Account) -> some View {
+        Button("Kiểm tra kết nối") { Task { await store.test(account.id) } }
+            .disabled(store.isRunning(.test(account.id)))
+            .help(ConnectionStatus.note)
         Button("Đổi tên…") { sheet = .rename(account) }
         if account.hasSecret {
             Button(account.kind == .apiKey ? "Thay API key…" : "Thay token…") { sheet = .replace(account) }

@@ -6,9 +6,9 @@ import Testing
 
 struct AccountFormTests {
     @Test func takingTheSecretClearsIt() {
-        var form = AccountForm(name: " A ", secret: " CANARY\n")
+        var form = AccountForm(name: " A ", secret: " sk-ant-oat01-CANARY\n")
         #expect(form.canAdd)
-        #expect(form.takeSecret() == "CANARY")
+        #expect(form.takeSecret() == "sk-ant-oat01-CANARY")
         #expect(form.secret.isEmpty)
         #expect(!form.canAdd)
         #expect(form.cleanName == "A")
@@ -16,7 +16,7 @@ struct AccountFormTests {
 
     @Test func needsNameAndSecret() {
         #expect(!AccountForm(name: "A", secret: " ").canAdd)
-        #expect(!AccountForm(name: " ", secret: "CANARY").canAdd)
+        #expect(!AccountForm(name: " ", secret: "sk-ant-oat01-CANARY").canAdd)
     }
 
     @Test func onlyTokensHaveACreationDate() {
@@ -32,7 +32,7 @@ struct AccountFormTests {
 struct PreviewCoreTests {
     @Test func behavesLikeACoreAndKeepsOnlyTheTail() async throws {
         let core = PreviewCore(delay: .zero)
-        try await core.add(name: "Mới", kind: .apiKey, secret: "sk-CANARY-xyz", created: nil)
+        try await core.add(name: "Mới", kind: .apiKey, secret: "sk-sk-ant-oat01-CANARY-xyz", created: nil)
         let status = try await core.status()
         #expect(status.accounts.last?.tail == "xyz")
         #expect(!String(describing: status).contains("CANARY"))

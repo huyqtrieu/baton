@@ -67,6 +67,14 @@ actor PreviewCore: Core {
         }
     }
 
+    func test(_ id: String) async throws {
+        try await change { state in
+            let index = try Self.index(id, in: state)
+            state.accounts[index].proven = true
+            state.accounts[index].error = ""
+        }
+    }
+
     func setWarning(left: Int) async throws {
         try await change { state in
             state.thresholdLeft = left

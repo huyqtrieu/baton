@@ -108,7 +108,7 @@ struct AccountSheetView: View {
     }
 
     private var secretField: some View {
-        SecureField(form.kind == .apiKey ? "API key" : "Token", text: $form.secret, prompt: Text("Dán vào đây")).focused($focus, equals: .secret)
+        SecretEntry(kind: form.kind, secret: $form.secret).focused($focus, equals: .secret)
     }
 
     private var hint: some View {
@@ -143,7 +143,7 @@ struct AccountSheetView: View {
     private var canSubmit: Bool {
         switch sheet {
         case .add: form.canAdd
-        case .replace: form.hasSecret
+        case .replace: form.isSecretFit
         case .rename(let account): !form.cleanName.isEmpty && form.cleanName != account.name
         }
     }

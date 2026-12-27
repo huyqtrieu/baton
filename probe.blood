@@ -1,0 +1,78 @@
+namespace baton
+
+const PROBE_LIMIT_NS: u64 = 60_000_000_000
+
+/// `blame` is set only when the account itself is at fault; `text` says what else went wrong.
+@derive(Eq, Show)
+struct ProbeVerdict {
+    works: bool
+    blame: str
+    text: str
+}
+
+@derive(std.Json)
+struct ProbeAnswer { is_error: bool, api_error_status: Option<u64>, result: Option<str> }
+
+fn failed_probe(blame: str, text: str) -> ProbeVerdict {
+    ProbeVerdict { works: false, blame: blame.clone(), text: text.clone() }
+}
+
+/// Reads what `claude -p --output-format json` printed. Warnings may come before the answer.
+fn probe_verdict(out: str) -> ProbeVerdict {
+    let answer: Option<ProbeAnswer> = .None
+    for line in out.lines() {
+        if !line.starts_with("{") { continue }
+        let parsed: Option<ProbeAnswer> = try std.json.decode<ProbeAnswer>(line)
+        if parsed is .Some(a) { answer = .Some(a) }
+    }
+    let .Some(a) = answer else { return failed_probe("", "Claude không trả lời") }
+    if !a.is_error { return ProbeVerdict { works: true, blame: "", text: "" } }
+    if std.text.ascii_lower_str(a.result ?? "").contains("credit balance") { return failed_probe(account_problem("billing_error"), "") }
+    match a.api_error_status ?? 0 {
+        401 | 403 => failed_probe(account_problem("authentication_failed"), "")
+        402 => failed_probe(account_problem("billing_error"), "")
+        429 => failed_probe("", "đăng nhập được nhưng đang hết quota hoặc bị giới hạn")
+        s if s >= 500 => failed_probe("", "máy chủ Claude đang lỗi, hãy thử lại sau")
+        _ => failed_probe("", "Claude báo lỗi, hãy thử lại")
+    }
+}
+
+/// PATH with the usual places of `claude` added, because Finder starts apps with a bare PATH.
+fn wide_path() -> str needs { std.sys.Env } fails { StoreError } {
+    let dirs: Vec<str> = [std.sys.Env.var_non_empty("PATH") ?? "/usr/bin:/bin"]
+    dirs.push(home_path(".local/bin")?)
+    dirs.push(home_path(".claude/local")?)
+    dirs.push("/opt/homebrew/bin")
+    dirs.push("/usr/local/bin")
+    std.text.join(dirs, ":")
+}
+
+/// Asks Claude one tiny question with no tools, hooks, MCP servers or saved session.
+fn ask_claude(env: std.sys.EnvMap, dir: str) -> str needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.command("sh")
+    let fixed: Vec<str> = [
+        "-c", "exec claude \"$$@\" </dev/null", "sh", "-p", "Reply with only: ok", "--model", "haiku", "--output-format", "json",
+        "--tools", "", "--strict-mcp-config", "--no-session-persistence", "--settings", "{\"disableAllHooks\":true}"
+    ]
+    for a in fixed { std.sys.arg(mut cmd, a) }
+    cmd.env = .Some(env_list(env))
+    std.sys.in_dir(mut cmd, dir)
+    std.sys.timeout(mut cmd, PROBE_LIMIT_NS)
+    std.sys.Process.run_status(cmd)?.stdout
+}
+
+/// Tries an account for real and remembers what it showed. The answer is the verdict on it.
+pub fn probe_account(a: Account) -> ProbeVerdict
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, Vault }
+fails { StoreError, VaultError, std.sys.IoError, std.Malformed } {
+    let base = std.sys.Env.snapshot()
+    if refused_env(base) is .Some(name) { return failed_probe("", "biến $name có thể gửi token đi nơi khác, hãy bỏ biến này") }
+    let dir = home_path(".local/state/baton")?
+    if credential_override(settings_paths(config_dir()?, dir)) is .Some(found) { return failed_probe("", "cài đặt này ghi đè account: $found") }
+    ensure_dir(dir)?
+    let s = Session { id: "probe", pid: 0, cwd: dir.clone(), account: a.id.clone() }
+    let env = std.sys.EnvMap.set(child_env(base, a, secret_of(a)?, s)?, "PATH", wide_path()?)?
+    let v = probe_verdict(ask_claude(env, dir)?)
+    if v.works || !v.blame.is_empty() { judge(a.id, v.works, v.blame)? }
+    v
+}

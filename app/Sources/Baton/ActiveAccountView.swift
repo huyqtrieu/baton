@@ -28,6 +28,7 @@ struct ActiveAccountView<MenuItems: View>: View {
                 }
                 numbers(quota)
                 AccountProblems(account: account)
+                ConnectionStatus(account: account)
                 Text("Chỉ áp dụng cho phiên mới mở bằng \(Text("baton run").monospaced()). Phiên đang chạy giữ account cũ.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
@@ -98,6 +99,37 @@ struct AccountProblems: View {
     }
 }
 
+/// The connection test: a button until the account has worked once, then its latest result.
+struct ConnectionStatus: View {
+    @Environment(AppStore.self) private var store
+    var account: Account
+
+    var body: some View {
+        if store.isRunning(.test(account.id)) {
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text("Đang kiểm tra kết nối…").foregroundStyle(.secondary)
+            }
+            .font(.callout)
+        } else if let check = store.checks[account.id] {
+            switch check {
+            case .works:
+                Label { Text("Kết nối hoạt động") } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }.font(.callout)
+            case .failed(let reason):
+                Label { Text(reason).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "xmark.circle.fill").foregroundStyle(.red) }.font(.callout)
+            }
+        } else if !account.proven, account.error.isEmpty {
+            Button("Kiểm tra kết nối") { Task { await store.test(account.id) } }
+                .buttonStyle(.link)
+                .font(.callout)
+                .help(Self.note)
+                .accessibilityLabel("Kiểm tra kết nối \(account.name)")
+        }
+    }
+
+    static let note = "Gửi một câu rất ngắn qua Claude, tốn rất ít quota hoặc tiền"
+}
+
 struct AccountMenu<Items: View>: View {
     var name: String
     @ViewBuilder var items: Items
@@ -115,6 +147,6 @@ struct AccountMenu<Items: View>: View {
         .buttonStyle(.borderless)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("Đổi tên, thay token, xóa")
+        .help("Kiểm tra kết nối, đổi tên, thay token, xóa")
     }
 }

@@ -27,6 +27,7 @@ private func failure(_ body: () async throws -> Void) async -> CoreError? {
     Call(["use", "a1"]) { try await $0.use("a1") },
     Call(["account", "rename", "a1", "Client B"]) { try await $0.rename("a1", to: "Client B") },
     Call(["account", "rename", "--", "a1", "-b"]) { try await $0.rename("a1", to: "-b") },
+    Call(["account", "test", "a1"]) { try await $0.test("a1") },
     Call(["account", "remove", "a1"]) { try await $0.remove("a1") },
     Call(["warn-at", "15"]) { try await $0.setWarning(left: 15) },
     Call(["auto", "on"]) { try await $0.setAuto(on: true, left: nil) },

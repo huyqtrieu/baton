@@ -6,6 +6,14 @@ cred=
 [ -n "$ANTHROPIC_API_KEY" ] && cred="$cred ANTHROPIC_API_KEY"
 [ -n "$ANTHROPIC_AUTH_TOKEN" ] && cred="$cred ANTHROPIC_AUTH_TOKEN"
 printf 'pid=%s cred=%s account=%s session=%s args=%s\n' "$$" "${cred:- none}" "$BATON_ACCOUNT" "$BATON_SESSION" "$*" >> "$FAKE_LOG"
+if [ "$1" = -p ]; then
+    [ -n "$FAKE_PROBE" ] || { [ ! -f "$BATON_FAKE_DIR/probe" ] || FAKE_PROBE=$(cat "$BATON_FAKE_DIR/probe"); }
+    case ${FAKE_PROBE:-ok} in
+    ok) echo '{"is_error":false,"api_error_status":null,"result":"ok"}'; exit 0 ;;
+    slow) sleep 1; echo '{"is_error":false,"api_error_status":null,"result":"ok"}'; exit 0 ;;
+    *) echo "{\"is_error\":true,\"api_error_status\":$FAKE_PROBE,\"result\":\"x\"}"; exit 1 ;;
+    esac
+fi
 trap 'echo int >> "$FAKE_LOG"' INT
 trap 'echo term >> "$FAKE_LOG"; exit 143' TERM
 trap 'echo hup >> "$FAKE_LOG"; exit 129' HUP

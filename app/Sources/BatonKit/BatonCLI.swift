@@ -3,6 +3,8 @@ import Foundation
 /// The real core: runs the `baton` binary as docs/app-contract.md describes.
 public struct BatonCLI: Core {
     static let supportedVersion = 1
+    /// The core itself gives Claude 60 seconds.
+    static let testTimeout = Duration.seconds(70)
     static let failed = "Baton gặp lỗi. Hãy thử lại."
     static let timedOut = "Baton không trả lời. Hãy thử lại."
     static let damaged = "App Baton bị hỏng. Hãy cài lại app."
@@ -76,6 +78,10 @@ public struct BatonCLI: Core {
         try await run(["account", "remove"], positional: [id])
     }
 
+    public func test(_ id: String) async throws {
+        try await run(["account", "test"], positional: [id], timeout: max(timeout, Self.testTimeout))
+    }
+
     public func setWarning(left: Int) async throws {
         try await run(["warn-at"], positional: [String(left)])
     }
@@ -96,13 +102,13 @@ public struct BatonCLI: Core {
     }
 
     @discardableResult
-    private func run(_ command: [String], positional: [String] = [], options: [String] = [], secret: String? = nil) async throws -> Data {
+    private func run(_ command: [String], positional: [String] = [], options: [String] = [], secret: String? = nil, timeout: Duration? = nil) async throws -> Data {
         let dashed = positional.contains { $0.hasPrefix("-") }
         let arguments = command + (dashed ? options + ["--"] + positional : positional + options)
         let result: Child.Result
         do {
             result = try await Child.run(
-                executable, arguments, environment: environment, input: secret.map { Data(($0 + "\n").utf8) }, timeout: timeout)
+                executable, arguments, environment: environment, input: secret.map { Data(($0 + "\n").utf8) }, timeout: timeout ?? self.timeout)
         } catch Child.Failure.timedOut {
             throw CoreError(Self.timedOut)
         } catch Child.Failure.launch {

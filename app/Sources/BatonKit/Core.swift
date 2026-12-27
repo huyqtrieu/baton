@@ -11,6 +11,8 @@ public protocol Core: Sendable {
     func replaceSecret(of id: String, with secret: String) async throws
     func rename(_ id: String, to name: String) async throws
     func remove(_ id: String) async throws
+    /// Tries the account for real with one tiny question to Claude; throws the reason when it does not work.
+    func test(_ id: String) async throws
     func setWarning(left: Int) async throws
     func setAuto(on: Bool, left: Int?) async throws
 }

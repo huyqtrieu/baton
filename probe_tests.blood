@@ -1,0 +1,39 @@
+namespace baton
+
+test "a normal answer means the account works" {
+    assert probe_verdict(r#"{"is_error":false,"api_error_status":null,"result":"ok"}"#) == ProbeVerdict { works: true, blame: "", text: "" }
+}
+
+test "a refused sign-in is the account's fault" {
+    let token = probe_verdict(r#"{"is_error":true,"api_error_status":401,"api_error_type":"authentication_error","result":"Failed to authenticate."}"#)
+    assert !token.works
+    assert token.blame == "đăng nhập bị từ chối"
+    assert probe_verdict(r#"{"is_error":true,"api_error_status":403,"result":"x"}"#).blame == "đăng nhập bị từ chối"
+}
+
+test "an empty balance is a payment problem" {
+    let v = probe_verdict(r#"{"is_error":true,"api_error_status":400,"result":"Credit balance is too low"}"#)
+    assert v.blame == "có vấn đề thanh toán"
+}
+
+test "limits and server trouble are not blamed on the account" {
+    let limit = probe_verdict(r#"{"is_error":true,"api_error_status":429,"result":"x"}"#)
+    assert !limit.works
+    assert limit.blame == ""
+    assert limit.text == "đăng nhập được nhưng đang hết quota hoặc bị giới hạn"
+    assert probe_verdict(r#"{"is_error":true,"api_error_status":529,"result":"x"}"#).text == "máy chủ Claude đang lỗi, hãy thử lại sau"
+    assert probe_verdict(r#"{"is_error":true,"api_error_status":null,"result":"x"}"#).text == "Claude báo lỗi, hãy thử lại"
+}
+
+test "an unreadable answer says so" {
+    for text in ["", "{", "Killed"] {
+        let v = probe_verdict(text)
+        assert !v.works
+        assert v.blame == ""
+        assert v.text == "Claude không trả lời"
+    }
+}
+
+test "a warning before the answer is skipped" {
+    assert probe_verdict("⚠ connectors are disabled\n{\"is_error\":false,\"result\":\"ok\"}\n").works
+}

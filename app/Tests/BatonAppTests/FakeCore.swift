@@ -35,6 +35,7 @@ final class FakeCore: Core {
     func add(name: String, kind: AccountKind, secret: String, created: Date?) async throws { try act("add \(name) \(kind.rawValue)") }
     func replaceSecret(of id: String, with secret: String) async throws { try act("replace \(id)") }
     func rename(_ id: String, to name: String) async throws { try act("rename \(id) \(name)") }
+    func test(_ id: String) async throws { try act("test \(id)") }
     func remove(_ id: String) async throws { try act("remove \(id)") }
     func setWarning(left: Int) async throws { try act("warn \(left)") }
     func setAuto(on: Bool, left: Int?) async throws { try act("auto \(on) \(left.map(String.init) ?? "-")") }

@@ -16,6 +16,7 @@ struct AccountRow<MenuItems: View>: View {
                 Text(account.name).fontWeight(.semibold)
                 Text(AccountText.kind(account)).font(.callout).foregroundStyle(.secondary)
                 AccountProblems(account: account)
+                ConnectionStatus(account: account)
             }
             Spacer(minLength: 12)
             if account.kind != .apiKey { numbers(quota) }

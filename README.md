@@ -19,6 +19,7 @@ Mỗi phiên bản nằm trong thư mục riêng ở `~/.local/share/baton/versi
 claude setup-token                      # tạo token dài hạn, đăng nhập account cần thêm
 baton account add "Client A" --token    # dán token, chữ không hiện
 baton account add API --api-key
+baton account test "Client A"           # thử xem token còn dùng được không
 baton account list                      # quota còn lại của từng account
 baton use "Client A"                    # chọn account cho phiên mới
 baton run                               # mở Claude, nhận mọi tham số của claude

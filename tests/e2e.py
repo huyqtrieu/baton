@@ -486,12 +486,41 @@ def an_untested_claude_pauses_auto(b):
     assert b.finish(t) == 0
 
 
+def the_connection_can_be_tested(b):
+    b.add("Work", "token", TOKEN)
+    b.add("Key", "api-key", KEY)
+    out = b.call("account", "test", "Work", code=1, env={"FAKE_PROBE": "401"})
+    assert "Không dùng được Work: đăng nhập bị từ chối" in out, out
+    assert " cred= CLAUDE_CODE_OAUTH_TOKEN " in b.lines()[-1], b.lines()
+    assert "cần kiểm tra: đăng nhập bị từ chối" in b.call("account", "list")
+    out = b.call("account", "test", "Work", code=1, env={"FAKE_PROBE": "429"})
+    assert "đang hết quota" in out and "cần kiểm tra" in b.call("account", "list"), out
+    assert "Work hoạt động" in b.call("account", "test", "Work")
+    assert "cần kiểm tra" not in b.call("account", "list")
+    assert "Account chính hoạt động" in b.call("account", "test", "main")
+    assert " cred= none " in b.lines()[-1], b.lines()
+    b.call("auto", "on", code=1)
+    assert "Key hoạt động" in b.call("account", "test", "Key")
+    assert " cred= ANTHROPIC_API_KEY " in b.lines()[-1], b.lines()
+    b.call("auto", "on")
+    count = len(b.lines())
+    out = b.call("account", "test", "Work", code=1, env={"ANTHROPIC_BASE_URL": "http://x"})
+    assert "ANTHROPIC_BASE_URL" in out and len(b.lines()) == count, out
+    # The app is started by Finder, whose PATH has no claude in it.
+    os.makedirs(b.home + "/.local/bin")
+    os.symlink(ROOT + "/tests/bin/claude", b.home + "/.local/bin/claude")
+    os.symlink(ROOT + "/tests/bin/security", b.fake + "/security")
+    assert "Work hoạt động" in b.call("account", "test", "Work", env={"PATH": b.fake + ":/usr/bin:/bin"})
+    assert b.sessions() == []
+
+
 CASES = [token_account_and_exit_code, main_account_and_api_key, interrupt_reaches_only_claude, signals_stop_claude,
          killed_claude_leaves_a_sane_terminal, overrides_are_refused, missing_token_is_explained,
          disabled_hooks_only_warn, dead_sessions_are_forgotten, users_status_line_is_kept, quota_and_errors_are_listed,
          hooks_never_fail, installed_hooks_survive_an_update, the_shell_function_routes_commands, doctor_reports,
          the_app_can_drive_the_core, low_quota_warns_once, silence_uses_the_api_key_for_new_sessions, cancel_keeps_the_account,
-         a_choice_during_the_dialog_wins, an_api_session_is_reminded_after_reset, an_untested_claude_pauses_auto]
+         a_choice_during_the_dialog_wins, an_api_session_is_reminded_after_reset, an_untested_claude_pauses_auto,
+         the_connection_can_be_tested]
 
 failed = 0
 ran = [c for c in CASES if ONLY in c.__name__]
