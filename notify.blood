@@ -34,6 +34,10 @@ fn osascript(script: str, texts: Vec<str>, limit_ns: u64) -> std.sys.Output need
     std.sys.Process.run_status(cmd)?
 }
 
+fn show(title: str, body: str) needs { std.sys.Process } fails { std.sys.IoError } {
+    let _ = osascript(SEND_SCRIPT, [title.clone(), body.clone()], SEND_LIMIT_NS)?
+}
+
 /// Anything but a clear answer is `Cancel`, so that nothing is spent by accident.
 fn answer_of(out: std.sys.Output) -> Answer {
     match out.status {
@@ -48,9 +52,7 @@ fn answer_of(out: std.sys.Output) -> Answer {
 
 /// macOS notifications and dialogs.
 pub layer Notify.Mac: Notify needs { std.sys.Process } {
-    fn send(title: str, body: str) {
-        let _ = try osascript(SEND_SCRIPT, [title.clone(), body.clone()], SEND_LIMIT_NS)
-    }
+    fn send(title: str, body: str) { show(title, body) ?? () }
     fn ask(title: str, body: str, ok: str, seconds: u64) -> Answer {
         let texts: Vec<str> = [title.clone(), body.clone(), ok.clone(), "$seconds"]
         try { answer_of(osascript(ASK_SCRIPT, texts, (seconds + ASK_MARGIN_S) * 1_000_000_000)?) } catch {
