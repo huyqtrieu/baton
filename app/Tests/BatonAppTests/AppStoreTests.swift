@@ -97,6 +97,31 @@ struct AppStoreTests {
         #expect(store.actionError == nil)
     }
 
+    /// A late threshold change must never turn spending back on.
+    @Test func theAutomaticThresholdOnlyChangesWhileItIsOn() async {
+        let store = AppStore(core: core)
+        await store.refresh()
+        #expect(await store.setAutoThreshold(left: 4) == nil)
+        #expect(!core.calls.contains { $0.hasPrefix("auto") })
+        core.current.autoSwitch = true
+        await store.refresh()
+        #expect(await store.setAutoThreshold(left: 4) == nil)
+        #expect(core.calls.contains("auto true 4"))
+    }
+
+    @Test func turningOffWinsOverAWaitingThreshold() async {
+        let store = AppStore(core: core)
+        core.current.autoSwitch = true
+        await store.refresh()
+        core.manual = true
+        let off = Task { await store.setAuto(on: false, left: nil) }
+        #expect(await eventually { core.waiting.count == 1 })
+        #expect(await store.setAutoThreshold(left: 4) == nil)
+        core.waiting[0].resume(returning: core.current)
+        _ = await off.value
+        #expect(core.calls.filter { $0.hasPrefix("auto") } == ["auto false -"])
+    }
+
     @Test func passesSettingsThrough() async {
         let store = AppStore(core: core)
         #expect(await store.setWarning(left: 20) == nil)

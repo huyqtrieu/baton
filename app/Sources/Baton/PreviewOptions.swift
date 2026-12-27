@@ -1,6 +1,6 @@
 import Foundation
 
-/// Opens a sheet at launch so it can be looked at. Only read with BATON_PREVIEW=1.
+/// Opens a sheet or the settings at launch so they can be looked at. Only read with BATON_PREVIEW=1.
 enum PreviewOptions {
     private static var wanted: String? {
         let environment = ProcessInfo.processInfo.environment
@@ -16,5 +16,6 @@ enum PreviewOptions {
         }
     }
 
+    static var opensSettings: Bool { wanted == "settings" || wanted == "auto" }
     static var confirmsAuto: Bool { wanted == "auto" }
 }

@@ -11,8 +11,7 @@ struct MenuBarLabel: View {
             Text(AccountText.menuTitle(store.status, now: store.now))
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Baton")
-        .accessibilityValue(store.isStale ? "Số liệu cũ. \(spoken)" : spoken)
+        .accessibilityLabel(store.isStale ? "Baton. Số liệu cũ. \(spoken)" : "Baton. \(spoken)")
     }
 
     private var spoken: String {

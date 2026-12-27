@@ -25,6 +25,7 @@ enum Screen: String, CaseIterable, Identifiable {
 
 struct RootView: View {
     @Environment(AppStore.self) private var store
+    @Environment(\.openSettings) private var openSettings
     @AppStorage("screen") private var screen = Screen.accounts
 
     var body: some View {
@@ -43,6 +44,7 @@ struct RootView: View {
                 .safeAreaInset(edge: .top, spacing: 0) { Notices() }
         }
         .frame(minWidth: 680, minHeight: 440)
+        .onAppear { if PreviewOptions.opensSettings { openSettings() } }
     }
 
     @ViewBuilder private var content: some View {
@@ -97,7 +99,9 @@ private struct ActiveSummary: View {
     private func caption(_ account: Account, _ quota: Quota?) -> String {
         if store.isStale { return "Số liệu cũ" }
         if account.kind == .apiKey { return "Trả tiền theo lượng dùng" }
-        return quota?.fiveHour.map { "Còn \($0.left)% trong 5 giờ" } ?? AccountText.noQuota
+        if let window = quota?.fiveHour { return "Còn \(window.left)% trong 5 giờ" }
+        if let window = quota?.sevenDay { return "Còn \(window.left)% trong 7 ngày" }
+        return AccountText.noQuota
     }
 }
 
@@ -135,7 +139,6 @@ struct NoticeBar<Actions: View>: View {
                 Text(title).fontWeight(.medium)
                 if let detail { Text(detail).font(.callout).foregroundStyle(.secondary) }
             }
-            .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .combine)
             Spacer(minLength: 8)
             actions

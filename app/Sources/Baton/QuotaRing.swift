@@ -18,8 +18,8 @@ struct QuotaRing: View {
         .padding(line / 2)
         .frame(width: size, height: size)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Quota")
-        .accessibilityValue(AccountText.spoken(quota))
+        .accessibilityLabel(AccountText.spoken(quota))
+        .accessibilityAddTraits(.isImage)
     }
 }
 

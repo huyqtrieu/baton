@@ -36,20 +36,28 @@ private struct SettingsForm: View {
                 ThresholdRow(
                     title: "Cảnh báo khi còn", note: "Cho cả khung 5 giờ và 7 ngày",
                     value: status.thresholdLeft, range: 1...50, isRunning: store.isRunning(.warning)
-                ) { problem = await store.setWarning(left: $0) }
+                ) { left in
+                    problem = await store.setWarning(left: left)
+                    return problem == nil
+                }
             }
             Section {
                 Toggle(isOn: Binding(get: { status.autoSwitch }, set: { $0 ? (confirming = true) : set(on: false) })) {
                     Text("Tự dùng API key cho phiên mới")
                     Text(note)
                 }
+                .accessibilityLabel("Tự dùng API key cho phiên mới")
+                .accessibilityHint(note)
                 .focused($toggleFocused)
                 .disabled(!status.autoSwitch && status.backupAccount == nil || store.isRunning(.auto))
                 if status.autoSwitch {
                     ThresholdRow(
                         title: "Dùng API key khi còn", note: "Chỉ tính khung 5 giờ, không cao hơn mức cảnh báo",
                         value: status.autoLeft, range: 1...max(1, status.thresholdLeft), isRunning: store.isRunning(.auto)
-                    ) { problem = await store.setAuto(on: true, left: $0) }
+                    ) { left in
+                        problem = await store.setAutoThreshold(left: left)
+                        return problem == nil
+                    }
                 }
             } footer: {
                 Text("Baton không bao giờ tự chuyển sang subscription khác.").frame(maxWidth: .infinity, alignment: .leading)
@@ -84,12 +92,13 @@ private struct ThresholdRow: View {
     var value: Int
     var range: ClosedRange<Int>
     var isRunning: Bool
-    var save: (Int) async -> Void
+    /// Says whether it worked.
+    var save: (Int) async -> Bool
 
     @State private var draft: Int
     @FocusState private var focused: Bool
 
-    init(title: String, note: String, value: Int, range: ClosedRange<Int>, isRunning: Bool, save: @escaping (Int) async -> Void) {
+    init(title: String, note: String, value: Int, range: ClosedRange<Int>, isRunning: Bool, save: @escaping (Int) async -> Bool) {
         self.title = title
         self.note = note
         self.value = value
@@ -127,8 +136,7 @@ private struct ThresholdRow: View {
         let wanted = draft
         let hadFocus = focused
         Task {
-            await save(wanted)
-            draft = value
+            if await !save(wanted) { draft = value }
             if hadFocus { focused = true }
         }
     }

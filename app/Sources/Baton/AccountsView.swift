@@ -19,9 +19,7 @@ struct AccountsView: View {
             if let account = status.activeAccount {
                 lowQuota(account)
                 Section {
-                    ActiveAccountView(account: account, status: status) { menu(account) }
-                        .focused($activeFocused)
-                        .accessibilityFocused($activeSpoken)
+                    ActiveAccountView(account: account, status: status, focus: $activeFocused, spokenFocus: $activeSpoken) { menu(account) }
                 }
             }
             Section {

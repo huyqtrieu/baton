@@ -6,6 +6,8 @@ struct ActiveAccountView<MenuItems: View>: View {
     @Environment(AppStore.self) private var store
     var account: Account
     var status: Status
+    var focus: FocusState<Bool>.Binding
+    var spokenFocus: AccessibilityFocusState<Bool>.Binding
     @ViewBuilder var menu: MenuItems
 
     var body: some View {
@@ -20,8 +22,9 @@ struct ActiveAccountView<MenuItems: View>: View {
                         Text(AccountText.kind(account)).font(.callout).foregroundStyle(.secondary)
                     }
                     .accessibilityElement(children: .combine)
+                    .accessibilityFocused(spokenFocus)
                     Spacer()
-                    AccountMenu(name: account.name) { menu }
+                    AccountMenu(name: account.name) { menu }.focused(focus)
                 }
                 numbers(quota)
                 AccountProblems(account: account)
@@ -100,10 +103,18 @@ struct AccountMenu<Items: View>: View {
     @ViewBuilder var items: Items
 
     var body: some View {
-        Menu("Thao tác với \(name)", systemImage: "ellipsis") { items }
-            .labelStyle(.iconOnly)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help("Đổi tên, thay token, xóa")
+        Menu {
+            items
+        } label: {
+            Image(systemName: "ellipsis")
+                .frame(width: 24, height: 24)
+                .contentShape(.rect)
+                .accessibilityLabel("Thao tác với \(name)")
+        }
+        .menuStyle(.button)
+        .buttonStyle(.borderless)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Đổi tên, thay token, xóa")
     }
 }

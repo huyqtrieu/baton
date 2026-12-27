@@ -93,6 +93,12 @@ final class AppStore {
     func setWarning(left: Int) async -> String? { await run(.warning) { try await $0.setWarning(left: left) } }
     func setAuto(on: Bool, left: Int?) async -> String? { await run(.auto) { try await $0.setAuto(on: on, left: left) } }
 
+    /// Does nothing unless automatic use is on, so a late change can not turn spending back on.
+    func setAutoThreshold(left: Int) async -> String? {
+        guard status?.autoSwitch == true, !isRunning(.auto) else { return nil }
+        return await setAuto(on: true, left: left)
+    }
+
     private func runShowingError(_ request: Request, _ body: (any Core) async throws -> Void) async -> Bool {
         guard !isRunning(request) else { return false }
         actionError = await run(request, body)

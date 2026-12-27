@@ -25,7 +25,12 @@ struct AccountSheetView: View {
     private enum Field { case name, secret }
 
     var body: some View {
-        NavigationStack {
+        VStack(spacing: 0) {
+            Text(title)
+                .font(.headline)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding([.horizontal, .top], 20)
+                .accessibilityAddTraits(.isHeader)
             Form {
                 switch sheet {
                 case .add: addFields
@@ -39,16 +44,17 @@ struct AccountSheetView: View {
                 }
             }
             .formStyle(.grouped)
-            .navigationTitle(title)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Hủy") { dismiss() }.disabled(isRunning)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(action) { submit() }.disabled(!canSubmit || isRunning)
-                }
+        }
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Hủy") { dismiss() }.disabled(isRunning)
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button(action) { submit() }.disabled(!canSubmit || isRunning)
             }
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(title)
         .frame(width: 460)
         .fixedSize(horizontal: false, vertical: true)
         .interactiveDismissDisabled(isRunning)
