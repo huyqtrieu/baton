@@ -24,6 +24,8 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers"
 cp "$built/Baton" "$app/Contents/MacOS/Baton"
 cp "$helper" "$app/Contents/Helpers/baton"
+mkdir -p "$app/Contents/Resources"
+cp "$root/app/Resources/Baton.icns" "$app/Contents/Resources/Baton.icns"
 
 cat > "$app/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -33,6 +35,7 @@ cat > "$app/Contents/Info.plist" <<EOF
     <key>CFBundleDevelopmentRegion</key><string>vi</string>
     <key>CFBundleLocalizations</key><array><string>vi</string></array>
     <key>CFBundleExecutable</key><string>Baton</string>
+    <key>CFBundleIconFile</key><string>Baton</string>
     <key>CFBundleIdentifier</key><string>local.baton.app</string>
     <key>CFBundleName</key><string>Baton</string>
     <key>CFBundlePackageType</key><string>APPL</string>

@@ -52,8 +52,9 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError, AutoError }
 pub fn set_warning(n: u64) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError, AutoError } {
     update_config { mut c =>
         if n == 0 || n > MAX_WARNING { fail AutoError.OutOfRange }
-        if n < c.auto_left { fail AutoError.AboveWarning }
         c.threshold_left = n
+        // The automatic threshold follows down, which can only make spending start later.
+        if c.auto_left > n { c.auto_left = n }
     }?
 }
 

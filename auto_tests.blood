@@ -257,10 +257,11 @@ test "the automatic threshold stays between 1 and the warning" {
         assert auto_problem(true, .Some(0)) == .Some(AutoError.OutOfRange)
         assert auto_problem(true, .Some(10)).is_none()
         assert load_config()?.auto_left == 10
-        assert warning_problem(9) == .Some(AutoError.AboveWarning)
+        assert warning_problem(9).is_none()
+        assert load_config()?.auto_left == 9
         assert warning_problem(0) == .Some(AutoError.OutOfRange)
         assert warning_problem(51) == .Some(AutoError.OutOfRange)
-        assert load_config()?.threshold_left == 10
+        assert load_config()?.threshold_left == 9
         assert warning_problem(50).is_none()
         assert load_config()?.threshold_left == 50
     }
