@@ -89,6 +89,13 @@ actor PreviewCore: Core {
 
     func acceptClaude(_ version: String) async throws { try await change { $0.pausedClaude = nil } }
 
+    func githubAccounts() async throws -> [String] { ["github.com/minh-dev", "acme.ghe.com/minh"] }
+
+    func changeMcp(_ change: McpChange) async throws {
+        if case .signIn = change { try await Task.sleep(for: delay * 8) }
+        try await self.change { try $0.mcp.apply(change) }
+    }
+
     func setAuto(on: Bool, left: Int?) async throws {
         try await change { state in
             state.autoSwitch = on
@@ -142,6 +149,24 @@ actor PreviewCore: Core {
                 ], updatedMs: ago(1500)),
                 Login(tool: "codex", email: "", current: true, problem: "Đang dùng API key, không có quota"),
             ],
+            mcp: Mcp(
+                profiles: [
+                    .init(id: "ca", name: "Client A", servers: [
+                        .init(name: "jira-client-a", service: "jira", url: "https://mcp.atlassian.com/v2/mcp", state: "ok"),
+                        .init(name: "github-client-a", service: "github", url: "https://api.githubcopilot.com/mcp", account: "github.com/minh-dev", state: "ok"),
+                    ]),
+                    .init(id: "cb", name: "Client B", servers: [
+                        .init(name: "jira-client-b", service: "jira", url: "https://mcp.atlassian.com/v2/mcp", state: "sign_in"),
+                        .init(name: "github-client-b", service: "github", url: "https://copilot-api.acme.ghe.com/mcp", account: "acme.ghe.com/minh", state: "ok"),
+                        .init(name: "figma-client-b", service: "custom", url: "https://mcp.figma.com/mcp", state: "failed"),
+                    ]),
+                    .init(id: "me", name: "Cá nhân", servers: [.init(name: "notion-ca-nhan", service: "notion", url: "https://mcp.notion.com/mcp", state: "ok")]),
+                ],
+                projects: [
+                    .init(path: "/Users/me/work/client-api", profile: "ca"), .init(path: "/Users/me/work/shop-web", profile: "cb"),
+                    .init(path: "/Users/me/work/blog", profile: "me"),
+                ],
+                everywhere: [.init(name: "notion", shared: true), .init(name: "atlassian", shared: false)]),
             events: [
                 Event(atMs: ago(3000), kind: "use", from: "main", to: "g2", cause: "user"),
                 Event(atMs: ago(2900), kind: "error", from: "old", result: "đăng nhập bị từ chối"),

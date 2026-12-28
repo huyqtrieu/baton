@@ -25,6 +25,9 @@ public protocol Core: Sendable {
     func stopFallback() async throws
     /// Lets automatic use run with a Claude version Baton was not tested with.
     func acceptClaude(_ version: String) async throws
+    func changeMcp(_ change: McpChange) async throws
+    /// "host/login" of every account signed in to the GitHub command `gh`.
+    func githubAccounts() async throws -> [String]
 }
 
 /// The core refused or failed; `message` is one Vietnamese sentence to show as it is.

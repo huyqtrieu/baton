@@ -18,7 +18,16 @@ App chạy file `baton` bằng danh sách tham số, không qua shell. Mã thoá
 | `baton auto stop` | Ngừng dùng API key lần này, vẫn bật cho lần sau |
 | `baton auto accept BẢN` | Cho tự chuyển chạy với một bản Claude Code chưa được thử |
 | `baton auto on [--at N]`, `baton auto off` | Tự dùng API key cho phiên mới |
+| `baton mcp profile-add TÊN`, `profile-rename ID TÊN`, `profile-remove ID` | Tạo, đổi tên, xóa profile. Xóa thì đăng xuất mọi kết nối, có thể mất vài giây mỗi cái |
+| `baton mcp add ID DỊCH_VỤ [--name=…] [--url=…] [--account=…]` | Thêm kết nối: `jira`, `github`, `notion`, `custom` |
+| `baton mcp login TÊN` | Mở trình duyệt và đợi tới 5 phút. Gửi `SIGTERM` để hủy |
+| `baton mcp check TÊN`, `baton mcp remove TÊN` | Kiểm tra; đăng xuất và xóa |
+| `baton mcp share TÊN [--off]`, `baton mcp connectors [--off]` | MCP có sẵn và connector claude.ai có hiện trong project có profile không |
+| `baton mcp gh-accounts` | In mảng JSON `"host/tên"` các account của `gh` |
+| `baton project set THƯ_MỤC ID`, `baton project clear THƯ_MỤC` | Gắn, bỏ profile |
 
+- `mcp.profiles[].servers[].state` là `ok`, `sign_in`, `failed`, hoặc rỗng khi chưa kiểm tra. Đây là kết quả lần cuối, không phải trạng thái tức thời.
+- `mcp.everywhere` là các MCP Claude Code hiện ở mọi project; `shared` cho biết project có profile có thấy không.
 - Tên bắt đầu bằng `-` phải đứng sau `--`, cùng mọi tham số vị trí khác: `baton account add --token --stdin -- -tên`.
 - `version` lớn hơn `1`: app báo cần cập nhật app, không đoán.
 - `fallback` có `to` và `until` khi phiên mới đang tạm dùng API key thay cho `active`. App phải hiện rõ điều này.

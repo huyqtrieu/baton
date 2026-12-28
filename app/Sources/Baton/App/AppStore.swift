@@ -6,7 +6,7 @@ import Observation
 @MainActor @Observable
 final class AppStore {
     enum Request: Hashable {
-        case use(String), add, forget(String), quota, interval, replace(String), rename(String), remove(String), test(String), warning, auto, stop
+        case use(String), add, forget(String), quota, interval, replace(String), rename(String), remove(String), test(String), warning, auto, stop, mcp(McpChange)
     }
 
     enum Check: Equatable { case works, failed(String) }
@@ -31,6 +31,8 @@ final class AppStore {
     /// When the app last asked for new quota numbers on its own.
     @ObservationIgnored private var lookedAt: Date?
     @ObservationIgnored private var asked = 0
+    /// The sign-in that waits for the browser, one at a time.
+    @ObservationIgnored private var signingIn: Task<Void, any Error>?
     @ObservationIgnored private var answered = 0
 
     init(core: any Core) { self.core = core }
@@ -161,6 +163,37 @@ final class AppStore {
     func setAuto(on: Bool, left: Int?) async -> String? { await run(.auto) { try await $0.setAuto(on: on, left: left) } }
     func acceptClaude(_ version: String) async -> String? { await run(.auto) { try await $0.acceptClaude(version) } }
 
+    /// Returns the sentence to show, or nil when done.
+    func change(_ change: McpChange) async -> String? { await run(.mcp(change)) { try await $0.changeMcp(change) } }
+
+    /// The same, for a control without a place of its own for the sentence.
+    func changeShowingError(_ change: McpChange) async { _ = await runShowingError(.mcp(change)) { try await $0.changeMcp(change) } }
+
+    /// Adds a connection and goes on to its sign-in page. GitHub needs none, so it is only checked.
+    func addServer(profile: String, service: String, name: String, url: String, account: String) async -> String? {
+        let known = Set(status?.mcp.profiles.flatMap(\.servers).map(\.name) ?? [])
+        let problem = await change(.addServer(profile: profile, service: service, name: name, url: url, account: account))
+        if problem == nil, let new = status?.mcp.profiles.flatMap(\.servers).first(where: { !known.contains($0.name) }) {
+            Task { if service == "github" { await changeShowingError(.check(new.name)) } else { await signIn(new.name) } }
+        }
+        return problem
+    }
+
+    var isSigningIn: Bool { running.contains { if case .mcp(.signIn) = $0 { true } else { false } } }
+
+    func signIn(_ name: String) async {
+        guard !isSigningIn else { return actionError = "Đang chờ một đăng nhập khác. Hãy xong hoặc hủy nó trước." }
+        // A task of its own, so that cancelling it does not stop the reload afterwards.
+        let task = Task { [core] in try await core.changeMcp(.signIn(name)) }
+        signingIn = task
+        _ = await runShowingError(.mcp(.signIn(name))) { _ in try await task.value }
+        signingIn = nil
+    }
+
+    func cancelSignIn() { signingIn?.cancel() }
+
+    func githubAccounts() async -> [String] { (try? await core.githubAccounts()) ?? [] }
+
     /// Does nothing unless automatic use is on, so a late change can not turn spending back on.
     func setAutoThreshold(left: Int) async -> String? {
         guard status?.autoSwitch == true, !isRunning(.auto) else { return nil }
@@ -178,7 +211,7 @@ final class AppStore {
         guard running.insert(request).inserted else { return "Đang làm, hãy đợi một chút." }
         defer { running.remove(request) }
         var problem: String?
-        do { try await body(core) } catch { problem = Self.sentence(error) }
+        do { try await body(core) } catch is CancellationError {} catch { problem = Self.sentence(error) }
         await refresh()
         return problem
     }

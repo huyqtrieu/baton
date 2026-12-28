@@ -18,12 +18,13 @@ public struct Status: Codable, Equatable, Sendable {
     public var sessions: [Session]
     /// The plans signed in to Claude, Antigravity and Codex on this Mac, now or earlier.
     public var logins: [Login]
+    public var mcp: Mcp
     public var events: [Event]
     public var stateDir: String
 
     public init(
         version: Int = 1, active: String, backupKey: String = "", thresholdLeft: Int = 10, autoLeft: Int = 5,
-        autoSwitch: Bool = false, refreshMin: Int = 5, fallback: Fallback? = nil, pausedClaude: String? = nil, accounts: [Account], sessions: [Session] = [], logins: [Login] = [], events: [Event] = [], stateDir: String = ""
+        autoSwitch: Bool = false, refreshMin: Int = 5, fallback: Fallback? = nil, pausedClaude: String? = nil, accounts: [Account], sessions: [Session] = [], logins: [Login] = [], mcp: Mcp = Mcp(), events: [Event] = [], stateDir: String = ""
     ) {
         self.version = version
         self.active = active
@@ -37,12 +38,13 @@ public struct Status: Codable, Equatable, Sendable {
         self.accounts = accounts
         self.sessions = sessions
         self.logins = logins
+        self.mcp = mcp
         self.events = events
         self.stateDir = stateDir
     }
 
     enum CodingKeys: String, CodingKey {
-        case version, active, fallback, accounts, sessions, logins, events
+        case version, active, fallback, accounts, sessions, logins, mcp, events
         case backupKey = "backup_key"
         case thresholdLeft = "threshold_left"
         case autoLeft = "auto_left"

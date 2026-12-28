@@ -87,6 +87,14 @@
     },
     { "tool": "codex", "email": "", "current": true, "problem": "Đang dùng API key, không có quota", "limits": [], "updated_ms": 0 }
   ],
+  "mcp": {
+    "connectors": false,
+    "profiles": [
+      { "id": "p1", "name": "Client A", "servers": [{ "name": "jira-client-a", "service": "jira", "url": "https://mcp.atlassian.com/v2/mcp", "account": "", "state": "sign_in" }] }
+    ],
+    "projects": [{ "path": "/Users/me/work/api", "profile": "p1" }],
+    "everywhere": [{ "name": "notion", "shared": false }]
+  },
   "events": [
     {
       "at_ms": 1798394300000,

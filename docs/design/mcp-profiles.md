@@ -30,3 +30,14 @@ Project không có profile thì chạy như trước, không bị ẩn gì.
 - MCP của plugin và `.mcp.json` trong repo vẫn hiện.
 - Chưa có Slack, Gmail, API token của Jira và MCP chạy bằng lệnh.
 - Đổi profile chỉ áp dụng cho phiên mở sau đó.
+
+## Orca
+
+Đọc mã nguồn [stablyai/orca](https://github.com/stablyai/orca) ở commit `65039e67` (27/12/2026), chưa chạy thử.
+
+- **Phiên terminal của Orca** gõ lệnh vào shell đăng nhập của người dùng, và chỉ tự định nghĩa hàm `claude` khi chưa có. Vì vậy hàm của `baton shell-init` được dùng, trừ khi workspace đợi script cài đặt xong.
+- **Orca Chat** chạy Claude qua Agent SDK, không qua hàm zsh, nên không theo profile của Baton. Đặt lệnh của Orca thành `baton run` hiện sẽ lỗi, vì Orca Chat truyền `--settings` mà `baton run` từ chối cờ này.
+- Orca có danh sách MCP riêng, chọn được theo repo, và cho hai kết nối cùng địa chỉ. Nó không ẩn MCP trong `~/.claude.json`.
+- Nút "Move to Orca" xóa MCP khỏi cấu hình của Claude Code, nên Warp và iTerm sẽ mất MCP đó.
+
+Muốn hỗ trợ Orca Chat thì `baton run` phải gộp được `--settings` của người gọi với của mình, và có một lệnh trung gian tên `claude`. Khi đó để account của Orca ở "System default".

@@ -18,6 +18,7 @@ Baton gồm một app SwiftUI và lệnh `baton` viết bằng [Blood](https://g
 - **API key dự phòng** cho phiên mới khi gần hết quota. Mặc định tắt vì tốn tiền. Baton không bao giờ tự chuyển sang subscription khác.
 - **Kiểm tra kết nối** ngay khi thêm token hoặc API key, và bất cứ lúc nào bạn muốn.
 - **Chạy nền trên thanh menu.** Đóng cửa sổ hoặc ⌘Q thì icon Dock biến mất, phần trên thanh menu vẫn theo dõi quota. Có thể bật tự mở khi đăng nhập Mac. Muốn tắt hẳn, bấm nút nguồn trong bảng hoặc ⌥⌘Q.
+- **MCP theo từng client.** Mỗi thư mục chọn một profile với Jira, GitHub, Notion hoặc MCP riêng. Claude mở trong thư mục đó chỉ thấy MCP của client đó. Không cài gì vào repo.
 - **Bí mật nằm trong Keychain.** App chỉ hiện phần đầu và 3 ký tự cuối, và chặn chụp màn hình cửa sổ nhập.
 
 ## Cài
@@ -49,6 +50,10 @@ baton refresh --now                     # hỏi quota mới ngay
 baton refresh-every 5                   # app tự hỏi mỗi 5 phút, 0 là tắt
 baton warn-at 10                        # cảnh báo khi còn 10%
 baton auto on --at 5                    # phiên mới dùng API key khi còn 5%, tốn tiền
+baton mcp profile-add "Client A"        # bộ kết nối của một client
+baton mcp add "Client A" jira           # hoặc github, notion, custom
+baton mcp login jira-client-a           # mở trang đăng nhập
+baton project set ~/work/a "Client A"   # thư mục này dùng profile đó
 baton doctor                            # kiểm tra khi có gì không ổn
 ```
 
@@ -68,6 +73,7 @@ eval "$(baton shell-init)"
 - `shell-init` gỡ alias `claude` nếu bạn đang có, nên các tham số trong alias đó không còn áp dụng.
 - Quota của Antigravity lấy bằng `agy -p "/usage"`, của Codex bằng `codex app-server`. Baton không đọc thông tin đăng nhập của hai công cụ này. Codex đăng nhập bằng API key thì không có quota.
 - Email của các gói chỉ lưu trên máy, trong `~/.local/state/baton`.
+- Trong thư mục có profile MCP, MCP cài sẵn của Claude Code và connector claude.ai bị ẩn, trừ những cái bạn bật ở màn hình Profile MCP. MCP của plugin và `.mcp.json` trong repo vẫn hiện.
 - Token dài hạn không dùng được connector claude.ai và Remote Control.
 - Đây là dự án cá nhân, không phải sản phẩm của Anthropic. [Điều khoản của Anthropic](https://code.claude.com/docs/en/legal-and-compliance) giới hạn việc công cụ bên thứ ba giữ token Claude.ai. Hãy đọc trước khi dùng hoặc chia sẻ.
 
@@ -89,7 +95,7 @@ make test       # toàn bộ test: Blood, đầu cuối, Swift
 - [Hợp đồng giữa app và lõi](docs/app-contract.md)
 - [Kết quả thử với Claude Code](docs/spikes.md)
 - [Hướng phát triển](docs/roadmap.md)
-- Thiết kế: [account và MCP](docs/design/accounts.md), [quota nhiều công cụ](docs/design/quota-tracking.md), [chuyển phiên đang chạy](docs/design/moving-sessions.md) (bản nháp)
+- Thiết kế: [account](docs/design/accounts.md), [MCP theo project](docs/design/mcp-profiles.md), [quota nhiều công cụ](docs/design/quota-tracking.md), [chuyển phiên đang chạy](docs/design/moving-sessions.md) (bản nháp)
 
 ## Gỡ
 

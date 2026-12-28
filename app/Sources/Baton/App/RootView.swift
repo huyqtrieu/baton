@@ -2,7 +2,7 @@ import BatonKit
 import SwiftUI
 
 enum Screen: String, CaseIterable, Identifiable {
-    case accounts, sessions, history
+    case accounts, sessions, projects, mcp, history
 
     var id: Self { self }
 
@@ -10,6 +10,8 @@ enum Screen: String, CaseIterable, Identifiable {
         switch self {
         case .accounts: "Tài khoản"
         case .sessions: "Phiên đang chạy"
+        case .projects: "Project"
+        case .mcp: "Profile MCP"
         case .history: "Lịch sử"
         }
     }
@@ -18,6 +20,8 @@ enum Screen: String, CaseIterable, Identifiable {
         switch self {
         case .accounts: "person.crop.circle"
         case .sessions: "terminal"
+        case .projects: "folder"
+        case .mcp: "point.3.connected.trianglepath.dotted"
         case .history: "clock"
         }
     }
@@ -52,6 +56,8 @@ struct RootView: View {
             switch screen {
             case .accounts: AccountsView(status: status)
             case .sessions: SessionsView(status: status)
+            case .projects: ProjectsView(mcp: status.mcp) { screen = .mcp }
+            case .mcp: ProfilesView(mcp: status.mcp)
             case .history: HistoryView(status: status)
             }
         } else if let problem = store.loadError {

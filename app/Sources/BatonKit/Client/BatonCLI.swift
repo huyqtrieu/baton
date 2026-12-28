@@ -9,6 +9,8 @@ public struct BatonCLI: Core {
     static let refreshTimeout = Duration.seconds(600)
     /// Time for the user to unlock the Keychain. Stopping the core half way would leave the secret there alone.
     static let keychainTimeout = Duration.seconds(120)
+    /// The core itself waits 5 minutes for the user to sign in.
+    static let signInTimeout = Duration.seconds(330)
     static let failed = "Baton gặp lỗi. Hãy thử lại."
     static let timedOut = "Baton không trả lời. Hãy thử lại."
     static let damaged = "App Baton bị hỏng. Hãy cài lại app."
@@ -113,6 +115,32 @@ public struct BatonCLI: Core {
     public func setAuto(on: Bool, left: Int?) async throws {
         guard on else { return _ = try await run(["auto", "off"]) }
         try await run(["auto", "on"], options: left.map { ["--at", String($0)] } ?? [])
+    }
+
+    public func changeMcp(_ change: McpChange) async throws {
+        let long = max(timeout, Self.signInTimeout)
+        switch change {
+        case .addProfile(let name): try await run(["mcp", "profile-add"], positional: [name])
+        case .renameProfile(let id, let name): try await run(["mcp", "profile-rename"], positional: [id, name])
+        case .removeProfile(let id): try await run(["mcp", "profile-remove"], positional: [id], timeout: long)
+        case .addServer(let profile, let service, let name, let url, let account):
+            var options: [String] = []
+            for (flag, value) in [("--name", name), ("--url", url), ("--account", account)] where !value.isEmpty { options.append("\(flag)=\(value)") }
+            try await run(["mcp", "add"], positional: [profile, service], options: options)
+        case .signIn(let name): try await run(["mcp", "login"], positional: [name], timeout: long)
+        case .check(let name): try await run(["mcp", "check"], positional: [name], timeout: max(timeout, Self.testTimeout))
+        case .removeServer(let name): try await run(["mcp", "remove"], positional: [name], timeout: long)
+        case .setProject(let path, let profile): try await run(["project", "set"], positional: [path, profile])
+        case .clearProject(let path): try await run(["project", "clear"], positional: [path])
+        case .share(let name, let on): try await run(["mcp", "share"], positional: [name], options: on ? [] : ["--off"])
+        case .connectors(let on): try await run(["mcp", "connectors"], options: on ? [] : ["--off"])
+        }
+    }
+
+    public func githubAccounts() async throws -> [String] {
+        let output = try await run(["mcp", "gh-accounts"], timeout: max(timeout, Self.testTimeout))
+        guard let accounts = try? JSONDecoder().decode([String].self, from: output) else { throw CoreError(Self.unreadable) }
+        return accounts
     }
 
     /// The calendar day as yyyy-MM-dd, whatever calendar and language the user has chosen.

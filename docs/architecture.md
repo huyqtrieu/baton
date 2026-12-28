@@ -35,6 +35,7 @@ core/                   lõi và lệnh baton (Blood)
 │   ├── accounts/       account và Keychain
 │   ├── quota/          cảnh báo, API key dự phòng
 │   ├── claude/         mọi thứ chạm vào Claude Code
+│   ├── mcp/            profile MCP, project, đăng nhập
 │   ├── tools/          gói của Antigravity và Codex, chỉ để xem
 │   └── state/          kiểu dữ liệu, đọc và ghi file
 └── tests/e2e/          chạy lệnh thật với claude, security, osascript giả
@@ -93,6 +94,7 @@ File ghi qua file tạm rồi đổi tên, quyền `0600`. `config.json` hỏng 
 ## Quy tắc phải giữ
 
 - Tự động chỉ được chuyển sang API key, không bao giờ sang subscription khác. Mặc định tắt.
+- Trong project có profile, MCP của client khác không được hiện. Không đọc được danh sách MCP của Claude Code thì không mở phiên.
 - Gói của công cụ khác nằm riêng trong `logins.json`, không bao giờ thành account để mở phiên Claude.
 - Chỉ chạy lệnh chính thức của công cụ khác, không đọc thông tin đăng nhập của chúng.
 - Số của account này không được ghi vào account khác: hỏi lại ai đang đăng nhập sau khi có số, và bỏ số từ phiên mở trước khi đổi account.

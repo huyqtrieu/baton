@@ -23,7 +23,7 @@ struct BatonApp: App {
                 }
                 .environment(\.locale, Locale(identifier: "vi_VN"))
         }
-        .defaultSize(width: 860, height: 640)
+        .defaultSize(width: 960, height: 660)
         // The menu bar item opens it, except when macOS started the app at login.
         .defaultLaunchBehavior(.suppressed)
         .restorationBehavior(.disabled)
