@@ -28,14 +28,25 @@ Mở app là thấy quota của mọi gói đang dùng trên máy: Claude, Antig
 | Antigravity | `agy login --status` | `agy -p "/usage" --output-format json` | Có, 0 token |
 | Codex | `codex app-server`, `account/read` | `account/rateLimits/read` | Mới thử tới bước báo "cần đăng nhập ChatGPT", vì máy đang dùng API key |
 
-- Hỏi khi mở app, rồi theo lịch cập nhật quota đang có (mặc định 5 phút). Nút "Cập nhật quota ngay" hỏi tất cả.
+- Theo lịch cập nhật quota đang có, mặc định 5 phút. Nút "Cập nhật quota ngay" hỏi tất cả.
 - Chỉ chạy lệnh chính thức. Không đọc file đăng nhập hay Keychain của công cụ khác.
 - Công cụ không cài thì không hiện. Cài mà chưa đăng nhập, bị lỗi, hoặc đăng nhập bằng API key thì hiện một dòng nói rõ lý do.
 - App mở từ Finder có PATH rất ngắn, trong khi `codex` có thể nằm trong thư mục của nvm. Phải tìm được nó như trong Terminal.
 
 ## Nhiều account của cùng một công cụ
 
-Nhận biết account bằng email. Người dùng đăng nhập account khác thì account cũ vẫn còn trong danh sách với số cuối cùng, ghi "Không còn đăng nhập" và giờ cập nhật. Khung nào đã qua giờ reset thì không hiện số cũ. Có nút "Bỏ khỏi danh sách".
+Nhận biết account bằng email. Account không còn đăng nhập vẫn ở trong danh sách kèm giờ cập nhật. Khung nào đã qua giờ reset thì không hiện số cũ. Có nút "Bỏ khỏi danh sách".
+
+## Khi người dùng đăng nhập account khác
+
+Áp dụng cho cả ba công cụ, gồm cả account chính của Claude.
+
+- Mỗi lần hỏi quota, app hỏi luôn email đang đăng nhập. Hỏi khi mở app, khi cửa sổ được đưa lên trước, khi bấm "Cập nhật quota ngay", và theo lịch.
+- Email đổi từ A sang B: B thành account đang đăng nhập và bắt đầu với số của chính nó. A giữ số cuối cùng và ghi "Không còn đăng nhập". Đăng nhập lại A thì dùng lại đúng dòng cũ.
+- Hỏi email trước và sau khi hỏi quota. Hai lần khác nhau thì bỏ kết quả, để số của A không bao giờ ghi vào B.
+- Account chính của Claude hiện thêm email. Nó vẫn là một lựa chọn duy nhất cho `baton run`, luôn dùng account Claude đang đăng nhập. A chỉ còn để xem, không chọn được.
+- Đổi account chính thì lịch sử ghi một dòng, không kèm email.
+- Phiên Claude mở từ trước khi đổi có thể vẫn gửi quota của A. Phiên ghi lại account lúc mở, và số từ phiên không khớp thì bỏ qua. **Phải thử trước khi xây:** phiên đang chạy giữ A hay chuyển sang B sau `/login`.
 
 ## Token và API key của Claude
 
