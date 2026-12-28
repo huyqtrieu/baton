@@ -21,7 +21,7 @@ test "exactly one credential reaches claude" {
 }
 
 test "no other way to sign in is passed on" {
-    let names: Vec<str> = ["ANTHROPIC_PROFILE", "ANTHROPIC_IDENTITY_TOKEN", "ANTHROPIC_IDENTITY_TOKEN_FILE", "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR", "CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR"]
+    let names: Vec<str> = ["ANTHROPIC_PROFILE", "ANTHROPIC_IDENTITY_TOKEN", "ANTHROPIC_IDENTITY_TOKEN_FILE", "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR", "CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR", "CLAUDE_CODE_HOST_CREDS_FILE"]
     let base = std.sys.EnvMap.from([("PATH", "/bin"), ("CLAUDE_CODE_MAX_OUTPUT_TOKENS", "5")])?
     for name in names { base = std.sys.EnvMap.set(move base, name, "x")? }
     let e = child_env(base, of_kind("token"), "tok", claude_session())?
@@ -53,7 +53,7 @@ test "each endpoint and provider variable is refused by name" {
 }
 
 test "switched off and unrelated variables pass" {
-    let env = std.sys.EnvMap.from([("CLAUDE_CODE_USE_BEDROCK", "0"), ("CLAUDE_CODE_USE_VERTEX", ""), ("CLAUDE_CODE_USE_X", "False"), ("ANTHROPIC_BASE_URL", ""), ("ANTHROPIC_MODEL", "haiku")])?
+    let env = std.sys.EnvMap.from([("CLAUDE_CODE_USE_BEDROCK", "0"), ("CLAUDE_CODE_USE_VERTEX", ""), ("CLAUDE_CODE_USE_X", "False"), ("CLAUDE_CODE_USE_NATIVE_FILE_SEARCH", "1"), ("ANTHROPIC_BASE_URL", ""), ("ANTHROPIC_MODEL", "haiku")])?
     assert refused_env(env).is_none()
 }
 
@@ -93,13 +93,19 @@ test "switched off hooks are noticed in any settings file" {
     }
 }
 
-test "settings are looked up for the user, the folder and the repo root" {
+test "settings are looked up for the user, the repo root, the folder and the administrator" {
     provide { std.sys.MemFs } {
         std.sys.Fs.make_dir_all("/r/.git")?
         std.sys.Fs.make_dir_all("/r/a/b")?
-        assert settings_paths("/h/.claude", "/r/a/b") == ["/h/.claude/settings.json", "/r/a/b/.claude/settings.json", "/r/a/b/.claude/settings.local.json", "/r/.claude/settings.json", "/r/.claude/settings.local.json"]
-        assert settings_paths("/h/.claude", "/r").len() == 3
-        assert settings_paths("/h/.claude", "/x").len() == 3
+        assert settings_paths("/h/.claude", "/r/a/b") == ["/h/.claude/settings.json", "/r/.claude/settings.json", "/r/.claude/settings.local.json", "/r/a/b/.claude/settings.json", "/r/a/b/.claude/settings.local.json", MANAGED_SETTINGS]
+        assert settings_paths("/h/.claude", "/r").len() == 4
+        assert settings_paths("/h/.claude", "/x").len() == 4
+        std.sys.Fs.make_dir_all(MANAGED_FOLDER)?
+        std.sys.write_text("$MANAGED_FOLDER/20-b.json", "{}")?
+        std.sys.write_text("$MANAGED_FOLDER/10-a.json", "{}")?
+        std.sys.write_text("$MANAGED_FOLDER/notes.txt", "")?
+        assert settings_paths("/h/.claude", "/x").slice(4, 6) == ["$MANAGED_FOLDER/10-a.json", "$MANAGED_FOLDER/20-b.json"]
+        assert settings_paths("/h/.claude", "/x").len() == 6
     }
 }
 

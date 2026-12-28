@@ -50,6 +50,15 @@ private struct SettingsForm: View {
                 .accessibilityHint(note)
                 .focused($toggleFocused)
                 .disabled(!status.autoSwitch && status.backupAccount == nil || store.isRunning(.auto))
+                if let version = status.pausedClaude {
+                    LabeledContent {
+                        Button("Vẫn dùng") { Task { problem = await store.acceptClaude(version) } }
+                            .disabled(store.isRunning(.auto))
+                    } label: {
+                        Label("Đang tạm dừng", systemImage: "pause.circle.fill").foregroundStyle(.orange)
+                        Text("Baton chưa được thử với Claude Code \(version). Nếu quota vẫn hiện đúng thì có thể dùng tiếp.")
+                    }
+                }
                 if status.autoSwitch {
                     ThresholdRow(
                         title: "Dùng API key khi còn", note: "Chỉ tính khung 5 giờ, không cao hơn mức cảnh báo",

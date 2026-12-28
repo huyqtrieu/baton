@@ -7,9 +7,9 @@ test "a window past its reset is dropped" {
     assert live.seven_day.is_some()
 }
 
-test "an override needs auto switch, time left and an api key" {
+test "an override needs auto switch, time left and a working api key" {
     let main = Account { id: "main", name: "main", kind: "login", created_ms: 0, tail: "" }
-    let c = Config { active: "main", auto_switch: true, accounts: [main.clone(), Account { id: "key", kind: "api_key", ..main.clone() }, Account { id: "sub", kind: "token", ..main.clone() }] }
+    let c = Config { active: "main", auto_switch: true, accounts: [main.clone(), Account { id: "key", kind: "api_key", proven: true, ..main.clone() }, Account { id: "sub", kind: "token", ..main.clone() }] }
     let o: Vec<Override> = [Override { from: "main", to: "key", until: 100 }]
     let sub: Vec<Override> = [Override { from: "main", to: "sub", until: 100 }]
     let gone: Vec<Override> = [Override { from: "main", to: "gone", until: 100 }]
@@ -19,6 +19,12 @@ test "an override needs auto switch, time left and an api key" {
     assert effective_account(off, o, 99) == "main"
     assert effective_account(c, sub, 99) == "main"
     assert effective_account(c, gone, 99) == "main"
+    let broken = c.clone()
+    broken.accounts[1].error = "401"
+    assert effective_account(broken, o, 99) == "main"
+    let replaced = c.clone()
+    replaced.accounts[1].proven = false
+    assert effective_account(replaced, o, 99) == "main"
 }
 
 test "only tokens expire, one year after creation" {

@@ -126,6 +126,8 @@ struct AppStoreTests {
         let store = AppStore(core: core)
         #expect(await store.setWarning(left: 20) == nil)
         #expect(await store.setAuto(on: true, left: 4) == nil)
+        #expect(await store.acceptClaude("9.9.9") == nil)
+        #expect(core.calls.contains("accept 9.9.9"))
         #expect(core.calls.contains("warn 20"))
         #expect(core.calls.contains("auto true 4"))
     }

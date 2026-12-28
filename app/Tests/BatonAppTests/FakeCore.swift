@@ -38,6 +38,7 @@ final class FakeCore: Core {
     func test(_ id: String) async throws { try act("test \(id)") }
     func remove(_ id: String) async throws { try act("remove \(id)") }
     func setWarning(left: Int) async throws { try act("warn \(left)") }
+    func acceptClaude(_ version: String) async throws { try act("accept \(version)") }
     func stopFallback() async throws { try act("stop") }
     func setAuto(on: Bool, left: Int?) async throws { try act("auto \(on) \(left.map(String.init) ?? "-")") }
 }

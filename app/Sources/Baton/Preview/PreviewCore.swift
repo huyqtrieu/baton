@@ -61,7 +61,7 @@ actor PreviewCore: Core {
             if state.active == id { throw CoreError("Account đang dùng. Hãy chọn account khác trước") }
             state.accounts.remove(at: index)
             if state.backupKey == id {
-                state.backupKey = ""
+                state.backupKey = state.accounts.first { $0.kind == .apiKey }?.id ?? ""
                 state.autoSwitch = false
             }
         }
@@ -83,6 +83,8 @@ actor PreviewCore: Core {
     }
 
     func stopFallback() async throws { try await change { $0.fallback = nil } }
+
+    func acceptClaude(_ version: String) async throws { try await change { $0.pausedClaude = nil } }
 
     func setAuto(on: Bool, left: Int?) async throws {
         try await change { state in

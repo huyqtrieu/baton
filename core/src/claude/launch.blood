@@ -119,15 +119,23 @@ fn repo_root(cwd: str) -> Option<str> needs { std.sys.Fs } {
     .None
 }
 
-/// Every settings file Claude reads for a session started in `cwd`.
+/// Every settings file Claude reads for a session started in `cwd`, the most specific last.
 pub fn settings_paths(config_dir: str, cwd: str) -> Vec<str> needs { std.sys.Fs } {
     let paths: Vec<str> = [std.path.join(config_dir, "settings.json")]
-    let dirs: Vec<str> = [cwd.clone()]
+    let dirs: Vec<str> = []
     if repo_root(cwd) is .Some(root) && root != cwd { dirs.push(root) }
+    dirs.push(cwd.clone())
     for dir in dirs {
         paths.push(std.path.join(dir, ".claude/settings.json"))
         paths.push(std.path.join(dir, ".claude/settings.local.json"))
     }
+    paths.push(MANAGED_SETTINGS.clone())
+    let extra: Vec<str> = []
+    for entry in std.sys.Fs.list(MANAGED_FOLDER) ?? [] {
+        if entry.name.ends_with(".json") { extra.push(entry.name.clone()) }
+    }
+    extra.sort()
+    for name in extra { paths.push(std.path.join(MANAGED_FOLDER, name)) }
     paths
 }
 

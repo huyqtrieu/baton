@@ -17,7 +17,7 @@ pub struct Account {
     pub error: str = ""
 }
 
-/// `choice_rev` grows each time the user picks an account or toggles automatic switching.
+/// `choice_rev` grows each time the user picks an account, toggles automatic switching or stops a fallback.
 @derive(std.Json, Eq)
 pub struct Config {
     pub version: u64 = 1
@@ -105,13 +105,13 @@ pub fn days_left(a: Account, now_ms: i64) -> Option<i64> {
     .Some(TOKEN_DAYS - (now_ms - a.created_ms) / DAY_MS)
 }
 
-/// The account a new session starts on. An override only ever leads to an API key.
+/// The account a new session starts on. An override only ever leads to an API key that still works.
 pub fn effective_account(c: Config, all: Vec<Override>, now_s: i64) -> str {
     if !c.auto_switch { return c.active.clone() }
     for o in all {
         if o.from != c.active || o.until <= now_s { continue }
         for a in c.accounts {
-            if a.id == o.to && a.kind == "api_key" { return a.id.clone() }
+            if a.id == o.to && a.kind == "api_key" && works(a) { return a.id.clone() }
         }
     }
     c.active.clone()

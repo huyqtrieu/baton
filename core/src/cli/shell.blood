@@ -3,8 +3,10 @@ namespace baton
 /// A zsh function for ~/.zshrc: Claude's own commands go to Claude, every session goes through Baton.
 fn shell_function() -> str {
     let own = std.text.join(subcommands(), "|")
+    // An alias would break the definition of the function, and later win over it.
     let text = """
-claude() {
+unalias claude 2>/dev/null
+function claude {
   if ! whence -p baton >/dev/null; then
     print -u2 "Chưa có baton. Dùng tạm: command claude"
     return 1

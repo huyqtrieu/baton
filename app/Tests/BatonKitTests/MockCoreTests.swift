@@ -83,6 +83,15 @@ private func refused(_ body: () async throws -> Void) async -> Bool {
     #expect(await refused { try await core.setAuto(on: true, left: nil) })
 }
 
+@Test func anotherKeyTakesThePlaceOfARemovedBackup() async throws {
+    let core = MockCore()
+    try await core.add(name: "API 2", kind: .apiKey, secret: key, created: nil)
+    try await core.remove("a3")
+    let status = try await core.status()
+    #expect(status.backupKey == status.accounts.last?.id)
+    #expect(!status.autoSwitch)
+}
+
 @Test func mockKeepsTheLimitsInOrder() async throws {
     let core = MockCore()
     #expect(await refused { try await core.setWarning(left: 0) })

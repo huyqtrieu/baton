@@ -12,4 +12,10 @@ import Testing
     #expect(status.accounts[2].daysLeft == -3)
     #expect(status.accounts[3].quota == nil)
     #expect(status.sessions[0].busy)
+    #expect(status.pausedClaude == nil)
+}
+
+@Test func readsWhatKeepsAutomaticUsePaused() throws {
+    let text = #"{"version":1,"active":"main","backup_key":"","threshold_left":10,"auto_left":5,"auto_switch":true,"paused_claude":"9.9.9","accounts":[],"sessions":[],"events":[],"state_dir":"/s"}"#
+    #expect(try JSONDecoder().decode(Status.self, from: Data(text.utf8)).pausedClaude == "9.9.9")
 }

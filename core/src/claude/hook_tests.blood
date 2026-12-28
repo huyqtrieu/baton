@@ -94,6 +94,17 @@ test "a new claude session id replaces the old one" {
     }
 }
 
+test "compacting in the middle of a turn keeps the session busy" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(hook_home()?), std.sys.Clock.Test } {
+        begin("token")?
+        on_busy(from("a"), TURN, 1)?
+        on_start(from("a"), r#"{"session_id":"c1","source":"compact"}"#, 2)?
+        assert only_session()?.busy
+        on_start(from("a"), r#"{"session_id":"c1","source":"resume"}"#, 3)?
+        assert !only_session()?.busy
+    }
+}
+
 test "a finished turn proves the account" {
     provide { std.sys.MemFs, std.sys.Env.Fixed(hook_home()?), std.sys.Clock.Test } {
         begin("token")?

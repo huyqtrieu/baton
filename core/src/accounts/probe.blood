@@ -58,9 +58,18 @@ fn ask_claude(env: std.sys.EnvMap, dir: str) -> ProbeVerdict needs { std.sys.Pro
     cmd.env = .Some(env_list(env))
     std.sys.in_dir(mut cmd, dir)
     std.sys.timeout(mut cmd, PROBE_LIMIT_NS)
-    let out = std.sys.Process.run_status(cmd)?
+    let out = try { std.sys.Process.run_status(cmd)? } catch {
+        std.sys.IoError { kind: .TimedOut, .. } => return failed_probe("", "Claude không trả lời kịp, hãy thử lại")
+        e => fail e
+    }
     if out.status is .Code { code } && code == NOT_FOUND { return failed_probe("", "không tìm thấy lệnh claude") }
     probe_verdict(out.stdout)
+}
+
+/// Whether the account still holds the secret it had in `a`.
+fn same_secret(a: Account) -> bool needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
+    let .Some(now) = account_with(load_config()?, a.id) else { return false }
+    now.created_ms == a.created_ms && now.tail == a.tail
 }
 
 /// Tries an account for real and remembers what it showed. The answer is the verdict on it.
@@ -75,6 +84,8 @@ fails { StoreError, VaultError, std.sys.IoError, std.Malformed } {
     let s = Session { id: "probe", pid: 0, cwd: dir.clone(), account: a.id.clone() }
     let env = std.sys.EnvMap.set(child_env(base, a, secret_of(a)?, s)?, "PATH", wide_path()?)?
     let v = ask_claude(env, dir)?
+    // The answer took a while and says nothing about a secret that was replaced meanwhile.
+    if !same_secret(a)? { return failed_probe("", "account vừa thay đổi, hãy thử lại") }
     if !v.blame.is_empty() { judge(a.id, false, v.blame)? }
     if v.works {
         // `claude -p` uses a key without asking, but a session asks first. So a key is proven only by

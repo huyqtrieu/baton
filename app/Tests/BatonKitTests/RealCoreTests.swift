@@ -39,6 +39,7 @@ func drivesTheRealCore() async throws {
     await #expect(throws: CoreError("Mở Claude bằng API một lần trước: baton use API && baton run")) { try await core.setAuto(on: true, left: 5) }
     try await core.setAuto(on: false, left: nil)
     try await core.stopFallback()
+    try await core.acceptClaude("9.9.9")
     #expect(try await core.status().fallback == nil)
     try await core.use("main")
     try await core.remove(id)

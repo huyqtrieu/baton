@@ -23,9 +23,15 @@ fails { StoreError, std.sys.IoError } {
     let healthy = true
     if claude_version() is .Some(v) {
         let known = v == TESTED_CLAUDE
+        let paused = paused_for(load_config()?, v)
         check_line(true, if known { "Claude Code $v" } else { "Claude Code $v (baton đã thử với $TESTED_CLAUDE)" })?
+        if paused { check_line(false, "Tự chuyển đang tạm dừng với bản này. Vẫn dùng tiếp: baton auto accept")? }
     } else {
         check_line(false, "Không tìm thấy lệnh claude")?
+        healthy = false
+    }
+    if refused_env(std.sys.Env.snapshot()) is .Some(name) {
+        check_line(false, "Biến $name đang được đặt và có thể gửi token đi nơi khác")?
         healthy = false
     }
     let paths = settings_paths(config_dir()?, std.sys.Fs.resolve(".")?)

@@ -108,6 +108,7 @@ final class AppStore {
     func rename(_ id: String, to name: String) async -> String? { await run(.rename(id)) { try await $0.rename(id, to: name) } }
     func setWarning(left: Int) async -> String? { await run(.warning) { try await $0.setWarning(left: left) } }
     func setAuto(on: Bool, left: Int?) async -> String? { await run(.auto) { try await $0.setAuto(on: on, left: left) } }
+    func acceptClaude(_ version: String) async -> String? { await run(.auto) { try await $0.acceptClaude(version) } }
 
     /// Does nothing unless automatic use is on, so a late change can not turn spending back on.
     func setAutoThreshold(left: Int) async -> String? {

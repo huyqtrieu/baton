@@ -41,6 +41,8 @@ struct StatusView {
     auto_switch: bool
     @std.Json(omit_empty: true)
     fallback: Option<FallbackView>
+    @std.Json(omit_empty: true)
+    paused_claude: Option<str>
     accounts: Vec<AccountView>
     sessions: Vec<SessionView>
     events: Vec<Event>
@@ -65,13 +67,15 @@ pub fn status_json(now_ms: i64) -> str needs { std.sys.Fs, std.sys.Env } fails {
         })
     }
     let sessions: Vec<SessionView> = []
+    let paused_claude: Option<str> = .None
     for s in load_sessions()? {
+        if paused_for(c, s.claude_version) { paused_claude = .Some(s.claude_version.clone()) }
         sessions.push(SessionView { id: s.id.clone(), cwd: s.cwd.clone(), account: s.account.clone(), busy: s.busy, idle_since_ms: s.idle_since_ms })
     }
     let fallback: Option<FallbackView> = .None
     if active_override(c, load_overrides()?, now_ms / 1000) is .Some(o) { fallback = .Some(FallbackView { to: o.to.clone(), until: o.until }) }
     std.json.encode(StatusView {
         version: 1, active: c.active.clone(), backup_key: c.backup_key.clone(), threshold_left: c.threshold_left, auto_left: c.auto_left,
-        auto_switch: c.auto_switch, fallback, accounts, sessions, events: events(STATUS_EVENTS)?, state_dir: home_path(".local/state/baton")?
+        auto_switch: c.auto_switch, fallback, paused_claude, accounts, sessions, events: events(STATUS_EVENTS)?, state_dir: home_path(".local/state/baton")?
     })
 }

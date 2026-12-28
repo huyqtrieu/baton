@@ -324,6 +324,10 @@ def the_shell_function_routes_commands(b):
     os.symlink(BATON, b.fake + "/baton")
     init = subprocess.run([BATON, "shell-init"], env=b.env, capture_output=True, text=True).stdout
     b.write(b.fake + "/init.zsh", init)
+    # An alias of the same name must neither break the function nor win over it.
+    b.write(b.fake + "/rc.zsh", 'setopt aliases\nalias claude="echo ALIAS"\neval "$(cat %s/init.zsh)"\nwhence -w claude\n' % b.fake)
+    r = subprocess.run(["/bin/zsh", "-f", b.fake + "/rc.zsh"], env=b.env, capture_output=True, text=True)
+    assert (r.stdout, r.stderr) == ("claude: function\n", ""), r
     b.write(b.exit, "0")
     env = dict(b.env, PATH=b.fake + ":" + b.env["PATH"])
     for words, through in (('"hello world"', True), ("-c", True), ("", True), ("mcp list", False), ("setup-token", False)):
@@ -341,6 +345,8 @@ def doctor_reports(b):
     b.write(b.exit, "0")
     out = b.call("doctor")
     assert "Claude Code 2.1.358" in out and "Work: Keychain đọc được" in out and "Hook: bật" in out, out
+    out = b.call("doctor", code=1, env={"ANTHROPIC_BASE_URL": "http://x"})
+    assert "ANTHROPIC_BASE_URL" in out, out
     os.remove(b.exit)
     shutil.rmtree(b.fake + "/keychain")
     b.write(b.settings, '{"disableAllHooks":true}')
@@ -491,6 +497,12 @@ def an_untested_claude_pauses_auto(b):
     time.sleep(0.5)
     assert len([l for l in asked(b) if "Tự chuyển đang tạm dừng" in l]) == 1, asked(b)
     assert overrides(b) == []
+    assert json.loads(b.call("status", "--json"))["paused_claude"] == "9.9.9"
+    b.call("auto", "accept", "9.9.9")
+    assert "paused_claude" not in json.loads(b.call("status", "--json"))
+    hook(b, line, "statusLine", low(4, version="9.9.9"), env={"FAKE_ANSWER": "now"})
+    until(lambda: overrides(b), "the override after accepting the version")
+    assert "2.1.358" in b.call("auto", "accept")
     assert b.finish(t) == 0
 
 
@@ -531,6 +543,16 @@ def the_connection_can_be_tested(b):
     assert b.sessions() == []
 
 
+def a_test_of_a_replaced_token_proves_nothing(b):
+    b.add("Work", "token", TOKEN)
+    t = b.term("account", "test", "Work", env={"FAKE_PROBE": "slow"})
+    t.until(lambda: b.lines(), "the test to start")
+    r = subprocess.run([BATON, "account", "token", "Work", "--stdin"], input="sk-ant-oat01-CANARYnew123", capture_output=True, text=True, env=b.env)
+    assert r.returncode == 0, r
+    assert t.wait() == 1 and "account vừa thay đổi" in t.text(), t.text()
+    assert not json.loads(b.call("status", "--json"))["accounts"][1]["proven"]
+
+
 def a_missing_claude_is_named(b):
     os.symlink(ROOT + "/core/tests/e2e/fakes/security", b.fake + "/security")
     env = {"PATH": b.fake + ":/usr/bin:/bin", "HOME": b.home}
@@ -545,7 +567,7 @@ CASES = [token_account_and_exit_code, main_account_and_api_key, interrupt_reache
          hooks_never_fail, installed_hooks_survive_an_update, the_shell_function_routes_commands, doctor_reports,
          the_app_can_drive_the_core, low_quota_warns_once, silence_uses_the_api_key_for_new_sessions, cancel_keeps_the_account,
          a_choice_during_the_dialog_wins, an_api_session_is_reminded_after_reset, an_untested_claude_pauses_auto,
-         the_connection_can_be_tested,
+         the_connection_can_be_tested, a_test_of_a_replaced_token_proves_nothing,
          a_missing_claude_is_named]
 
 failed = 0

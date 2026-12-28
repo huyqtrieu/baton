@@ -8,8 +8,8 @@ struct AccountsView: View {
     @State private var sheet: AccountSheet? = PreviewOptions.sheet
     @State private var removing: Account?
     @State private var paying: Account?
-    /// The resets the user has already been warned about and put off.
-    @State private var hushed: Set<Int64> = []
+    /// The warnings the user has put off, each for one account, window and reset.
+    @State private var hushed: Set<String> = []
     @FocusState private var activeFocused: Bool
     @AccessibilityFocusState private var activeSpoken: Bool
 
@@ -56,7 +56,7 @@ struct AccountsView: View {
             Button("Dùng và trả tiền") { use(account) }
             Button("Hủy", role: .cancel) {}
         } message: { _ in
-            Text("Mọi phiên mới sẽ tính tiền theo lượng dùng cho đến khi bạn tự đổi lại, kể cả sau khi quota đã reset.")
+            Text(AccountText.paying)
         }
         .confirmationDialog(
             "Xóa \(removing?.name ?? "account")?",
@@ -74,7 +74,7 @@ struct AccountsView: View {
 
     @ViewBuilder private func lowQuota(_ account: Account) -> some View {
         let low = (account.quota?.live(at: store.now)?.lowWindows(warning: status.thresholdLeft) ?? [])
-            .filter { !hushed.contains($0.window.resetsAt) }
+            .filter { !hushed.contains(warningKey(account, $0.name, $0.window)) }
         if !low.isEmpty {
             Section {
                 HStack(spacing: 12) {
@@ -88,7 +88,7 @@ struct AccountsView: View {
                     }
                     .accessibilityElement(children: .combine)
                     Spacer()
-                    Button("Để sau") { hushed.formUnion(low.map(\.window.resetsAt)) }
+                    Button("Để sau") { hushed.formUnion(low.map { warningKey(account, $0.name, $0.window) }) }
                     if let key = status.backupAccount {
                         Button("Dùng API key…") { choose(key) }
                             .disabled(store.isRunning(.use(key.id)))
@@ -97,6 +97,10 @@ struct AccountsView: View {
                 }
             }
         }
+    }
+
+    private func warningKey(_ account: Account, _ name: String, _ window: QuotaWindow) -> String {
+        "\(account.id) \(name) \(window.resetsAt)"
     }
 
     @ViewBuilder private func menu(_ account: Account) -> some View {

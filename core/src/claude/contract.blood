@@ -10,9 +10,17 @@ const KEY_VAR: str = "ANTHROPIC_API_KEY"
 /// Recorded when an API key session turns out to run on another sign-in.
 const KEY_UNUSED: str = "Claude không dùng key này"
 
+/// Settings an administrator gives every user of this Mac. No other file can override them.
+const MANAGED_SETTINGS: str = "/Library/Application Support/ClaudeCode/managed-settings.json"
+/// More of the same, one `*.json` file for each topic.
+const MANAGED_FOLDER: str = "/Library/Application Support/ClaudeCode/managed-settings.d"
+
+/// The `source` of a `SessionStart` that only shortened the conversation, perhaps in the middle of a turn.
+const COMPACTED: str = "compact"
+
 /// Every variable that can sign Claude in.
 fn is_credential_var(name: str) -> bool {
-    let known: Vec<str> = [KEY_VAR, "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE"]
+    let known: Vec<str> = [KEY_VAR, "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE", "CLAUDE_CODE_HOST_CREDS_FILE"]
     known.contains(name) || name.starts_with("ANTHROPIC_IDENTITY_TOKEN") || name.starts_with(TOKEN_VAR)
         || name.starts_with("CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR")
 }
@@ -46,7 +54,9 @@ fn is_off(value: str) -> bool {
 
 /// Variables that could send a token somewhere other than Anthropic.
 pub fn is_refused_var(name: str, value: str) -> bool {
-    if name.starts_with("CLAUDE_CODE_USE_") { return !is_off(value) }
+    // An unknown one may be a new provider, so only those that are known to pick a tool pass.
+    let tools: Vec<str> = ["CLAUDE_CODE_USE_COWORK_PLUGINS", "CLAUDE_CODE_USE_NATIVE_FILE_SEARCH", "CLAUDE_CODE_USE_POWERSHELL_TOOL"]
+    if name.starts_with("CLAUDE_CODE_USE_") { return !tools.contains(name) && !is_off(value) }
     let known: Vec<str> = ["ANTHROPIC_CUSTOM_HEADERS", "ANTHROPIC_UNIX_SOCKET"]
     let ours = name.starts_with("ANTHROPIC_") || name.starts_with("CLAUDE_CODE_")
     let redirects = known.contains(name) || (ours && (name.ends_with("_BASE_URL") || name.ends_with("_OAUTH_URL")))

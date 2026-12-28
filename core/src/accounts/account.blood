@@ -50,8 +50,9 @@ fails { StoreError, AccountError, VaultError, std.os.Errno } {
     let tail = check_secret(kind, secret)?
     let clean = free_name(load_config()?, name, "")?
     let a = Account { id: new_id()?, name: clean, kind: kind.clone(), created_ms: now_ms, tail }
-    Vault.write(a.id, secret)?
+    // First, because a write can fail after it has stored the secret.
     errdefer forget_secret(a.id)
+    Vault.write(a.id, secret)?
     update_config { mut c =>
         let _ = free_name(c, a.name, a.id)?
         if a.kind == "api_key" && c.backup_key.is_empty() { c.backup_key = a.id.clone() }
@@ -94,7 +95,11 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock, Vault } fails { StoreError, Acco
         let a = removable(c, id)?
         c.accounts = c.accounts.filter { x => x.id != a.id }
         if c.backup_key == a.id {
+            // Another key takes its place, but the user has to turn automatic use on again.
             c.backup_key = ""
+            for x in c.accounts {
+                if x.kind == "api_key" && c.backup_key.is_empty() { c.backup_key = x.id.clone() }
+            }
             c.auto_switch = false
         }
     }?

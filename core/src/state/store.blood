@@ -223,10 +223,19 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
     mark_once("alerts.json", Mark { account: account.clone(), window: window.clone(), resets_at })?
 }
 
+/// The lines of the history; one that is not text counts as empty, like the other state files.
+fn history_lines(path: str) -> Vec<str> needs { std.sys.Fs } fails { StoreError } {
+    let text = try { read_optional(path)? } catch {
+        StoreError.Corrupt { .. } => .None
+        e => fail e
+    }
+    (text ?? "").lines()
+}
+
 pub fn log_event(e: Event) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
     let path = state_path("history.jsonl")?
     locked() {
-        let lines = (read_optional(path)? ?? "").lines()
+        let lines = history_lines(path)?
         lines.push(std.json.encode(e))
         let from = lines.len().saturating_sub(HISTORY_LINES)
         save_text(path, std.text.join(lines.slice(from, lines.len()), "\n"))?
@@ -235,7 +244,7 @@ pub fn log_event(e: Event) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fail
 
 /// The latest events, newest first.
 pub fn events(limit: u64) -> Vec<Event> needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
-    let lines = (read_optional(state_path("history.jsonl")?)? ?? "").lines()
+    let lines = history_lines(state_path("history.jsonl")?)?
     let found: Vec<Event> = []
     let i = lines.len()
     while i > 0 && found.len() < limit {

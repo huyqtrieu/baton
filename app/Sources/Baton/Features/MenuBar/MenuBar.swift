@@ -35,7 +35,7 @@ struct MenuBarContent: View {
                 ForEach(status.accounts) { account in
                     Toggle(title(account), isOn: Binding(
                         get: { account.id == status.active },
-                        set: { _ in if account.id != status.active { Task { await store.use(account.id) } } }
+                        set: { _ in if account.id != status.active { choose(account) } }
                     ))
                     .disabled(store.isRunning(.use(account.id)))
                 }
@@ -54,6 +54,26 @@ struct MenuBarContent: View {
         SettingsLink { Text("Cài đặt…") }
         Divider()
         Button("Thoát Baton") { NSApp.terminate(nil) }
+    }
+
+    /// An API key keeps costing money until the user changes back, so it is confirmed first.
+    private func choose(_ account: Account) {
+        Task {
+            if account.kind == .apiKey, !confirmsPaying(account) { return }
+            await store.use(account.id)
+        }
+    }
+
+    /// An alert, because the menu is closed by now and the main window may be closed too.
+    private func confirmsPaying(_ account: Account) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = "Dùng \(account.name) cho phiên mới?"
+        alert.informativeText = AccountText.paying
+        // The first button is the default one, so a stray Enter never agrees.
+        alert.addButton(withTitle: "Hủy")
+        alert.addButton(withTitle: "Dùng và trả tiền")
+        NSApp.activate()
+        return alert.runModal() == .alertSecondButtonReturn
     }
 
     private func title(_ account: Account) -> String {

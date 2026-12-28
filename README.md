@@ -57,6 +57,8 @@ eval "$(baton shell-init)"
 - Baton chỉ thấy phiên mở bằng `baton run`. Quota cập nhật sau câu trả lời đầu tiên của phiên.
 - Chương trình chạy bằng quyền của bạn, kể cả lệnh do Claude chạy, vẫn đọc được token trong Keychain.
 - `baton run` không nhận `--settings` và từ chối mở khi có cài đặt hoặc biến môi trường ghi đè account.
+- Claude Code lên bản mới thì tự dùng API key tạm dừng, vì Baton chưa thử với bản đó. Muốn dùng tiếp: `baton auto accept`, hoặc bấm trong Cài đặt.
+- `shell-init` gỡ alias `claude` nếu bạn đang có, nên các tham số trong alias đó không còn áp dụng.
 - Token dài hạn không dùng được connector claude.ai và Remote Control.
 - Đây là dự án cá nhân, không phải sản phẩm của Anthropic. [Điều khoản của Anthropic](https://code.claude.com/docs/en/legal-and-compliance) giới hạn việc công cụ bên thứ ba giữ token Claude.ai. Hãy đọc trước khi dùng hoặc chia sẻ.
 

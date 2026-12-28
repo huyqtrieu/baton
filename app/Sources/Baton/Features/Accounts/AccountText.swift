@@ -9,6 +9,8 @@ enum AccountText {
     }
 
     static let noQuota = "Chưa có số liệu"
+    /// Shown before an API key becomes the active account.
+    static let paying = "Mọi phiên mới sẽ tính tiền theo lượng dùng cho đến khi bạn tự đổi lại, kể cả sau khi quota đã reset."
 
     static func kind(_ account: Account) -> String {
         let tail = account.tail.isEmpty ? "" : " …\(account.tail)"

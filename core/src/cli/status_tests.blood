@@ -41,7 +41,7 @@ test "the status follows docs/app-contract.md" {
 test "a fallback in progress is shown with its end" {
     provide { std.sys.MemFs, std.sys.Env.Fixed(status_home()?), std.sys.Clock.Test } {
         update_config { mut c =>
-            c.accounts.push(Account { id: "k", name: "Key", kind: "api_key", created_ms: 0, tail: "" })
+            c.accounts.push(Account { id: "k", name: "Key", kind: "api_key", created_ms: 0, tail: "", proven: true })
             c.auto_switch = true
         }?
         assert std.json.Value.parse(status_json(STATUS_NOW_MS)?)?.get_view("fallback").is_none()
@@ -49,6 +49,18 @@ test "a fallback in progress is shown with its end" {
         let f = std.json.Value.parse(status_json(STATUS_NOW_MS)?)?.get("fallback")?
         assert f.get("to")?.as_str() == .Some("k")
         assert f.get("until")?.as_i64() == .Some(2_000_000_000)
+    }
+}
+
+test "a pause for an untested claude names the version" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(status_home()?), std.sys.Clock.Test } {
+        update_config { mut c => c.auto_switch = true }?
+        put_session(Session { id: "s1", pid: 1, cwd: "/w", account: "main", claude_version: TESTED_CLAUDE })?
+        assert std.json.Value.parse(status_json(STATUS_NOW_MS)?)?.get_view("paused_claude").is_none()
+        put_session(Session { id: "s2", pid: 1, cwd: "/w", account: "main", claude_version: "9.9.9" })?
+        assert std.json.Value.parse(status_json(STATUS_NOW_MS)?)?.get("paused_claude")?.as_str() == .Some("9.9.9")
+        accept_claude("9.9.9")?
+        assert std.json.Value.parse(status_json(STATUS_NOW_MS)?)?.get_view("paused_claude").is_none()
     }
 }
 

@@ -13,6 +13,15 @@ layer Notify.UserChooses: Notify needs { std.sys.Fs, std.sys.Env, std.sys.Clock 
     }
 }
 
+/// The user stops the fallback while the dialog is open, then the dialog times out.
+layer Notify.UserStops: Notify needs { std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    fn send(title: str, body: str) {}
+    fn ask(title: str, body: str, ok: str, seconds: u64) -> Answer {
+        stop_fallback() ?? ()
+        .TimedOut
+    }
+}
+
 /// The dialog stays open until the quota has reset.
 layer Notify.Slow: Notify needs { std.sys.Clock } {
     fn send(title: str, body: str) {}
@@ -103,6 +112,21 @@ test "an accepted claude version is allowed" {
     assert fallback_target(c, c.accounts[0], auto_quota(0), "9.9.9", 0).is_some()
 }
 
+test "accepting a claude version ends the pause for that version only" {
+    provide { AutoFake, std.sys.Env.Fixed(notify_home()?) } {
+        auto_seed(4)?
+        assert paused_for(load_config()?, "9.9.9")
+        accept_claude("9.9.9")?
+        accept_claude("9.9.9")?
+        assert load_config()?.accepted_claude.len() == 1
+        assert !paused_for(load_config()?, "9.9.9")
+        assert paused_for(load_config()?, "9.9.10")
+        assert !paused_for(load_config()?, "")
+        update_config { mut c => c.auto_switch = false }?
+        assert !paused_for(load_config()?, "9.9.10")
+    }
+}
+
 test "the offer says what it costs and until when" {
     provide { AutoFake, std.sys.Env.Fixed(notify_home()?) } {
         auto_seed(4)?
@@ -164,6 +188,15 @@ test "choosing an account while the offer is open wins" {
         offer_new_sessions(auto_offer())?
         assert load_overrides()?.is_empty()
         assert events(1)?[0].cause == "user"
+    }
+}
+
+test "stopping the fallback while the offer is open wins" {
+    provide { std.sys.MemFs, std.sys.Clock.Test, std.sys.Env.Fixed(notify_home()?), Notify.UserStops } {
+        auto_seed(4)?
+        offer_new_sessions(auto_offer())?
+        assert load_overrides()?.is_empty()
+        assert load_config()?.auto_switch
     }
 }
 
@@ -316,7 +349,7 @@ test "an untested claude version is reported once and only when auto is on" {
         assert captured(NOTES).is_empty()
         warn_paused("9.9.9")?
         warn_paused("9.9.9")?
-        let want: Vec<str> = ["Baton|Tự chuyển đang tạm dừng. Chạy: baton doctor"]
+        let want: Vec<str> = ["Baton|Tự chuyển đang tạm dừng vì Claude Code 9.9.9 chưa được thử. Vẫn dùng tiếp: baton auto accept"]
         assert captured(NOTES) == want
         update_config { mut c => c.auto_switch = false }?
         warn_paused("9.9.10")?

@@ -29,6 +29,18 @@ fn is_known_claude(c: Config, version: str) -> bool {
     version == TESTED_CLAUDE || (!version.is_empty() && c.accepted_claude.contains(version))
 }
 
+/// Whether the fallback is on but paused, because this version of Claude is untested.
+fn paused_for(c: Config, version: str) -> bool {
+    c.auto_switch && !version.is_empty() && !is_known_claude(c, version)
+}
+
+/// Lets the fallback run with a Claude version that Baton was not tested with.
+pub fn accept_claude(version: str) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+    update_config { mut c =>
+        if !is_known_claude(c, version) { c.accepted_claude.push(version.clone()) }
+    }?
+}
+
 /// Turns the fallback for new sessions on or off. `at` is the percentage left that triggers it;
 /// `.None` keeps the current one.
 pub fn set_auto(on: bool, at: Option<u64>)
@@ -46,6 +58,12 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError, AutoError }
         c.choice_rev += 1
     }?
     if !on { clear_overrides()? }
+}
+
+/// Ends the fallback in progress and beats an offer that is still open. Automatic use stays on.
+pub fn stop_fallback() needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+    update_config { mut c => c.choice_rev += 1 }?
+    clear_overrides()?
 }
 
 /// Sets the percentage left at which the user is warned.
@@ -114,8 +132,8 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock, Notify } fails { StoreError } {
 pub fn warn_paused(claude_version: str)
 needs { std.sys.Fs, std.sys.Env, std.sys.Clock, Notify } fails { StoreError } {
     let c = load_config()?
-    if !c.auto_switch || is_known_claude(c, claude_version) { return }
-    if first_alert(claude_version, "claude", 0)? { Notify.send("Baton", "Tự chuyển đang tạm dừng. Chạy: baton doctor") }
+    if !paused_for(c, claude_version) { return }
+    if first_alert(claude_version, "claude", 0)? { Notify.send("Baton", "Tự chuyển đang tạm dừng vì Claude Code $claude_version chưa được thử. Vẫn dùng tiếp: baton auto accept") }
 }
 
 /// The override that a session starting now would follow, in agreement with `effective_account`.

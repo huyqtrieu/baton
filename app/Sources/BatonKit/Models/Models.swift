@@ -10,6 +10,8 @@ public struct Status: Codable, Equatable, Sendable {
     public var autoSwitch: Bool
     /// Set while new sessions start on the API key instead of `active`.
     public var fallback: Fallback?
+    /// The untested Claude version that keeps automatic use paused.
+    public var pausedClaude: String?
     public var accounts: [Account]
     public var sessions: [Session]
     public var events: [Event]
@@ -17,7 +19,7 @@ public struct Status: Codable, Equatable, Sendable {
 
     public init(
         version: Int = 1, active: String, backupKey: String = "", thresholdLeft: Int = 10, autoLeft: Int = 5,
-        autoSwitch: Bool = false, fallback: Fallback? = nil, accounts: [Account], sessions: [Session] = [], events: [Event] = [], stateDir: String = ""
+        autoSwitch: Bool = false, fallback: Fallback? = nil, pausedClaude: String? = nil, accounts: [Account], sessions: [Session] = [], events: [Event] = [], stateDir: String = ""
     ) {
         self.version = version
         self.active = active
@@ -26,6 +28,7 @@ public struct Status: Codable, Equatable, Sendable {
         self.autoLeft = autoLeft
         self.autoSwitch = autoSwitch
         self.fallback = fallback
+        self.pausedClaude = pausedClaude
         self.accounts = accounts
         self.sessions = sessions
         self.events = events
@@ -38,6 +41,7 @@ public struct Status: Codable, Equatable, Sendable {
         case thresholdLeft = "threshold_left"
         case autoLeft = "auto_left"
         case autoSwitch = "auto_switch"
+        case pausedClaude = "paused_claude"
         case stateDir = "state_dir"
     }
 }

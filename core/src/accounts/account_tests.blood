@@ -45,6 +45,37 @@ test "removing the backup key turns auto switch off" {
     }
 }
 
+test "another api key takes the place of a removed backup" {
+    provide { Fake, std.sys.Env.Fixed(test_home()?), Vault.Memory } {
+        let first = add_account("Key", "api_key", KEY, 0)?
+        let second = add_account("Key 2", "api_key", KEY, 0)?
+        update_config { mut c => c.auto_switch = true }?
+        remove_account(first.id)?
+        assert load_config()?.backup_key == second.id
+        assert !load_config()?.auto_switch
+    }
+}
+
+/// A keychain that stores a secret but does not let it be read back.
+layer Vault.WriteOnly: Vault needs { std.sys.Fs } {
+    fn write(id: str, secret: str) fails { VaultError } {
+        std.sys.Fs.make_dir_all("/vault") ?? ()
+        std.sys.write_text("/vault/$id", secret) ?? ()
+        fail VaultError.Denied { id: id.clone() }
+    }
+    fn read(id: str) -> str fails { VaultError } { fail VaultError.Denied { id: id.clone() } }
+    fn remove(id: str) fails { VaultError } { std.sys.Fs.remove("/vault/$id") ?? () }
+}
+
+test "a secret that can not be read back is not left behind" {
+    provide { Fake, std.sys.Env.Fixed(test_home()?), Vault.WriteOnly } {
+        let refused = try { let _ = add_account("Work", "token", TOKEN, 0)?; false } catch { VaultError.Denied { .. } => true, _ => false }
+        assert refused
+        assert std.sys.Fs.list("/vault")?.is_empty()
+        assert load_config()? == Config.initial()
+    }
+}
+
 /// A keychain that is locked: nothing can be deleted.
 layer Vault.Locked: Vault {
     fn write(id: str, secret: str) fails { VaultError } { fail VaultError.Denied { id: id.clone() } }

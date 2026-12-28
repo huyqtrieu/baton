@@ -175,6 +175,16 @@ test "events are newest first and capped at 500" {
     }
 }
 
+test "a history that is not text counts as empty" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(home()?), std.sys.Clock.Test } {
+        std.sys.Fs.make_dir_all("/h/.local/state/baton")?
+        std.sys.Fs.write("/h/.local/state/baton/history.jsonl", [0xff, 0xfe])?
+        assert events(10)?.is_empty()
+        log_event(Event { at_ms: 1, kind: "use" })?
+        assert events(10)?.len() == 1
+    }
+}
+
 fn check_private(dir: str) needs { std.sys.Fs, std.sys.Clock, std.test.Asserts } fails { StoreError, std.sys.IoError, std.Malformed } {
     provide { std.sys.Env.Fixed(at_home(dir)?) } {
         put_session(session("s1", 1))?

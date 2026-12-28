@@ -17,6 +17,8 @@ public protocol Core: Sendable {
     func setAuto(on: Bool, left: Int?) async throws
     /// Ends the fallback in progress; automatic use stays on for the next time.
     func stopFallback() async throws
+    /// Lets automatic use run with a Claude version Baton was not tested with.
+    func acceptClaude(_ version: String) async throws
 }
 
 /// The core refused or failed; `message` is one Vietnamese sentence to show as it is.

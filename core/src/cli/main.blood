@@ -49,6 +49,12 @@ pub enum AutoCommand {
     Off
     /// Ngừng dùng API key lần này, vẫn bật cho lần sau
     Stop
+    /// Vẫn tự dùng API key với bản Claude Code chưa được thử
+    Accept {
+        /// Mặc định là bản đang cài
+        @cli.Command(positional: true)
+        version: Option<str>
+    }
 }
 
 @derive(cli.Command)
@@ -220,8 +226,18 @@ fails { StoreError, AccountError, VaultError, AutoError, std.sys.IoError, std.Ma
             0
         }
         .Auto(.Stop) => {
-            clear_overrides()?
+            stop_fallback()?
             say("Phiên mới dùng lại account đang chọn.")?
+            0
+        }
+        .Auto(.Accept { version }) => {
+            let chosen = if version.is_some() { version.clone() } else { claude_version() }
+            let .Some(v) = chosen else {
+                std.sys.Stdio.eprintln("Không tìm thấy lệnh claude")
+                return 1
+            }
+            accept_claude(v)?
+            say("Tự chuyển sẽ chạy với Claude Code $v. Nếu quota hiện sai, hãy tắt: baton auto off")?
             0
         }
         .Auto(.Off) => {

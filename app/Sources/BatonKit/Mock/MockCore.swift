@@ -80,7 +80,7 @@ public final class MockCore: Core {
             if status.active == id { throw CoreError("Account đang dùng. Hãy chọn account khác trước") }
             status.accounts.remove(at: index)
             if status.backupKey == id {
-                status.backupKey = ""
+                status.backupKey = status.accounts.first { $0.kind == .apiKey }?.id ?? ""
                 status.autoSwitch = false
             }
         }
@@ -104,6 +104,10 @@ public final class MockCore: Core {
 
     public func stopFallback() async throws {
         try update { $0.fallback = nil }
+    }
+
+    public func acceptClaude(_ version: String) async throws {
+        try update { $0.pausedClaude = nil }
     }
 
     public func setAuto(on: Bool, left: Int?) async throws {

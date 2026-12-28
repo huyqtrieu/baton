@@ -5,6 +5,8 @@ public struct BatonCLI: Core {
     static let supportedVersion = 1
     /// The core itself gives Claude 60 seconds.
     static let testTimeout = Duration.seconds(70)
+    /// Time for the user to unlock the Keychain. Stopping the core half way would leave the secret there alone.
+    static let keychainTimeout = Duration.seconds(120)
     static let failed = "Baton gặp lỗi. Hãy thử lại."
     static let timedOut = "Baton không trả lời. Hãy thử lại."
     static let damaged = "App Baton bị hỏng. Hãy cài lại app."
@@ -63,11 +65,11 @@ public struct BatonCLI: Core {
         case .apiKey: options = ["--api-key", "--stdin"]
         }
         if kind == .token, let created { options += ["--created", Self.day(created)] }
-        try await run(["account", "add"], positional: [name], options: options, secret: secret)
+        try await run(["account", "add"], positional: [name], options: options, secret: secret, timeout: max(timeout, Self.keychainTimeout))
     }
 
     public func replaceSecret(of id: String, with secret: String) async throws {
-        try await run(["account", "token"], positional: [id], options: ["--stdin"], secret: secret)
+        try await run(["account", "token"], positional: [id], options: ["--stdin"], secret: secret, timeout: max(timeout, Self.keychainTimeout))
     }
 
     public func rename(_ id: String, to name: String) async throws {
@@ -75,7 +77,7 @@ public struct BatonCLI: Core {
     }
 
     public func remove(_ id: String) async throws {
-        try await run(["account", "remove"], positional: [id])
+        try await run(["account", "remove"], positional: [id], timeout: max(timeout, Self.keychainTimeout))
     }
 
     public func test(_ id: String) async throws {
@@ -88,6 +90,10 @@ public struct BatonCLI: Core {
 
     public func stopFallback() async throws {
         try await run(["auto", "stop"])
+    }
+
+    public func acceptClaude(_ version: String) async throws {
+        try await run(["auto", "accept"], positional: [version])
     }
 
     public func setAuto(on: Bool, left: Int?) async throws {

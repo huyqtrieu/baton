@@ -19,7 +19,7 @@ struct LimitsInput { five_hour: Option<LimitInput>, seven_day: Option<LimitInput
 struct QuotaInput { rate_limits: Option<LimitsInput> }
 
 @derive(std.Json)
-struct HookInput { session_id: str = "", version: str = "", error: str = "" }
+struct HookInput { session_id: str = "", version: str = "", error: str = "", source: str = "" }
 
 fn hook_input(input: str) -> HookInput {
     let parsed: Option<HookInput> = try std.json.decode<HookInput>(input)
@@ -92,8 +92,10 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
     let data = hook_input(input)
     let _ = update_session(h.session, { mut s =>
         if !data.session_id.is_empty() { s.claude_id = data.session_id.clone() }
-        s.busy = false
-        s.idle_since_ms = now_ms
+        if data.source != COMPACTED {
+            s.busy = false
+            s.idle_since_ms = now_ms
+        }
         s.last_hook_ms = now_ms
     })?
 }
