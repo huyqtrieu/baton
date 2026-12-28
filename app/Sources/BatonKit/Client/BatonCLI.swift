@@ -117,6 +117,9 @@ public struct BatonCLI: Core {
         try await run(["auto", "on"], options: left.map { ["--at", String($0)] } ?? [])
     }
 
+    public func setShell(on: Bool) async throws { try await run(["shell", on ? "on" : "off"]) }
+    public func syncShell() async throws { try await run(["shell", "sync"]) }
+
     public func changeMcp(_ change: McpChange) async throws {
         let long = max(timeout, Self.signInTimeout)
         switch change {

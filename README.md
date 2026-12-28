@@ -57,11 +57,7 @@ baton project set ~/work/a "Client A"   # thư mục này dùng profile đó
 baton doctor                            # kiểm tra khi có gì không ổn
 ```
 
-Muốn gõ `claude` như cũ mà vẫn qua Baton, tự thêm dòng này vào `~/.zshrc`:
-
-```sh
-eval "$(baton shell-init)"
-```
+Muốn gõ `claude` như cũ mà vẫn qua Baton, bật **Dùng Baton khi gõ claude** trong Cài đặt, hoặc chạy `baton shell on`. Baton cài lệnh vào `~/.local/bin` và thêm một đoạn có đánh dấu vào cuối `~/.zshrc`; tắt thì gỡ đúng đoạn đó. App có bản mới thì lệnh `baton` tự được cập nhật theo. Chỉ hỗ trợ zsh.
 
 ## Cần biết
 
@@ -105,4 +101,4 @@ rm ~/.local/bin/baton
 rm -r ~/.local/share/baton ~/.config/baton ~/.local/state/baton
 ```
 
-Bỏ dòng `shell-init` trong `~/.zshrc` nếu đã thêm.
+Trước khi gỡ, chạy `baton shell off` để xóa đoạn của Baton trong `~/.zshrc`.

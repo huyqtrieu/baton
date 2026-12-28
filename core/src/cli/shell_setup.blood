@@ -1,0 +1,133 @@
+namespace baton
+
+const BATON_VERSION: str = "0.1.0"
+const BLOCK_START: str = "# >>> baton >>>"
+const BLOCK_END: str = "# <<< baton <<<"
+
+/// Only acts while the command is there, so removing Baton can not break the shell.
+const BLOCK: str = """
+# >>> baton >>>
+# Baton thêm đoạn này để lệnh claude đi qua baton. Tắt trong app hoặc chạy: baton shell off
+if [[ -x "$$HOME/.local/bin/baton" ]]; then
+  whence -p baton >/dev/null || path+=("$$HOME/.local/bin")
+  eval "$$("$$HOME/.local/bin/baton" shell-init)"
+fi
+# <<< baton <<<
+"""
+
+/// The same steps as scripts/install.sh. Every version keeps its own directory, because the hooks of a
+/// running session point at the version that started it.
+const INSTALL_SCRIPT: str = """
+set -e
+self=$$1; dir=$$HOME/.local/share/baton/versions/$$2; bin=$$HOME/.local/bin
+mkdir -p "$$dir" "$$bin"
+if ! cmp -s "$$self" "$$dir/baton"; then
+  cp "$$self" "$$dir/baton.new.$$$$"; chmod 755 "$$dir/baton.new.$$$$"; mv -f "$$dir/baton.new.$$$$" "$$dir/baton"
+fi
+if [ -e "$$bin/baton" ] && [ ! -L "$$bin/baton" ]; then exit 3; fi
+ln -s "$$dir/baton" "$$bin/.baton.new.$$$$"
+mv -fh "$$bin/.baton.new.$$$$" "$$bin/baton"
+"""
+
+@derive(Eq, Show)
+pub enum ShellError {
+    NotZsh
+    /// ~/.zshrc can not be read as text or not be written.
+    Unwritable
+    /// The user wrote the line themselves, so Baton leaves it to them.
+    Manual
+    /// Something that is not Baton's is at ~/.local/bin/baton.
+    Taken
+    NotInstalled
+}
+
+/// "on" when Baton's own block is there, "manual" for a line the user wrote, otherwise "off".
+fn shell_state_in(text: str) -> str {
+    if text.contains(BLOCK_START) && text.contains(BLOCK_END) { return "on" }
+    for line in text.lines() {
+        if line.contains("baton shell-init") && !line.trim().starts_with("#") { return "manual" }
+    }
+    "off"
+}
+
+/// The text without Baton's block; everything else stays as it was.
+fn without_block(text: str) -> str {
+    let .Some(head) = before(text, BLOCK_START) else { return text.clone() }
+    let .Some(rest) = after(text, BLOCK_START) else { return text.clone() }
+    let .Some(tail) = after(rest, BLOCK_END) else { return text.clone() }
+    let next = if tail.starts_with("\n") { tail[1..tail.len()].clone() } else { tail }
+    // The empty line that was put before the block goes with it.
+    let kept = if head.ends_with("\n\n") { head[0..head.len() - 1].clone() } else { head }
+    "$kept$next"
+}
+
+/// Last in the file, so that it wins over an alias of the same name.
+fn with_block(text: str) -> str {
+    let clean = without_block(text)
+    let gap = if clean.is_empty() { "" } else if clean.ends_with("\n") { "\n" } else { "\n\n" }
+    "$clean$gap${BLOCK.trim()}\n"
+}
+
+/// The real file, because ~/.zshrc is often a link into a folder of dotfiles.
+fn zshrc_path() -> str needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
+    let path = if std.sys.Env.var_non_empty("ZDOTDIR") is .Some(dir) { std.path.join(dir, ".zshrc") } else { home_path(".zshrc")? }
+    let real: Option<str> = try std.sys.Fs.resolve(path)
+    real ?? path
+}
+
+pub fn shell_state() -> str needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
+    let text: Option<Option<str>> = try read_optional(zshrc_path()?)
+    shell_state_in((text ?? .None) ?? "")
+}
+
+fn write_zshrc(path: str, text: str) needs { std.sys.Fs } fails { ShellError } {
+    let mode: u32 = try { std.sys.Fs.stat(path)?.mode.to_u32() & 0o777 } catch { std.sys.IoError { .. } => 0o644 }
+    let wrote = try {
+        let f = std.sys.AtomicFile.create(path, mode)?
+        try { f.write_all(text)? } catch {
+            e => {
+                std.sys.AtomicFile.abort(move f)
+                fail e
+            }
+        }
+        std.sys.AtomicFile.commit(move f)?
+        true
+    } catch { std.sys.IoError { .. } => false }
+    if !wrote { fail ShellError.Unwritable }
+}
+
+fn install_command() needs { std.sys.Process } fails { ShellError, std.sys.IoError } {
+    let cmd = std.sys.command("sh")
+    let words: Vec<str> = ["-c", INSTALL_SCRIPT.clone(), "sh", std.sys.Process.self_path()?, BATON_VERSION.clone()]
+    for w in words { std.sys.arg(mut cmd, w) }
+    std.sys.timeout(mut cmd, 30_000_000_000)
+    let done = std.sys.Process.run_status(cmd)?
+    let code: u8 = if done.status is .Code { code: c } { c } else { 1 }
+    if code == 3 { fail ShellError.Taken }
+    if code != 0 { fail ShellError.NotInstalled }
+}
+
+/// Installs the command and makes `claude` in new terminals go through it.
+pub fn shell_on() needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { StoreError, ShellError, std.sys.IoError } {
+    let shell = std.sys.Env.var_non_empty("SHELL") ?? "/bin/zsh"
+    if !shell.ends_with("/zsh") { fail ShellError.NotZsh }
+    let path = zshrc_path()?
+    let text = try { read_optional(path)? ?? "" } catch { StoreError.Corrupt { .. } | StoreError.Io { .. } => fail ShellError.Unwritable, e => fail e }
+    install_command()?
+    if shell_state_in(text) == "manual" { return }
+    let new = with_block(text)
+    if new != text { write_zshrc(path, new)? }
+}
+
+pub fn shell_off() needs { std.sys.Fs, std.sys.Env } fails { StoreError, ShellError } {
+    let path = zshrc_path()?
+    let text = try { read_optional(path)? ?? "" } catch { StoreError.Corrupt { .. } | StoreError.Io { .. } => fail ShellError.Unwritable, e => fail e }
+    if shell_state_in(text) == "manual" { fail ShellError.Manual }
+    let new = without_block(text)
+    if new != text { write_zshrc(path, new)? }
+}
+
+/// After an update of the app: brings the command up to date, only for a user who turned this on.
+pub fn shell_sync() needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { StoreError, ShellError, std.sys.IoError } {
+    if shell_state()? != "off" { install_command()? }
+}

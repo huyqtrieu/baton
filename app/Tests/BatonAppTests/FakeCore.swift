@@ -50,6 +50,11 @@ final class FakeCore: Core {
     func refreshQuota(now: Bool) async throws { try act("refresh \(now)") }
     func forget(_ login: Login) async throws { try act("forget \(login.id)") }
     func setRefresh(minutes: Int) async throws { try act("every \(minutes)") }
+    func setShell(on: Bool) async throws {
+        try act("shell \(on)")
+        current.shell = on ? "on" : "off"
+    }
+    func syncShell() async throws { try act("sync") }
     func githubAccounts() async throws -> [String] { [] }
     func changeMcp(_ change: McpChange) async throws {
         try act("mcp \(change)")

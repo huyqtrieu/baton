@@ -24,9 +24,12 @@ App chạy file `baton` bằng danh sách tham số, không qua shell. Mã thoá
 | `baton mcp check TÊN`, `baton mcp remove TÊN` | Kiểm tra; đăng xuất và xóa |
 | `baton mcp share TÊN [--off]`, `baton mcp connectors [--off]` | MCP có sẵn và connector claude.ai có hiện trong project có profile không |
 | `baton mcp gh-accounts` | In mảng JSON `"host/tên"` các account của `gh` |
+| `baton shell on`, `baton shell off` | Cài lệnh `baton` và thêm hoặc gỡ đoạn trong `~/.zshrc` |
+| `baton shell sync` | App gọi khi mở: cập nhật lệnh `baton`, chỉ khi `shell` khác `off` |
 | `baton project set THƯ_MỤC ID`, `baton project clear THƯ_MỤC` | Gắn, bỏ profile |
 
 - `mcp.profiles[].servers[].state` là `ok`, `sign_in`, `failed`, hoặc rỗng khi chưa kiểm tra. Đây là kết quả lần cuối, không phải trạng thái tức thời.
+- `shell` là `on`, `off`, hoặc `manual` khi người dùng tự thêm dòng `baton shell-init`.
 - `mcp.everywhere` là các MCP Claude Code hiện ở mọi project; `shared` cho biết project có profile có thấy không.
 - Tên bắt đầu bằng `-` phải đứng sau `--`, cùng mọi tham số vị trí khác: `baton account add --token --stdin -- -tên`.
 - `version` lớn hơn `1`: app báo cần cập nhật app, không đoán.

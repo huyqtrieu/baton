@@ -95,6 +95,7 @@
     "projects": [{ "path": "/Users/me/work/api", "profile": "p1" }],
     "everywhere": [{ "name": "notion", "shared": false }]
   },
+  "shell": "off",
   "events": [
     {
       "at_ms": 1798394300000,

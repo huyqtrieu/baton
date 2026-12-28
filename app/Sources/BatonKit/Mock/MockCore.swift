@@ -130,6 +130,8 @@ public final class MockCore: Core {
         try update { $0.pausedClaude = nil }
     }
 
+    public func setShell(on: Bool) async throws { try update { $0.shell = on ? "on" : "off" } }
+    public func syncShell() async throws {}
     public func changeMcp(_ change: McpChange) async throws { try update { try $0.mcp.apply(change) } }
     public func githubAccounts() async throws -> [String] { ["github.com/me"] }
 

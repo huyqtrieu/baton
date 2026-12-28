@@ -37,6 +37,16 @@ struct McpTests {
         #expect(core.calls.contains { $0.contains("signIn") })
     }
 
+    @Test func theShellIsOnlyChangedWhenAsked() async {
+        let core = FakeCore()
+        let store = AppStore(core: core)
+        await store.refresh()
+        await store.syncShell()
+        #expect(store.status?.shell == "off")
+        await store.setShell(on: true)
+        #expect(store.status?.shell == "on" && core.calls.contains("shell true"))
+    }
+
     @Test func aCancelledSignInIsNotAFailure() async {
         let core = FakeCore()
         core.testTime = .seconds(30)

@@ -1,4 +1,3 @@
-import AppKit
 import BatonKit
 import SwiftUI
 
@@ -31,7 +30,7 @@ struct ProjectsView: View {
                     } footer: {
                         Text("Áp dụng cho mọi thư mục con và worktree, từ phiên mở sau đó.").frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    ShellSection()
+                    if let status = store.status { ShellSection(state: status.shell) }
                 }
                 .formStyle(.grouped)
             }
@@ -90,25 +89,5 @@ private struct ProjectRow: View {
                 .disabled(store.isRunning(.mcp(.clearProject(project.path))))
         }
         .padding(.vertical, 4)
-    }
-}
-
-/// How sessions in a terminal get here at all.
-private struct ShellSection: View {
-    @State private var copied = false
-
-    var body: some View {
-        Section("Trong Warp, iTerm và Terminal") {
-            LabeledContent {
-                Button(copied ? "Đã chép" : "Chép", systemImage: copied ? "checkmark" : "doc.on.doc") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(McpText.shellLine, forType: .string)
-                    copied = true
-                }
-            } label: {
-                Text(McpText.shellLine).monospaced().textSelection(.enabled)
-                Text("Thêm dòng này vào ~/.zshrc để gõ claude như cũ. Hoặc mở phiên bằng baton run.")
-            }
-        }
     }
 }

@@ -863,6 +863,40 @@ def github_uses_the_chosen_gh_account(b):
     assert "đã kết nối" in b.call("mcp", "list")
 
 
+def the_app_can_set_up_the_shell(b):
+    if not os.path.exists("/bin/zsh"):
+        return
+    state = lambda: json.loads(b.call("status", "--json"))["shell"]
+    rc, real = b.home + "/.zshrc", b.home + "/dotfiles/zshrc"
+    before = 'alias claude="echo ALIAS"\nexport MINE=1\n'
+    b.write(real, before)
+    os.chmod(real, 0o600)
+    os.symlink(real, rc)
+    env = {"SHELL": "/bin/zsh"}
+    assert state() == "off"
+    b.call("shell", "sync", env=env)
+    assert not os.path.exists(b.home + "/.local/bin/baton"), "installed without being asked"
+    for _ in range(2):
+        b.call("shell", "on", env=env)
+    assert state() == "on" and os.path.islink(rc) and stat.S_IMODE(os.stat(real).st_mode) == 0o600
+    text = open(real).read()
+    assert text.startswith(before) and text.count(">>> baton >>>") == 1, text
+    b.write(b.exit, "0")
+    path = ROOT + "/core/tests/e2e/fakes:/usr/bin:/bin"
+    r = subprocess.run(["/bin/zsh", "-ic", "claude hi; echo MINE=$MINE"], env=dict(b.env, PATH=path), cwd=b.work, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    assert "MINE=1" in r.stdout and "ALIAS" not in r.stdout and b.lines()[-1].endswith(" hi") and "--settings" in b.lines()[-1], r
+    with open(os.path.realpath(b.home + "/.local/bin/baton"), "w") as f:
+        f.write("old")
+    b.call("shell", "sync", env=env)
+    assert "0.1.0" in subprocess.run([b.home + "/.local/bin/baton", "--version"], capture_output=True, text=True, env=b.env).stdout, "the command was not updated"
+    b.call("shell", "off", env=env)
+    assert open(real).read() == before and state() == "off"
+    b.write(real, before + 'eval "$(baton shell-init)"\n')
+    assert state() == "manual"
+    b.call("shell", "off", env=env, code=1)
+    b.call("shell", "on", env={"SHELL": "/bin/bash"}, code=1)
+
+
 def the_connection_can_be_tested(b):
     b.add("Work", "token", TOKEN)
     b.add("Key", "api-key", KEY)
@@ -928,7 +962,7 @@ CASES = [token_account_and_exit_code, main_account_and_api_key, interrupt_reache
          a_sign_in_during_the_dialog_spends_nothing, numbers_never_mix_through_a_signed_out_state, an_unreadable_sign_in_saves_no_number,
          a_sign_in_during_the_dialog_is_noticed_without_a_refresh, a_fallback_ends_when_another_account_signs_in,
          a_session_of_an_unknown_account_writes_no_number, sessions_alone_keep_two_accounts_apart,
-         each_client_gets_its_own_servers, servers_are_signed_in_to_and_removed, github_uses_the_chosen_gh_account,
+         the_app_can_set_up_the_shell, each_client_gets_its_own_servers, servers_are_signed_in_to_and_removed, github_uses_the_chosen_gh_account,
          a_test_of_the_main_account_knows_whose_number_it_is, a_switch_wins_over_status_lines_in_flight, a_replaced_token_starts_without_numbers,
          a_claude_that_never_tells_who_is_signed_in_still_has_quota, a_refused_sign_in_recovers_by_itself,
          a_slow_sign_in_answer_does_not_hold_up_claude, a_tool_only_the_shell_knows_is_found_and_stays, a_test_of_a_replaced_token_proves_nothing,

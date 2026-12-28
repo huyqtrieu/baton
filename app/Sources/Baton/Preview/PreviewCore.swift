@@ -89,6 +89,8 @@ actor PreviewCore: Core {
 
     func acceptClaude(_ version: String) async throws { try await change { $0.pausedClaude = nil } }
 
+    func setShell(on: Bool) async throws { try await change { $0.shell = on ? "on" : "off" } }
+    func syncShell() async throws {}
     func githubAccounts() async throws -> [String] { ["github.com/minh-dev", "acme.ghe.com/minh"] }
 
     func changeMcp(_ change: McpChange) async throws {

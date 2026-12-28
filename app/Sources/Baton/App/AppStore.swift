@@ -6,7 +6,7 @@ import Observation
 @MainActor @Observable
 final class AppStore {
     enum Request: Hashable {
-        case use(String), add, forget(String), quota, interval, replace(String), rename(String), remove(String), test(String), warning, auto, stop, mcp(McpChange)
+        case use(String), add, forget(String), quota, interval, replace(String), rename(String), remove(String), test(String), warning, auto, stop, shell, mcp(McpChange)
     }
 
     enum Check: Equatable { case works, failed(String) }
@@ -162,6 +162,11 @@ final class AppStore {
     func setRefresh(minutes: Int) async -> String? { await run(.interval) { try await $0.setRefresh(minutes: minutes) } }
     func setAuto(on: Bool, left: Int?) async -> String? { await run(.auto) { try await $0.setAuto(on: on, left: left) } }
     func acceptClaude(_ version: String) async -> String? { await run(.auto) { try await $0.acceptClaude(version) } }
+
+    func setShell(on: Bool) async { _ = await runShowingError(.shell) { try await $0.setShell(on: on) } }
+
+    /// Once at launch. A failure stays silent: the command that is already there goes on working.
+    func syncShell() async { try? await core.syncShell() }
 
     /// Returns the sentence to show, or nil when done.
     func change(_ change: McpChange) async -> String? { await run(.mcp(change)) { try await $0.changeMcp(change) } }

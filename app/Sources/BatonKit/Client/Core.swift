@@ -25,6 +25,10 @@ public protocol Core: Sendable {
     func stopFallback() async throws
     /// Lets automatic use run with a Claude version Baton was not tested with.
     func acceptClaude(_ version: String) async throws
+    /// Makes `claude` in new terminals go through Baton, or not any more.
+    func setShell(on: Bool) async throws
+    /// Brings the installed command up to date with this app; does nothing for a user who never turned it on.
+    func syncShell() async throws
     func changeMcp(_ change: McpChange) async throws
     /// "host/login" of every account signed in to the GitHub command `gh`.
     func githubAccounts() async throws -> [String]

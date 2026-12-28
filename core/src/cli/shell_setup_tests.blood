@@ -1,0 +1,27 @@
+namespace baton
+
+test "the block is added once, at the end, and taken away without a trace" {
+    for text in ["", "a=1\n", "a=1", "a=1\n\n", "alias claude=x\n# baton shell-init\n"] {
+        let on = with_block(text)
+        assert shell_state_in(on) == "on"
+        assert on.ends_with("${BLOCK_END}\n")
+        assert with_block(on) == on
+        let off = without_block(on)
+        assert shell_state_in(off) == "off"
+        assert off.trim() == text.trim()
+        assert with_block(off) == on
+    }
+    assert without_block(with_block("a=1\n")) == "a=1\n"
+}
+
+test "what comes after the block stays" {
+    let text = "${with_block("a=1\n")}b=2\n"
+    assert without_block(text) == "a=1\nb=2\n"
+}
+
+test "a line the user wrote is left alone" {
+    assert shell_state_in("eval \"$$(baton shell-init)\"\n") == "manual"
+    assert shell_state_in("# eval \"$$(baton shell-init)\"\n") == "off"
+    assert shell_state_in("${BLOCK_START}\nhalf") == "off"
+    assert without_block("${BLOCK_START}\nhalf") == "${BLOCK_START}\nhalf"
+}

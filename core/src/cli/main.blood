@@ -49,6 +49,8 @@ pub enum Baton {
     Mcp(McpCommand)
     /// Chọn profile MCP cho một thư mục
     Project(ProjectCommand)
+    /// Cho lệnh `claude` trong terminal đi qua baton
+    Shell(ShellCommand)
     /// In hàm zsh để lệnh `claude` đi qua baton
     ShellInit
     /// Kiểm tra Claude, hook và Keychain
@@ -77,6 +79,17 @@ pub enum AutoCommand {
         @cli.Command(positional: true)
         version: Option<str>
     }
+}
+
+@derive(cli.Command)
+pub enum ShellCommand {
+    /// Cài lệnh baton và thêm một đoạn vào ~/.zshrc
+    On
+    /// Gỡ đoạn đó khỏi ~/.zshrc
+    Off
+    /// Cập nhật lệnh baton theo bản của app
+    @cli.Command(hidden: true)
+    Sync
 }
 
 @derive(cli.Command)
@@ -399,7 +412,7 @@ fails { StoreError, McpError, std.sys.IoError, std.Malformed, std.os.Errno } {
 
 fn run_command(cmd: Baton) -> u8
 needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.Tty, std.sys.Process, std.sys.Signals, Vault, Notify }
-fails { StoreError, AccountError, VaultError, AutoError, McpError, std.sys.IoError, std.Malformed, std.os.Errno } {
+fails { StoreError, AccountError, VaultError, AutoError, McpError, ShellError, std.sys.IoError, std.Malformed, std.os.Errno } {
     match cmd {
         .Account(sub) => run_account(sub)?
         .Mcp(sub) => run_mcp(sub)?
@@ -464,6 +477,20 @@ fails { StoreError, AccountError, VaultError, AutoError, McpError, std.sys.IoErr
             say("Đã tắt. Phiên mới dùng lại account đang chọn.")?
             0
         }
+        .Shell(.On) => {
+            shell_on()?
+            say("Đã bật. Mở tab terminal mới rồi gõ claude như cũ.")?
+            0
+        }
+        .Shell(.Off) => {
+            shell_off()?
+            say("Đã tắt. Tab đang mở vẫn dùng baton cho đến khi đóng.")?
+            0
+        }
+        .Shell(.Sync) => {
+            shell_sync()?
+            0
+        }
         .ShellInit => {
             std.sys.Stdio.write_out(shell_function())?
             0
@@ -514,6 +541,11 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Random, std.sys.Stdio, s
         McpError.BadFolder => "Không có thư mục này"
         McpError.Unreadable => "Không đọc được danh sách MCP của Claude Code nên không tách riêng được. Hãy kiểm tra ~/.claude.json"
         McpError.Refused { text } => text.clone()
+        ShellError.NotZsh => "Mới hỗ trợ zsh. Với shell khác, hãy mở phiên bằng baton run"
+        ShellError.Unwritable => "Không đọc hoặc ghi được ~/.zshrc"
+        ShellError.Manual => "Bạn đã tự thêm dòng baton shell-init vào ~/.zshrc. Hãy tự xóa dòng đó"
+        ShellError.Taken => "Đã có một file khác ở ~/.local/bin/baton. Hãy dời file đó đi trước"
+        ShellError.NotInstalled => "Không cài được lệnh baton vào ~/.local/bin"
         std.sys.IoError { .. } => "Không nhập được. Hãy chạy lệnh này trong Terminal"
         std.Malformed { .. } => "Dữ liệu nhập không hợp lệ. Ngày phải có dạng YYYY-MM-DD"
         std.os.Errno { .. } => "macOS không tạo được mã ngẫu nhiên"

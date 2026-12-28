@@ -73,8 +73,6 @@ enum McpText {
     static func letter(_ profile: Mcp.Profile) -> String {
         (profile.name.split(separator: " ").last ?? "?").prefix(1).uppercased()
     }
-
-    static let shellLine = #"eval "$(baton shell-init)""#
 }
 
 /// The letter of a profile on its color.
