@@ -5,6 +5,7 @@ import SwiftUI
 /// What opens under the menu bar item: the active account, the ones to change to, and the other tools.
 struct MenuPanel: View {
     @Environment(AppStore.self) private var store
+    var quit: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -31,7 +32,7 @@ struct MenuPanel: View {
                 ProgressView("Đang đọc trạng thái…").frame(maxWidth: .infinity).padding(32)
             }
             Divider()
-            PanelFooter()
+            PanelFooter(quit: quit)
         }
         .frame(width: 340)
     }
@@ -278,6 +279,7 @@ private struct PanelFooter: View {
     @Environment(AppStore.self) private var store
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
+    var quit: () -> Void
 
     var body: some View {
         HStack(spacing: 4) {
@@ -307,7 +309,7 @@ private struct PanelFooter: View {
                 openSettings()
                 NSApp.activate()
             }
-            icon("Thoát Baton", "power", key: "q") { NSApp.terminate(nil) }
+            icon("Thoát hẳn Baton", "power", key: "q", action: quit)
         }
         .buttonStyle(PanelRowStyle())
         .foregroundStyle(.secondary)

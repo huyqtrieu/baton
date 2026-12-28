@@ -41,6 +41,7 @@ private struct SettingsForm: View {
                     return problem == nil
                 }
             }
+            LoginItemSection()
             Section {
                 Picker(selection: Binding(get: { status.refreshMin }, set: { minutes in Task { problem = await store.setRefresh(minutes: minutes) } })) {
                     ForEach(intervals, id: \.self) { Text($0 == 0 ? "Tắt" : "Mỗi \($0) phút").tag($0) }
@@ -107,7 +108,7 @@ private struct SettingsForm: View {
 }
 
 /// A title with a small coloured icon, as in System Settings.
-private struct SettingTitle: View {
+struct SettingTitle: View {
     var title: String
     var symbol: String
     var color: Color

@@ -3,12 +3,16 @@ import SwiftUI
 
 struct MenuBarLabel: View {
     @Environment(AppStore.self) private var store
+    @Environment(\.openWindow) private var openWindow
+    /// Called once, when the item appears at launch, with what opens the main window.
+    var ready: (@escaping () -> Void) -> Void
 
     var body: some View {
         HStack {
             Image(systemName: store.isStale ? "exclamationmark.triangle" : AccountText.menuSymbol(store.status, now: store.now))
             Text(AccountText.menuTitle(store.status, now: store.now))
         }
+        .task { ready { openWindow(id: "main") } }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(store.isStale ? "Baton. Số liệu cũ. \(spoken)" : "Baton. \(spoken)")
     }

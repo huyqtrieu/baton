@@ -17,6 +17,7 @@ Baton gồm một app SwiftUI và lệnh `baton` viết bằng [Blood](https://g
 - **Cảnh báo** khi quota xuống dưới ngưỡng bạn đặt.
 - **API key dự phòng** cho phiên mới khi gần hết quota. Mặc định tắt vì tốn tiền. Baton không bao giờ tự chuyển sang subscription khác.
 - **Kiểm tra kết nối** ngay khi thêm token hoặc API key, và bất cứ lúc nào bạn muốn.
+- **Chạy nền trên thanh menu.** Đóng cửa sổ hoặc ⌘Q thì icon Dock biến mất, phần trên thanh menu vẫn theo dõi quota. Có thể bật tự mở khi đăng nhập Mac. Muốn tắt hẳn, bấm nút nguồn trong bảng hoặc ⌥⌘Q.
 - **Bí mật nằm trong Keychain.** App chỉ hiện phần đầu và 3 ký tự cuối, và chặn chụp màn hình cửa sổ nhập.
 
 ## Cài

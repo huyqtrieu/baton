@@ -24,6 +24,15 @@ struct BatonApp: App {
                 .environment(\.locale, Locale(identifier: "vi_VN"))
         }
         .defaultSize(width: 860, height: 640)
+        // The menu bar item opens it, except when macOS started the app at login.
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
+        .commands {
+            CommandGroup(replacing: .appTermination) {
+                Button("Đóng Baton, vẫn chạy trên thanh menu") { NSApp.terminate(nil) }.keyboardShortcut("q")
+                Button("Thoát hẳn Baton") { delegate.quitForGood() }.keyboardShortcut("q", modifiers: [.command, .option])
+            }
+        }
 
         Settings {
             SettingsView()
@@ -32,17 +41,12 @@ struct BatonApp: App {
         }
 
         MenuBarExtra {
-            MenuPanel()
+            MenuPanel(quit: delegate.quitForGood)
                 .environment(store)
                 .environment(\.locale, Locale(identifier: "vi_VN"))
         } label: {
-            MenuBarLabel().environment(store)
+            MenuBarLabel(ready: delegate.ready).environment(store)
         }
         .menuBarExtraStyle(.window)
     }
-}
-
-/// Closing the window leaves the menu bar item running.
-final class AppDelegate: NSObject, NSApplicationDelegate {
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 }
