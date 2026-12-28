@@ -64,7 +64,8 @@ Muốn gõ `claude` như cũ mà vẫn qua Baton, bật **Dùng Baton khi gõ cl
 - Baton chỉ thấy phiên mở bằng `baton run`. Quota cập nhật sau mỗi câu trả lời của phiên đó, và theo lịch khi app đang mở.
 - Hỏi quota theo lịch miễn phí với account chính. Với token dài hạn, mỗi lần tốn một câu rất ngắn, và chỉ hỏi khi khung 5 giờ đang chạy để không tự mở khung mới. API key không bao giờ bị hỏi.
 - Chương trình chạy bằng quyền của bạn, kể cả lệnh do Claude chạy, vẫn đọc được token trong Keychain.
-- `baton run` không nhận `--settings` và từ chối mở khi có cài đặt hoặc biến môi trường ghi đè account.
+- **Orca:** terminal của Orca dùng được ngay sau khi bật công tắc trên. Với Orca Chat, đặt ô Command của Claude Code trong Orca thành `~/.local/share/baton/bin/claude`. [Chi tiết](docs/design/mcp-profiles.md#orca).
+- `baton run` từ chối mở khi có cài đặt hoặc biến môi trường ghi đè account.
 - Claude Code lên bản mới thì tự dùng API key tạm dừng, vì Baton chưa thử với bản đó. Muốn dùng tiếp: `baton auto accept`, hoặc bấm trong Cài đặt.
 - `shell-init` gỡ alias `claude` nếu bạn đang có, nên các tham số trong alias đó không còn áp dụng.
 - Quota của Antigravity lấy bằng `agy -p "/usage"`, của Codex bằng `codex app-server`. Baton không đọc thông tin đăng nhập của hai công cụ này. Codex đăng nhập bằng API key thì không có quota.

@@ -173,6 +173,16 @@ test "an api key session that shows rate limits is not proven" {
     }
 }
 
+test "a session without a terminal does not prove an api key" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(hook_home()?), std.sys.Clock.Test } {
+        begin("api_key")?
+        let _ = update_session("s1", { mut s => s.headless = true })?
+        on_idle(from("a"), TURN, 7)?
+        assert !account_a()?.proven
+        assert account_a()?.error == ""
+    }
+}
+
 test "the most specific status line of the user wins" {
     provide { std.sys.MemFs } {
         std.sys.write_text("/user.json", r#"{"statusLine":{"type":"command","command":"one"}}"#)?

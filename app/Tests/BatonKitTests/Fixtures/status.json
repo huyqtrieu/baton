@@ -96,6 +96,7 @@
     "everywhere": [{ "name": "notion", "shared": false }]
   },
   "shell": "off",
+  "claude_command": "",
   "events": [
     {
       "at_ms": 1798394300000,

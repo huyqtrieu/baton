@@ -1,6 +1,8 @@
 namespace baton
 
 const LINE_WAIT_MS: i64 = 5000
+/// The caller's own status line, handed from `baton run` to its hooks.
+const STATUS_LINE_VAR: str = "BATON_STATUS_LINE"
 const MAX_INPUT: u64 = 4_194_304
 
 /// Which session and account a hook speaks for, from the variables Baton gave Claude.
@@ -130,7 +132,8 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
 pub fn on_idle(h: HookFrom, _input: str, now_ms: i64)
 needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
     let .Some(s) = end_turn(h, now_ms)? else { return }
-    if s.saw_limits && is_api_key(h.account)? { return }
+    // Without a terminal Claude uses a key without asking, and shows no status line to check it by.
+    if (s.saw_limits || s.headless) && is_api_key(h.account)? { return }
     if !speaks_for(s)? { return }
     judge(h.account, true, "")?
 }
@@ -198,7 +201,10 @@ fn config_dir() -> str needs { std.sys.Env } fails { StoreError } {
 fn show_user_line(input: str)
 needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, std.sys.Stdio } fails { StoreError, std.sys.IoError } {
     let paths = settings_paths(config_dir()?, std.sys.Fs.resolve(".")?)
-    if user_status_line(paths) is .Some(command) { std.sys.Stdio.write_out(run_user_line(command, input)?)? }
+    // The one that was passed with `--settings` comes before those in files.
+    let passed = std.sys.Env.var_non_empty(STATUS_LINE_VAR)
+    let found = if passed.is_some() { passed } else { user_status_line(paths) }
+    if found is .Some(command) { std.sys.Stdio.write_out(run_user_line(command, input)?)? }
 }
 
 /// Starts `baton hook offer` on its own, because a dialog must not hold up Claude.

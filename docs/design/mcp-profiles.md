@@ -26,18 +26,31 @@ Project không có profile thì chạy như trước, không bị ẩn gì.
 | Mỗi client một `CLAUDE_CONFIG_DIR` | Tách luôn cài đặt, lịch sử và đăng nhập |
 
 ## Giới hạn
-- Chỉ có tác dụng với phiên mở qua `baton run` hoặc hàm `claude` của `baton shell-init`.
+- Chỉ có tác dụng với phiên mở qua `baton run`, hàm `claude` trong zsh, hoặc lệnh trung gian ở [mục Orca](#orca).
 - MCP của plugin và `.mcp.json` trong repo vẫn hiện.
 - Chưa có Slack, Gmail, API token của Jira và MCP chạy bằng lệnh.
 - Đổi profile chỉ áp dụng cho phiên mở sau đó.
 
 ## Orca
 
-Đọc mã nguồn [stablyai/orca](https://github.com/stablyai/orca) ở commit `65039e67` (27/12/2026), chưa chạy thử.
+Dựa trên mã nguồn [stablyai/orca](https://github.com/stablyai/orca) ở commit `65039e67` (27/12/2026).
 
 - **Phiên terminal của Orca** gõ lệnh vào shell đăng nhập của người dùng, và chỉ tự định nghĩa hàm `claude` khi chưa có. Vì vậy hàm của `baton shell-init` được dùng, trừ khi workspace đợi script cài đặt xong.
-- **Orca Chat** chạy Claude qua Agent SDK, không qua hàm zsh, nên không theo profile của Baton. Đặt lệnh của Orca thành `baton run` hiện sẽ lỗi, vì Orca Chat truyền `--settings` mà `baton run` từ chối cờ này.
+- **Orca Chat** chạy Claude qua Agent SDK, không qua hàm zsh. Đặt ô Command của Claude Code trong Orca thành `~/.local/share/baton/bin/claude` thì chat cũng đi qua `baton run`.
 - Orca có danh sách MCP riêng, chọn được theo repo, và cho hai kết nối cùng địa chỉ. Nó không ẩn MCP trong `~/.claude.json`.
 - Nút "Move to Orca" xóa MCP khỏi cấu hình của Claude Code, nên Warp và iTerm sẽ mất MCP đó.
 
-Muốn hỗ trợ Orca Chat thì `baton run` phải gộp được `--settings` của người gọi với của mình, và có một lệnh trung gian tên `claude`. Khi đó để account của Orca ở "System default".
+### Lệnh trung gian
+
+`~/.local/share/baton/bin/claude` là một script nhỏ do `baton shell on` tạo. Phiên thì chuyển cho `baton run`; `claude auth`, `mcp`, `--version` và các lệnh quản lý khác chuyển thẳng cho Claude Code. File này không nằm trong `PATH`, để Baton không gọi lại chính nó.
+
+- `--settings` của người gọi được gộp với của Baton: danh sách nối lại, còn trùng thì phần của Baton thắng. Có `apiKeyHelper` hoặc biến đăng nhập thì từ chối.
+- Người gọi truyền `--strict-mcp-config` thì Baton không thêm MCP của profile.
+- Phiên không có terminal không in dòng nào của Baton, và không được tính là đã chứng minh API key dùng được, vì khi đó Claude không hỏi trước khi dùng key.
+- Claude không chạy status line khi không có terminal, nên quota của phiên chat chỉ cập nhật theo lịch.
+
+- Agent SDK có cách mới gửi settings qua stdin (`settingsDelivery: 'initialize'`), Claude không cho dùng chung với `--settings`. Orca chưa dùng cách này. Gặp nó thì Baton từ chối mở và nói lý do, vì nếu bỏ `--settings` thì không ẩn được MCP của client khác.
+
+Đã thử ngày 28/12/2026 với Agent SDK 0.3.346, bản Orca dùng, và Claude Code 2.1.358 thật: MCP của profile và của Orca cùng hiện, MCP dùng chung bị ẩn, đóng chat không để lại tiến trình. Chưa thử trong app Orca.
+
+Để account của Orca ở "System default". Account riêng của Orca dùng `CLAUDE_CONFIG_DIR` khác, trộn với lựa chọn của Baton.

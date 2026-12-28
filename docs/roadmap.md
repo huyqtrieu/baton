@@ -5,7 +5,6 @@
 | Việc | Trạng thái |
 |---|---|
 | Profile MCP: Slack, Gmail, API token Jira, MCP chạy bằng lệnh | Bản đầu đã có Jira, GitHub, Notion và địa chỉ tùy chỉnh: [thiết kế](design/mcp-profiles.md) |
-| Phiên mở trong Orca Chat | [Thiết kế, mục Orca](design/mcp-profiles.md#orca) |
 | Chuyển phiên đang chạy sang account khác | [Bản nháp](design/moving-sessions.md). Resume giữa account chính và token đã thử được |
 | Ước tính chi phí API | Chưa bắt đầu |
 | Lệnh quay lại bản trước và gỡ cài đặt | Hiện làm tay theo README |

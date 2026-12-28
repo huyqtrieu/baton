@@ -211,8 +211,9 @@ def overrides_are_refused(b):
     os.remove(b.work + "/.claude/settings.local.json")
     out = b.call("run", code=1, env={"ANTHROPIC_BASE_URL": "http://CANARY"})
     assert "ANTHROPIC_BASE_URL" in out, out
-    out = b.call("run", "--settings", "x", code=1)
-    assert "--settings" in out, out
+    for bad in ("x", "{", "[]", '{"apiKeyHelper":"CANARY"}', '{"env":{"ANTHROPIC_API_KEY":"CANARY"}}'):
+        out = b.call("run", "--settings", bad, code=1)
+        assert "--settings" in out, out
     assert b.lines() == [], "claude was started"
 
 
@@ -897,6 +898,42 @@ def the_app_can_set_up_the_shell(b):
     b.call("shell", "on", env={"SHELL": "/bin/bash"}, code=1)
 
 
+def another_program_can_start_claude_through_baton(b):
+    """As Orca Chat does: a path to run, pipes instead of a terminal, and settings of its own."""
+    b.call("shell", "on", env={"SHELL": "/bin/zsh"})
+    wrapper = json.loads(b.call("status", "--json"))["claude_command"]
+    assert wrapper == b.home + "/.local/share/baton/bin/claude", wrapper
+    b.write(b.home + "/.claude.json", '{"mcpServers":{"atlassian":{"type":"http","url":"https://a"}}}')
+    b.call("mcp", "profile-add", "A")
+    b.call("mcp", "add", "A", "jira")
+    b.call("project", "set", b.work, "A")
+    b.write(b.exit, "0")
+    settings = {"fastMode": True, "statusLine": {"type": "command", "command": "printf THEIRS"}, "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "true"}]}]}}
+    base = ["--output-format", "stream-json", "--input-format", "stream-json"]
+
+    def orca(*args):
+        r = subprocess.run([wrapper, *args], stdin=subprocess.DEVNULL, capture_output=True, text=True, env=b.env, cwd=b.work, timeout=20)
+        return r, b.lines()[-1].split(" args=", 1)[1] if b.lines() else ""
+    r, line = orca(*base, "--settings", json.dumps(settings), "--mcp-config", '{"mcpServers":{"orca":{}}}')
+    assert (r.returncode, r.stdout, r.stderr) == (0, "", ""), r
+    got = json.JSONDecoder().raw_decode(line.split("--settings ", 1)[1])[0]
+    assert got["fastMode"] and len(got["hooks"]["Stop"]) == 2 and "hook statusline" in got["statusLine"]["command"], got
+    assert got["deniedMcpServers"] == [{"serverName": "atlassian"}], got
+    assert "jira-a" in line and '"orca"' in line and line.count("--settings") == 1, line
+    b.write(b.dir + "/s.json", '{"fastMode":true}')
+    _, line = orca(*base, "--settings=" + b.dir + "/s.json")
+    assert '"fastMode":true' in line, line
+    _, line = orca("-p", "x", "--strict-mcp-config")
+    assert "jira-a" not in line, line
+    r, _ = orca("--version")
+    assert r.stdout.startswith("2.1.358"), r
+    r, _ = orca("auth", "status")
+    assert "main@x.io" in r.stdout, r
+    r = subprocess.run([BATON, "hook", "statusline"], input=STATUS, capture_output=True, text=True, env=dict(b.env, BATON_STATUS_LINE="printf THEIRS"), cwd=b.work)
+    assert r.stdout == "THEIRS", r
+    os.remove(b.exit)
+
+
 def the_connection_can_be_tested(b):
     b.add("Work", "token", TOKEN)
     b.add("Key", "api-key", KEY)
@@ -962,7 +999,7 @@ CASES = [token_account_and_exit_code, main_account_and_api_key, interrupt_reache
          a_sign_in_during_the_dialog_spends_nothing, numbers_never_mix_through_a_signed_out_state, an_unreadable_sign_in_saves_no_number,
          a_sign_in_during_the_dialog_is_noticed_without_a_refresh, a_fallback_ends_when_another_account_signs_in,
          a_session_of_an_unknown_account_writes_no_number, sessions_alone_keep_two_accounts_apart,
-         the_app_can_set_up_the_shell, each_client_gets_its_own_servers, servers_are_signed_in_to_and_removed, github_uses_the_chosen_gh_account,
+         the_app_can_set_up_the_shell, another_program_can_start_claude_through_baton, each_client_gets_its_own_servers, servers_are_signed_in_to_and_removed, github_uses_the_chosen_gh_account,
          a_test_of_the_main_account_knows_whose_number_it_is, a_switch_wins_over_status_lines_in_flight, a_replaced_token_starts_without_numbers,
          a_claude_that_never_tells_who_is_signed_in_still_has_quota, a_refused_sign_in_recovers_by_itself,
          a_slow_sign_in_answer_does_not_hold_up_claude, a_tool_only_the_shell_knows_is_found_and_stays, a_test_of_a_replaced_token_proves_nothing,

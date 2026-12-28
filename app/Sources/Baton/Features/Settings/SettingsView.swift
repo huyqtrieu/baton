@@ -42,7 +42,7 @@ private struct SettingsForm: View {
                 }
             }
             LoginItemSection()
-            ShellSection(state: status.shell)
+            ShellSection(state: status.shell, command: status.claudeCommand)
             Section {
                 Picker(selection: Binding(get: { status.refreshMin }, set: { minutes in Task { problem = await store.setRefresh(minutes: minutes) } })) {
                     ForEach(intervals, id: \.self) { Text($0 == 0 ? "Tắt" : "Mỗi \($0) phút").tag($0) }

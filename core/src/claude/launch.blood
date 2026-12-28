@@ -157,9 +157,87 @@ pub fn is_print(user: Vec<str>) -> bool {
     false
 }
 
-pub fn has_settings_flag(user: Vec<str>) -> bool {
+struct TakenSettings { values: Vec<str>, rest: Vec<str> }
+
+/// Takes every `--settings` of the caller out of its arguments, because Claude reads only one.
+fn take_settings(user: Vec<str>) -> TakenSettings {
+    let values: Vec<str> = []
+    let rest: Vec<str> = []
+    let i: u64 = 0
+    while i < user.len() {
+        let a = user[i].clone()
+        if a == "--" {
+            while i < user.len() {
+                rest.push(user[i].clone())
+                i += 1
+            }
+            break
+        }
+        if a == "--settings" && i + 1 < user.len() {
+            values.push(user[i + 1].clone())
+            i += 2
+            continue
+        }
+        if a.starts_with("--settings=") { values.push(a["--settings=".len()..a.len()].clone()) } else { rest.push(a) }
+        i += 1
+    }
+    TakenSettings { values, rest }
+}
+
+/// Newer versions of the Agent SDK can send settings over stdin. Claude then refuses `--settings`, and
+/// without it Baton could neither follow the session nor keep the servers of other clients out.
+fn sends_settings_later(user: Vec<str>) -> bool {
     for a in options(user) {
-        if a == "--settings" || a.starts_with("--settings=") { return true }
+        if a.starts_with("--initialize-fields") && a.contains("settings") { return true }
     }
     false
+}
+
+fn is_strict_mcp(user: Vec<str>) -> bool { options(user).contains("--strict-mcp-config") }
+
+/// Lists are joined and objects are merged field by field; for anything else `over` wins.
+fn merged_json(under: std.json.Value, over: std.json.Value) -> str {
+    if under is .List { items: a } && over is .List { items: b } {
+        let all: Vec<str> = []
+        for i in 0..a.len() { all.push(a[i].encode()) }
+        for i in 0..b.len() { all.push(b[i].encode()) }
+        return "[${std.text.join(all, ",")}]"
+    }
+    let .Object { keys: ak, values: av } = under else { return over.encode() }
+    let .Object { keys: bk, values: bv } = over else { return over.encode() }
+    let fields: Vec<str> = []
+    for i in 0..ak.len() {
+        let text = av[i].encode()
+        if json_field(over, ak[i]) is .Some(v) { text = merged_json(av[i], v) }
+        fields.push("${std.json.encode(ak[i])}:$text")
+    }
+    for i in 0..bk.len() {
+        if json_field(under, bk[i]).is_none() { fields.push("${std.json.encode(bk[i])}:${bv[i].encode()}") }
+    }
+    "{${std.text.join(fields, ",")}}"
+}
+
+/// `.None` when either is not a JSON object.
+fn merged_settings(theirs: str, ours: str) -> Option<str> {
+    let a: Option<std.json.Value> = try std.json.Value.parse(theirs)
+    let b: Option<std.json.Value> = try std.json.Value.parse(ours)
+    let .Some(under) = a else { return .None }
+    let .Some(over) = b else { return .None }
+    if !under.is_object() || !over.is_object() { return .None }
+    .Some(merged_json(under, over))
+}
+
+/// The JSON behind a value of `--settings`, which is JSON itself or the path of a file.
+fn settings_text(value: str) -> Option<str> needs { std.sys.Fs } {
+    if value.trim().starts_with("{") { return .Some(value.clone()) }
+    let text: Option<str> = try std.sys.Fs.read_text(value)
+    text
+}
+
+fn status_line_in(text: str) -> Option<str> {
+    let parsed: Option<std.json.Value> = try std.json.Value.parse(text)
+    let .Some(root) = parsed else { return .None }
+    let .Some(line) = json_field(root, "statusLine") else { return .None }
+    let command = json_text(line, "command")
+    if command.is_empty() { .None } else { .Some(command) }
 }

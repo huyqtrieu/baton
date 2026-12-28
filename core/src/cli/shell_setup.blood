@@ -24,6 +24,11 @@ mkdir -p "$$dir" "$$bin"
 if ! cmp -s "$$self" "$$dir/baton"; then
   cp "$$self" "$$dir/baton.new.$$$$"; chmod 755 "$$dir/baton.new.$$$$"; mv -f "$$dir/baton.new.$$$$" "$$dir/baton"
 fi
+# For programs that take a path to Claude Code, such as Orca. Not on PATH, or it would call itself.
+mkdir -p "$$HOME/.local/share/baton/bin"
+printf '%s\n' "$$3" > "$$HOME/.local/share/baton/bin/.claude.new.$$$$"
+chmod 755 "$$HOME/.local/share/baton/bin/.claude.new.$$$$"
+mv -f "$$HOME/.local/share/baton/bin/.claude.new.$$$$" "$$HOME/.local/share/baton/bin/claude"
 if [ -e "$$bin/baton" ] && [ ! -L "$$bin/baton" ]; then exit 3; fi
 ln -s "$$dir/baton" "$$bin/.baton.new.$$$$"
 mv -fh "$$bin/.baton.new.$$$$" "$$bin/baton"
@@ -96,9 +101,30 @@ fn write_zshrc(path: str, text: str) needs { std.sys.Fs } fails { ShellError } {
     if !wrote { fail ShellError.Unwritable }
 }
 
+/// Stands in for `claude`: sessions go through Baton, Claude's own commands go to Claude.
+fn claude_wrapper() -> str {
+    let text = """
+#!/bin/sh
+# Thay cho lệnh claude ở nơi cần một đường dẫn, ví dụ Orca. Baton tự tạo lại file này.
+PATH="$$PATH:$$HOME/.local/bin:$$HOME/.claude/local:/opt/homebrew/bin:/usr/local/bin"; export PATH
+case "$$1" in
+  OWN|-v|--version|-h|--help) exec claude "$$@" ;;
+esac
+[ -x "$$HOME/.local/bin/baton" ] || { echo "Chưa có baton. Bật lại trong app Baton" >&2; exit 1; }
+exec "$$HOME/.local/bin/baton" run "$$@"
+"""
+    text.replace("OWN", std.text.join(subcommands(), "|")).trim().clone()
+}
+
+/// Where the stand-in is, or empty before it was installed.
+fn wrapper_path() -> str needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
+    let path = home_path(".local/share/baton/bin/claude")?
+    if std.sys.Fs.exists(path) ?? false { path } else { "" }
+}
+
 fn install_command() needs { std.sys.Process } fails { ShellError, std.sys.IoError } {
     let cmd = std.sys.command("sh")
-    let words: Vec<str> = ["-c", INSTALL_SCRIPT.clone(), "sh", std.sys.Process.self_path()?, BATON_VERSION.clone()]
+    let words: Vec<str> = ["-c", INSTALL_SCRIPT.clone(), "sh", std.sys.Process.self_path()?, BATON_VERSION.clone(), claude_wrapper()]
     for w in words { std.sys.arg(mut cmd, w) }
     std.sys.timeout(mut cmd, 30_000_000_000)
     let done = std.sys.Process.run_status(cmd)?

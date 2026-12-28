@@ -138,7 +138,7 @@ private let stubborn = "trap '' TERM; echo $$ > \"$0.pid\"; exec sleep 30"
 @Test func timesOutAndStopsTheChild() async throws {
     let fake = try FakeBaton(stubborn)
     let start = ContinuousClock.now
-    #expect(await failure { try await fake.cli(timeout: .seconds(1)).use("a1") } == CoreError(BatonCLI.timedOut))
+    #expect(await failure { try await fake.cli(timeout: .seconds(3)).use("a1") } == CoreError(BatonCLI.timedOut))
     #expect(ContinuousClock.now - start < .seconds(10))
     #expect(try await childIsGone(fake))
 }

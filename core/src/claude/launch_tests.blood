@@ -134,11 +134,39 @@ test "print mode is detected" {
     assert !is_print(["-c"])
 }
 
-test "a settings flag is detected" {
-    assert has_settings_flag(["--settings", "x"])
-    assert has_settings_flag(["--settings=x"])
-    assert !has_settings_flag(["--setting-sources", "user"])
-    assert !has_settings_flag(["--", "--settings"])
+test "the caller's settings are taken out of the arguments" {
+    let split = take_settings(["-p", "--settings", "x", "hi", "--settings=y", "--", "--settings", "z"])
+    assert split.values == ["x", "y"]
+    assert split.rest == ["-p", "hi", "--", "--settings", "z"]
+    let none = take_settings(["--setting-sources", "user"])
+    assert none.values.is_empty()
+    assert none.rest == ["--setting-sources", "user"]
+}
+
+test "settings of the caller and of baton both hold, and baton's win" {
+    let theirs = r#"{"fastMode":true,"statusLine":{"type":"command","command":"mine","padding":1},"hooks":{"Stop":[{"a":1}],"Other":[{"b":2}]},"deniedMcpServers":[{"serverName":"x"}]}"#
+    let ours = r#"{"statusLine":{"type":"command","command":"baton"},"hooks":{"Stop":[{"c":3}]},"deniedMcpServers":[{"serverName":"y"}]}"#
+    let .Some(text) = merged_settings(theirs, ours) else { assert false; return }
+    let v = std.json.Value.parse(text)?
+    assert v.get("fastMode")?.as_bool() == .Some(true)
+    assert v.get("statusLine")?.get("command")?.as_str() == .Some("baton")
+    assert v.get("statusLine")?.get("padding")?.as_i64() == .Some(1)
+    assert v.get("hooks")?.get("Stop")?.encode() == r#"[{"a":1},{"c":3}]"#
+    assert v.get("hooks")?.get("Other")?.encode() == r#"[{"b":2}]"#
+    assert v.get("deniedMcpServers")?.encode() == r#"[{"serverName":"x"},{"serverName":"y"}]"#
+    assert merged_settings("[]", ours).is_none()
+    assert merged_settings("{", ours).is_none()
+}
+
+test "settings that come over stdin are noticed" {
+    assert sends_settings_later(["--initialize-fields=settings"])
+    assert sends_settings_later(["--initialize-fields=hooks,settings"])
+    assert !sends_settings_later(["--initialize-fields=hooks", "--settings", "{}"])
+}
+
+test "a caller that asks for its own servers only is respected" {
+    assert is_strict_mcp(["--strict-mcp-config", "-p"])
+    assert !is_strict_mcp(["--", "--strict-mcp-config"])
 }
 
 test "the user's arguments come last and unchanged" {

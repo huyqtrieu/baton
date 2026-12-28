@@ -99,7 +99,15 @@ fails { StoreError, AccountError, VaultError, McpError, std.sys.IoError, std.Mal
     if refused_env(base) is .Some(name) {
         return refuse("Không mở Claude: biến $name đang được đặt và có thể gửi token đi nơi khác. Hãy bỏ biến này rồi thử lại")
     }
-    if has_settings_flag(args) { return refuse("Không mở Claude: baton cần dùng --settings. Hãy đưa nội dung đó vào .claude/settings.local.json") }
+    if sends_settings_later(args) { return refuse("Không mở Claude: chương trình này truyền cài đặt theo cách mới mà Baton chưa hỗ trợ. Trong Orca, hãy để trống ô Command của Claude Code") }
+    let taken = take_settings(args)
+    let theirs: Option<str> = .None
+    for value in taken.values {
+        // Claude reads the last one, so only that one counts here too.
+        theirs = settings_text(value)
+        if theirs.is_none() { return refuse("Không mở Claude: không đọc được nội dung của --settings") }
+    }
+    if theirs is .Some(text) && override_in(text) is .Some(key) { return refuse("Không mở Claude: --settings có $key, sẽ ghi đè account của baton") }
     let cwd = std.sys.Fs.resolve(".")?
     let paths = settings_paths(config_dir()?, cwd)
     if credential_override(paths) is .Some(found) {
@@ -117,6 +125,8 @@ fails { StoreError, AccountError, VaultError, McpError, std.sys.IoError, std.Mal
         _ => ?
     }
     let s = Session { id: new_id()?, pid: std.sys.Process.pid().to_u64(), cwd: cwd.clone(), account: a.id.clone() }
+    let mode = terminal_mode()
+    s.headless = mode.is_none() || is_print(args)
     if a.kind == "login" && who is .Plan { email } { s.login = email.clone() }
     let temporary = active_override(c, load_overrides()?, now_ms() / 1000)
     if temporary is .Some(o) {
@@ -125,19 +135,26 @@ fails { StoreError, AccountError, VaultError, McpError, std.sys.IoError, std.Mal
     }
     let env = child_env(base, a, secret, s)?
     let self_path = std.sys.Fs.resolve(std.sys.Process.self_path()?)?
-    let mcp = mcp_for(cwd, self_path)?
-    let plan = LaunchPlan { user: args.clone(), injected: [], settings: settings_json(self_path) }
+    let mcp: Option<McpLaunch> = if is_strict_mcp(args) { .None } else { mcp_for(cwd, self_path)? }
+    let plan = LaunchPlan { user: taken.rest.clone(), injected: [], settings: settings_json(self_path) }
     if mcp is .Some(m) {
         plan.injected = m.args.clone()
         plan.settings = with_fields(plan.settings, m.fields)
     }
-    std.sys.Stdio.eprintln("Account: ${a.name}")
-    if temporary is .Some(o) { std.sys.Stdio.eprintln(fallback_text(c, o)) }
-    if mcp is .Some(m) { std.sys.Stdio.eprintln(m.note) }
-    if hooks_disabled(paths) { std.sys.Stdio.eprintln("Không theo dõi được quota vì hook đang tắt") }
+    if theirs is .Some(text) {
+        let .Some(both) = merged_settings(text, plan.settings) else { return refuse("Không mở Claude: nội dung của --settings không phải JSON") }
+        plan.settings = both
+        if status_line_in(text) is .Some(command) { env = std.sys.EnvMap.set(move env, STATUS_LINE_VAR, command)? }
+    }
+    // Another program may take what is written here for an error of Claude.
+    if mode.is_some() {
+        std.sys.Stdio.eprintln("Account: ${a.name}")
+        if temporary is .Some(o) { std.sys.Stdio.eprintln(fallback_text(c, o)) }
+        if mcp is .Some(m) { std.sys.Stdio.eprintln(m.note) }
+        if hooks_disabled(paths) { std.sys.Stdio.eprintln("Không theo dõi được quota vì hook đang tắt") }
+    }
     put_session(s)?
     defer remove_session(s.id) ?? ()
-    let mode = terminal_mode()
     let code = try { supervise(first_args(plan), env, s)? } catch {
         std.sys.IoError { kind: .NotFound, .. } => {
             std.sys.Stdio.eprintln("Không tìm thấy lệnh claude")

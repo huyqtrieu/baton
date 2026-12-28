@@ -80,6 +80,8 @@ struct StatusView {
     logins: Vec<LoginView>
     mcp: McpView
     shell: str
+    /// The path to give to programs such as Orca as their Claude Code command; empty before it is installed.
+    claude_command: str
     events: Vec<Event>
     state_dir: str
 }
@@ -115,6 +117,6 @@ pub fn status_json(now_ms: i64) -> str needs { std.sys.Fs, std.sys.Env } fails {
     if active_override(c, load_overrides()?, now_ms / 1000) is .Some(o) { fallback = .Some(FallbackView { to: o.to.clone(), until: o.until }) }
     std.json.encode(StatusView {
         version: 1, active: c.active.clone(), backup_key: c.backup_key.clone(), threshold_left: c.threshold_left, auto_left: c.auto_left,
-        auto_switch: c.auto_switch, refresh_min: c.refresh_min, fallback, paused_claude, accounts, sessions, logins, mcp: mcp_view()?, shell: shell_state()?, events: events(STATUS_EVENTS)?, state_dir: home_path(".local/state/baton")?
+        auto_switch: c.auto_switch, refresh_min: c.refresh_min, fallback, paused_claude, accounts, sessions, logins, mcp: mcp_view()?, shell: shell_state()?, claude_command: wrapper_path()?, events: events(STATUS_EVENTS)?, state_dir: home_path(".local/state/baton")?
     })
 }
