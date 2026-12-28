@@ -54,6 +54,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Closes the windows and leaves the menu bar item.
     func hideToMenuBar() {
         NotificationCenter.default.post(name: Self.willHide, object: nil)
+        // The question about paying asked from the menu bar panel; leaving it open counts as no.
+        if NSApp.modalWindow != nil { NSApp.abortModal() }
         Task {
             // The sheets close with an animation; one that does not close is taken off.
             for _ in 0..<20 where windows.contains(where: { $0.attachedSheet != nil }) { try? await Task.sleep(for: .milliseconds(50)) }

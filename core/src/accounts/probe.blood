@@ -121,9 +121,12 @@ fails { StoreError, VaultError, std.sys.IoError, std.Malformed } {
 pub fn probe_account(a: Account) -> ProbeVerdict
 needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, Vault }
 fails { StoreError, VaultError, std.sys.IoError, std.Malformed } {
+    let who: SignIn = if a.kind == "login" { notice_claude_sign_in(TOOL_LIMIT_NS)? } else { .Missing }
     let asked = ask_as(a, tiny_question())?
     let v = asked.verdict.clone()
-    if a.kind != "api_key" && parse_limit_event(asked.out, now_ms()) is .Some(q) { save_quota(a.id, q)? }
+    if a.kind != "api_key" && parse_limit_event(asked.out, now_ms()) is .Some(q) {
+        if a.kind == "login" { let _ = save_main_quota(q, who)? } else { save_quota(a.id, q)? }
+    }
     if !v.blame.is_empty() { judge(a.id, false, v.blame)? }
     if v.works {
         // `claude -p` uses a key without asking, but a session asks first. So a key is proven only by

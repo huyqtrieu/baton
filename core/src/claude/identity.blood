@@ -23,29 +23,59 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { StoreError, std.sys.I
 }
 
 /// Notices that another account signed in to Claude Code. The numbers of the earlier one move to its
-/// own row, so that they are never shown, or acted on, as those of the new one.
+/// own row, so that they are never shown, or acted on, as those of the new one. All of it happens under
+/// one lock, together with the checks in `save_quota_if`.
 fn follow_claude_sign_in(answer: SignIn, now_ms: i64)
 needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
     let email = if answer is .Plan { email: found } { found.clone() } else { "" }
     if answer == .Broken || answer == .Missing { return }
-    let all = load_logins()?
-    let old = current_email(all, TOOL_CLAUDE)
-    // Before the very first answer there is no row, and the numbers are most likely those of `email`.
-    let is_first = !all.any { l => l.tool == TOOL_CLAUDE && l.current }
-    if old != email && !is_first {
-        if !old.is_empty() && load_quota("main")? is .Some(q) {
-            change_logins() { all => after_limits(all, TOOL_CLAUDE, old, limits_of(q), q.updated_ms) }?
+    locked() {
+        let all = load_logins()?
+        let next = all.clone()
+        let old = current_email(all, TOOL_CLAUDE)
+        // Before the very first answer there is no row, and the numbers are most likely those of `email`.
+        let is_first = !all.any { l => l.tool == TOOL_CLAUDE && l.current }
+        if old != email && !is_first {
+            if !old.is_empty() && load_quota("main")? is .Some(q) { next = after_limits(next, TOOL_CLAUDE, old, limits_of(q), q.updated_ms) }
+            forget_measured("main")?
+            // The new `choice_rev` voids an offer that is still open for the earlier account.
+            change_config { mut c =>
+                c.choice_rev += 1
+                for a in mut c.accounts {
+                    if a.id == "main" { a.error = "" }
+                }
+            }?
+            append_event(Event { at_ms: now_ms, kind: "login", to: "main" })?
         }
-        remove_quota("main")?
-        // The new `choice_rev` voids an offer that is still open for the earlier account.
-        update_config { mut c =>
-            c.choice_rev += 1
-            for a in mut c.accounts {
-                if a.id == "main" { a.error = "" }
-            }
-        }?
-        drop_overrides_from("main")?
-        log_event(Event { at_ms: now_ms, kind: "login", to: "main" })?
-    }
-    change_logins() { all => after_sign_in(all, TOOL_CLAUDE, answer) }?
+        next = after_sign_in(next, TOOL_CLAUDE, answer)
+        if next != all { save_text(state_path("logins.json")?, std.json.encode(next))? }
+    }?
+}
+
+/// Asks who is signed in and follows the answer. A terminal that points Claude at another directory
+/// has a sign-in of its own, which says nothing about the main account that Baton already knows.
+fn notice_claude_sign_in(limit_ns: u64) -> SignIn
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process } fails { StoreError } {
+    let asked: Option<SignIn> = try ask_claude_sign_in(limit_ns)
+    let who: SignIn = asked ?? .Broken
+    let elsewhere = std.sys.Env.var_non_empty("CLAUDE_CONFIG_DIR").is_some()
+    if !elsewhere || current_email(load_logins()?, TOOL_CLAUDE).is_empty() { follow_claude_sign_in(who, now_ms())? }
+    who
+}
+
+/// Whether numbers of the main account are surely those of `before`, asked again afterwards. `known` is
+/// the email on record. An old Claude that never says who is signed in gives numbers too, as long as
+/// nobody was ever known.
+fn is_same_owner(before: SignIn, after: SignIn, known: str) -> bool {
+    if before != after { return false }
+    if before is .Plan { email } { return email == known }
+    before == .Broken && known.is_empty()
+}
+
+/// Stores numbers of the main account that were read after `before` was the answer about its owner.
+/// False, and nothing stored, when they may belong to someone else.
+fn save_main_quota(q: Quota, before: SignIn) -> bool
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process } fails { StoreError } {
+    let again: Option<SignIn> = try ask_claude_sign_in(TOOL_LIMIT_NS)
+    save_quota_if("main", q) { is_same_owner(before, again ?? .Broken, current_email(load_logins()?, TOOL_CLAUDE)) }?
 }

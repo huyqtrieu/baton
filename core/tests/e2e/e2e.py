@@ -1,5 +1,5 @@
 """End-to-end tests: the real baton binary in a real terminal, with fake helpers."""
-import hashlib, json, os, pty, re, select, shutil, signal, stat, subprocess, sys, tempfile, termios, time
+import hashlib, json, os, pty, re, select, shutil, signal, stat, subprocess, sys, tempfile, termios, threading, time
 
 ROOT = sys.argv[1]
 ONLY = sys.argv[2] if len(sys.argv) > 2 else ""
@@ -612,6 +612,99 @@ def numbers_never_mix_through_a_signed_out_state(b):
     assert b.finish(t) == 0
 
 
+def a_sign_in_during_the_dialog_is_noticed_without_a_refresh(b):
+    t, line = ready_for_auto(b)
+    hook(b, line, "statusLine", low(4), env={"FAKE_ANSWER": "timeout", "FAKE_DELAY": "1"})
+    until(lambda: any("display dialog" in l for l in asked(b)), "the dialog")
+    signed_in(b, "b@x.io")
+    time.sleep(2.5)
+    assert overrides(b) == [], "the new account's sessions would cost money"
+    assert b.finish(t) == 0
+
+
+def a_fallback_ends_when_another_account_signs_in(b):
+    t, line = ready_for_auto(b)
+    hook(b, line, "statusLine", low(4), env={"FAKE_ANSWER": "now"})
+    until(lambda: overrides(b), "the override")
+    signed_in(b, "b@x.io")
+    new = b.term("run")
+    assert " cred= none " in b.started(new, 3), "the earlier account's fallback was used"
+    b.write(b.exit, "0")
+    assert new.wait() == 0 and t.wait() == 0
+
+
+def a_session_of_an_unknown_account_writes_no_number(b):
+    b.call("refresh")
+    signed_in(b, "hang")
+    t = b.term("run")
+    line = b.started(t, 2)
+    signed_in(b, "b@x.io")
+    b.call("refresh", env={"FAKE_USED": "10"})
+    hook(b, line, "statusLine", low(4), env={"FAKE_ANSWER": "now"})
+    assert main_left(b) == 90
+    assert b.finish(t) == 0
+
+
+def sessions_alone_keep_two_accounts_apart(b):
+    first = b.term("run")
+    old = b.started(first)
+    signed_in(b, "b@x.io")
+    second = b.term("run")
+    new = b.started(second, 2)
+    hook(b, new, "statusLine", low(90))
+    hook(b, old, "statusLine", low(4), env={"FAKE_ANSWER": "now"})
+    assert main_left(b) == 90
+    b.write(b.exit, "0")
+    assert first.wait() == 0 and second.wait() == 0
+
+
+def a_test_of_the_main_account_knows_whose_number_it_is(b):
+    b.call("refresh")
+    signed_in(b, "b@x.io")
+    b.call("account", "test", "main")
+    assert main_left(b) == 60
+    rows = {l["email"]: l["limits"][0]["left"] for l in json.loads(b.call("status", "--json"))["logins"] if l["tool"] == "claude" and l["limits"]}
+    assert rows == {"main@x.io": 70}, rows
+
+
+def a_switch_wins_over_status_lines_in_flight(b):
+    b.call("refresh")
+    t = b.term("run")
+    line = b.started(t, 2)
+    busy = [True]
+
+    def send():
+        while busy[0]:
+            hook(b, line, "statusLine", low(44))
+    senders = [threading.Thread(target=send) for _ in range(3)]
+    for s in senders:
+        s.start()
+    try:
+        for _ in range(8):
+            signed_in(b, "main@x.io")
+            b.call("refresh")
+            signed_in(b, "b@x.io")
+            b.call("refresh", "--now", env={"FAKE_USED": "10"})
+            time.sleep(0.1)
+            assert main_left(b) == 90, "a status line of the earlier account got through"
+    finally:
+        busy[0] = False
+        for s in senders:
+            s.join()
+    assert b.finish(t) == 0
+
+
+def a_replaced_token_starts_without_numbers(b):
+    b.add("Work", "token", TOKEN)
+    b.call("account", "test", "Work")
+    r = subprocess.run([BATON, "account", "token", "Work", "--stdin"], input="sk-ant-oat01-CANARYnew123", capture_output=True, text=True, env=b.env)
+    assert r.returncode == 0, r
+    assert "quota" not in json.loads(b.call("status", "--json"))["accounts"][1]
+    count = len([l for l in b.lines() if "Reply with only" in l])
+    b.call("refresh", "--now")
+    assert len([l for l in b.lines() if "Reply with only" in l]) == count, "a token without a window of its own was asked"
+
+
 def an_unreadable_sign_in_saves_no_number(b):
     b.call("refresh")
     signed_in(b, "broken")
@@ -665,6 +758,12 @@ def a_tool_only_the_shell_knows_is_found_and_stays(b):
     while t.poll() is None:
         t.pump(0.005)
         assert codex() == [("c@x.io", True)], "codex vanished during a refresh"
+    # The kept PATH is too old and the shell hangs this once.
+    kept = b.home + "/.local/state/baton/shell_path.json"
+    b.write(kept, json.dumps(dict(json.load(open(kept)), at_ms=0)))
+    b.write(b.home + "/.zshrc", "sleep 30\n")
+    b.term("refresh", env=env).wait(20)
+    assert codex() == [("c@x.io", True)], "a slow shell signed codex out"
 
 
 def the_connection_can_be_tested(b):
@@ -730,6 +829,9 @@ CASES = [token_account_and_exit_code, main_account_and_api_key, interrupt_reache
          a_choice_during_the_dialog_wins, an_api_session_is_reminded_after_reset, an_untested_claude_pauses_auto,
          the_connection_can_be_tested, quota_can_be_refreshed, other_tools_are_watched, another_claude_sign_in_is_noticed,
          a_sign_in_during_the_dialog_spends_nothing, numbers_never_mix_through_a_signed_out_state, an_unreadable_sign_in_saves_no_number,
+         a_sign_in_during_the_dialog_is_noticed_without_a_refresh, a_fallback_ends_when_another_account_signs_in,
+         a_session_of_an_unknown_account_writes_no_number, sessions_alone_keep_two_accounts_apart,
+         a_test_of_the_main_account_knows_whose_number_it_is, a_switch_wins_over_status_lines_in_flight, a_replaced_token_starts_without_numbers,
          a_claude_that_never_tells_who_is_signed_in_still_has_quota, a_refused_sign_in_recovers_by_itself,
          a_slow_sign_in_answer_does_not_hold_up_claude, a_tool_only_the_shell_knows_is_found_and_stays, a_test_of_a_replaced_token_proves_nothing,
          a_missing_claude_is_named]

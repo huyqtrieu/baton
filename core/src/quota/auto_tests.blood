@@ -130,7 +130,7 @@ test "accepting a claude version ends the pause for that version only" {
 test "the offer says what it costs and until when" {
     provide { AutoFake, std.sys.Env.Fixed(notify_home()?) } {
         auto_seed(4)?
-        offer_new_sessions(auto_offer())?
+        offer_new_sessions(auto_offer()) { true }?
         let want: Vec<str> = ["Dùng Tên k1 cho phiên mới?|Account chính còn 4%. Phiên mới sẽ tính tiền API đến 14:40. Phiên đang chạy không đổi.|Đồng ý|30"]
         assert captured(ASKED) == want
     }
@@ -141,7 +141,7 @@ test "agreeing or saying nothing uses the key for new sessions" {
         provide { AutoFake, std.sys.Env.Fixed(notify_home()?) } {
             auto_seed(4)?
             capture_reply(reply)?
-            offer_new_sessions(auto_offer())?
+            offer_new_sessions(auto_offer()) { true }?
             assert effective_account(load_config()?, load_overrides()?, 0) == "k1"
             assert effective_account(load_config()?, load_overrides()?, OFFER_UNTIL) == "main"
             let last = events(1)?[0].clone()
@@ -156,11 +156,10 @@ test "cancel declines until reset" {
     provide { AutoFake, std.sys.Env.Fixed(notify_home()?) } {
         auto_seed(4)?
         capture_reply("cancel")?
-        offer_new_sessions(auto_offer())?
+        offer_new_sessions(auto_offer()) { true }?
         assert load_overrides()?.is_empty()
-        assert is_declined("main", OFFER_UNTIL)?
         capture_reply("now")?
-        offer_new_sessions(auto_offer())?
+        offer_new_sessions(auto_offer()) { true }?
         assert load_overrides()?.is_empty()
         assert captured(ASKED).len() == 1
     }
@@ -170,14 +169,14 @@ test "the offer is made once per reset" {
     provide { AutoFake, std.sys.Env.Fixed(notify_home()?) } {
         auto_seed(4)?
         assert pending_offer("main", auto_quota(4), TESTED_CLAUDE, 0)? == .Some(auto_offer())
-        offer_new_sessions(auto_offer())?
+        offer_new_sessions(auto_offer()) { true }?
         assert pending_offer("main", auto_quota(4), TESTED_CLAUDE, 0)?.is_none()
-        offer_new_sessions(auto_offer())?
+        offer_new_sessions(auto_offer()) { true }?
         assert captured(ASKED).len() == 1
         let later = OFFER_UNTIL + 18_000
         let next = Quota { five_hour: .Some(Window { left: 1, resets_at: later }), seven_day: .None, updated_ms: 0 }
         assert pending_offer("main", next, TESTED_CLAUDE, OFFER_UNTIL)?.is_some()
-        offer_new_sessions(Override { until: later, ..auto_offer() })?
+        offer_new_sessions(Override { until: later, ..auto_offer() }) { true }?
         assert captured(ASKED).len() == 2
     }
 }
@@ -185,7 +184,7 @@ test "the offer is made once per reset" {
 test "choosing an account while the offer is open wins" {
     provide { std.sys.MemFs, std.sys.Clock.Test, std.sys.Env.Fixed(notify_home()?), Notify.UserChooses } {
         auto_seed(4)?
-        offer_new_sessions(auto_offer())?
+        offer_new_sessions(auto_offer()) { true }?
         assert load_overrides()?.is_empty()
         assert events(1)?[0].cause == "user"
     }
@@ -194,7 +193,7 @@ test "choosing an account while the offer is open wins" {
 test "stopping the fallback while the offer is open wins" {
     provide { std.sys.MemFs, std.sys.Clock.Test, std.sys.Env.Fixed(notify_home()?), Notify.UserStops } {
         auto_seed(4)?
-        offer_new_sessions(auto_offer())?
+        offer_new_sessions(auto_offer()) { true }?
         assert load_overrides()?.is_empty()
         assert load_config()?.auto_switch
     }
@@ -203,7 +202,16 @@ test "stopping the fallback while the offer is open wins" {
 test "an answer after the reset spends nothing" {
     provide { std.sys.MemFs, std.sys.Clock.Test, std.sys.Env.Fixed(notify_home()?), Notify.Slow } {
         auto_seed(4)?
-        offer_new_sessions(auto_offer())?
+        offer_new_sessions(auto_offer()) { true }?
+        assert load_overrides()?.is_empty()
+    }
+}
+
+test "an offer whose account is gone by the time of the answer spends nothing" {
+    provide { AutoFake, std.sys.Env.Fixed(notify_home()?) } {
+        auto_seed(4)?
+        capture_reply("now")?
+        offer_new_sessions(auto_offer()) { false }?
         assert load_overrides()?.is_empty()
     }
 }
@@ -211,10 +219,10 @@ test "an answer after the reset spends nothing" {
 test "an offer that no longer fits is not shown" {
     provide { AutoFake, std.sys.Env.Fixed(notify_home()?) } {
         auto_seed(4)?
-        offer_new_sessions(Override { to: "t1", ..auto_offer() })?
-        offer_new_sessions(Override { from: "t1", ..auto_offer() })?
+        offer_new_sessions(Override { to: "t1", ..auto_offer() }) { true }?
+        offer_new_sessions(Override { from: "t1", ..auto_offer() }) { true }?
         update_config { mut c => c.auto_switch = false }?
-        offer_new_sessions(auto_offer())?
+        offer_new_sessions(auto_offer()) { true }?
         assert captured(ASKED).is_empty()
     }
 }

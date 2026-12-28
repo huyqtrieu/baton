@@ -3,6 +3,8 @@ namespace baton
 const MAX_REFRESH_MIN: u64 = 60
 /// The app's clock is not exact, so a number this close to its age limit counts as old.
 const EARLY_MS: i64 = 30_000
+/// A question sent just before a window resets could arrive after it and start the next one.
+const ANSWER_S: i64 = 120
 
 /// Sets the minutes between two looks at the quota, 0 for never. False when `n` is too big.
 pub fn set_refresh(n: u64) -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
@@ -23,15 +25,8 @@ fn is_refresh_due(a: Account, stored: Option<Quota>, minutes: u64, now_ms: i64, 
     if a.kind == "api_key" { return false }
     if a.kind == "token" && !a.error.is_empty() && !now { return false }
     let .Some(q) = stored else { return a.kind == "login" }
-    if a.kind == "token" && Quota.live(q, now_ms / 1000).five_hour.is_none() { return false }
+    if a.kind == "token" && Quota.live(q, now_ms / 1000 + ANSWER_S).five_hour.is_none() { return false }
     is_old(q.updated_ms, minutes, now_ms, now)
-}
-
-/// Whether the numbers of the main account are surely those of `before`, asked again afterwards. An old
-/// Claude that never says who is signed in gives numbers too, as long as nobody was ever known.
-fn is_same_owner(before: SignIn, after: SignIn, known: str) -> bool {
-    if before != after { return false }
-    before is .Plan { .. } || (before == .Broken && known.is_empty())
 }
 
 /// An account whose quota was just read is not refused any more. Other problems stay.
@@ -51,21 +46,15 @@ pub fn refresh_quota(now: bool) -> u64
 needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, Vault, Notify }
 fails { StoreError, std.sys.IoError, std.Malformed } {
     let c = load_config()?
-    let asked: Option<SignIn> = try ask_claude_sign_in(TOOL_LIMIT_NS)
-    let who: SignIn = asked ?? .Broken
-    follow_claude_sign_in(who, now_ms())?
+    let who = notice_claude_sign_in(TOOL_LIMIT_NS)?
     let read: u64 = 0
     for a in c.accounts {
         if !is_refresh_due(a, load_quota(a.id)?, c.refresh_min, now_ms(), now) { continue }
         let found: Option<Option<Quota>> = try ask_quota(a)
         // One account that can not be asked must not keep the others from being read.
         let .Some(.Some(q)) = found else { continue }
-        if a.kind == "login" {
-            // Another account may have signed in while Claude was answering.
-            let again: Option<SignIn> = try ask_claude_sign_in(TOOL_LIMIT_NS)
-            if !is_same_owner(who, again ?? .Broken, current_email(load_logins()?, TOOL_CLAUDE)) { continue }
-        }
-        save_quota(a.id, q)?
+        // Another account may have signed in while Claude was answering.
+        if a.kind == "login" { if !save_main_quota(q, who)? { continue } } else { save_quota(a.id, q)? }
         clear_refusal(a.id)?
         warn_low(a, q, now_ms())?
         read += 1

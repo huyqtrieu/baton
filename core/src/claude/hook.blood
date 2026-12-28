@@ -82,15 +82,15 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
         if quota.is_some() { s.saw_limits = true }
         s.last_hook_ms = now_ms
     })?
-    if known.is_none() { return .None }
     let .Some(q) = quota else { return .None }
     if is_api_key(h.account)? {
         // An API key has no plan limits: Claude is running on another sign-in.
         judge(h.account, false, KEY_UNUSED)?
         return .None
     }
-    if known is .Some(s) && !speaks_for(s)? { return .None }
-    save_quota(h.account, q)?
+    let .Some(s) = known else { return .None }
+    let saved = save_quota_if(h.account, q) { speaks_for(s)? }?
+    if !saved { return .None }
     .Some(q)
 }
 
@@ -225,15 +225,30 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, Notify } fails 
     if pending_offer(h.account, q, version, now_ms / 1000)?.is_some() { spawn_offer() ?? () }
 }
 
+/// Whether the account that ran low is still the one new sessions would use. Asked after the dialog,
+/// because saying nothing there spends money; when Claude does not answer, nothing is spent.
+fn is_offer_valid(h: HookFrom) -> bool
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process } fails { StoreError } {
+    if h.account != "main" { return true }
+    let who = notice_claude_sign_in(TOOL_LIMIT_NS)?
+    let all = load_logins()?
+    if who == .Broken || who == .Missing { return current_email(all, TOOL_CLAUDE).is_empty() }
+    for s in load_sessions()? {
+        if s.id == h.session { return speaks_for(s)? }
+    }
+    // The session has ended meanwhile, and `choice_rev` still tells of another sign-in.
+    true
+}
+
 /// `baton hook offer`: checks again, then asks.
 fn offer(h: HookFrom, now_ms: i64)
-needs { std.sys.Fs, std.sys.Env, std.sys.Clock, Notify } fails { StoreError } {
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, Notify } fails { StoreError } {
     let version = ""
     for s in load_sessions()? {
         if s.id == h.session { version = s.claude_version.clone() }
     }
     let .Some(q) = load_quota(h.account)? else { return }
-    if pending_offer(h.account, q, version, now_ms / 1000)? is .Some(o) { offer_new_sessions(o)? }
+    if pending_offer(h.account, q, version, now_ms / 1000)? is .Some(o) { offer_new_sessions(o) { is_offer_valid(h)? }? }
 }
 
 fn record(event: str, h: HookFrom, input: str)

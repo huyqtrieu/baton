@@ -86,7 +86,8 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, Notify } fails 
     let no_agy: Option<bool> = try refresh_agy(env, minutes, now, false)
     let no_codex: Option<bool> = try refresh_codex(env, false)
     if no_agy != .Some(true) && no_codex != .Some(true) { return }
-    let path = shell_path()?
+    // Without an answer nobody knows whether the tool is gone, so its row stays as it is.
+    let .Some(path) = shell_path()? else { return }
     // An empty part of PATH would mean the current directory.
     let wider = if path.is_empty() { env.clone() } else { std.sys.EnvMap.set(env.clone(), "PATH", "${wide_path()?}:$path")? }
     if no_agy == .Some(true) { let _: Option<bool> = try refresh_agy(wider, minutes, now, true) }

@@ -108,9 +108,10 @@ fn account_with(c: Config, id: str) -> Option<Account> {
 fn unix_s() -> i64 needs { std.sys.Clock } { std.time.wall_ns() / 1_000_000_000 }
 
 /// Asks once per reset whether new sessions may use the API key, and waits for the answer.
-/// Silence is consent, because the user turned this on; a choice made meanwhile always wins.
-pub fn offer_new_sessions(o: Override)
-needs { std.sys.Fs, std.sys.Env, std.sys.Clock, Notify } fails { StoreError } {
+/// Silence is consent, because the user turned this on; a choice made meanwhile always wins, and
+/// `is_valid` has the last word after the answer.
+pub fn offer_new_sessions(o: Override, is_valid: () -> bool from { is_valid } fails E)
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, Notify } fails { StoreError, E } {
     let c = load_config()?
     if !c.auto_switch || c.active != o.from { return }
     let .Some(from) = account_with(c, o.from) else { return }
@@ -120,11 +121,8 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock, Notify } fails { StoreError } {
     let .Some(w) = Quota.live(q, unix_s()).five_hour else { return }
     if !first_alert(o.from, "offer", o.until)? { return }
     let body = "${from.name} còn ${w.left}%. Phiên mới sẽ tính tiền API đến ${clock_text(o.until)}. Phiên đang chạy không đổi."
-    if Notify.ask("Dùng ${key.name} cho phiên mới?", body, "Đồng ý", OFFER_SECONDS) == .Cancel {
-        decline(o.from, o.until)?
-        return
-    }
-    if o.until <= unix_s() || !put_override_if(o, c.choice_rev)? { return }
+    if Notify.ask("Dùng ${key.name} cho phiên mới?", body, "Đồng ý", OFFER_SECONDS) == .Cancel { return }
+    if !is_valid()? || o.until <= unix_s() || !put_override_if(o, c.choice_rev)? { return }
     log_event(Event { at_ms: unix_s() * 1000, kind: "use", from: o.from.clone(), to: o.to.clone(), cause: "auto" })?
 }
 

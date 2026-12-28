@@ -87,17 +87,23 @@ fn ask_shell(shell: str) -> str needs { std.sys.Process, std.sys.Clock } fails {
 }
 
 /// The PATH of the user's own shell, for a tool that only their shell setup knows, such as one under
-/// nvm. Starting that shell is slow, so the answer is kept for a day, and a failure for an hour.
-fn shell_path() -> str
+/// nvm. Starting that shell is slow, so the answer is kept for a day. A shell that gives none is tried
+/// again after an hour, and until then the last good answer stays. `.None` when there never was one.
+fn shell_path() -> Option<str>
 needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } fails { StoreError } {
-    let file = state_path("shell_path.json")?
-    if read_state<ShellPath>(file) is .Some(known) {
-        let keep = if known.path.is_empty() { SHELL_RETRY_MS } else { SHELL_PATH_MS }
-        if now_ms() - known.at_ms < keep { return known.path.clone() }
-    }
     let shell = std.sys.Env.var_non_empty("SHELL") ?? "/bin/zsh"
-    let asked: Option<str> = if shell.ends_with("/zsh") || shell.ends_with("/bash") { try ask_shell(shell) } else { .None }
-    let path = asked ?? ""
-    save_text(file, std.json.encode(ShellPath { path: path.clone(), at_ms: now_ms() }))?
-    path
+    // Another shell is not asked, so there is nothing more to find out.
+    if !shell.ends_with("/zsh") && !shell.ends_with("/bash") { return .Some("") }
+    let file = state_path("shell_path.json")?
+    let path = ""
+    if read_state<ShellPath>(file) is .Some(known) {
+        path = known.path.clone()
+        if now_ms() < known.at_ms + SHELL_PATH_MS { return if path.is_empty() { .None } else { .Some(path) } }
+    }
+    let asked: Option<str> = try ask_shell(shell)
+    let found = asked ?? ""
+    let at_ms = if found.is_empty() { now_ms() - SHELL_PATH_MS + SHELL_RETRY_MS } else { now_ms() }
+    if !found.is_empty() { path = found }
+    save_text(file, std.json.encode(ShellPath { path: path.clone(), at_ms }))?
+    if path.is_empty() { .None } else { .Some(path) }
 }

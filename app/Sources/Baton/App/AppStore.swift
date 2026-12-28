@@ -37,6 +37,8 @@ final class AppStore {
 
     func isRunning(_ request: Request) -> Bool { running.contains(request) }
     func dismissActionError() { actionError = nil }
+    /// For a failure whose own form is gone.
+    func show(problem: String) { actionError = problem }
 
     /// Reloads on every change until cancelled, and listens again if the core stops telling.
     func follow() async {

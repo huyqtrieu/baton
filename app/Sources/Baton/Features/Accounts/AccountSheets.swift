@@ -20,9 +20,13 @@ struct AccountSheetView: View {
 
     @State private var form = AccountForm()
     @State private var problem: String?
+    @State private var presence = Presence()
     @FocusState private var focus: Field?
 
     private enum Field { case name, secret }
+
+    /// A class, because a request that is still running looks at it after the sheet has closed.
+    private final class Presence { var isOver = false }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -68,7 +72,10 @@ struct AccountSheetView: View {
             }
         }
         .onDisappear { form.secret = "" }
-        .onReceive(NotificationCenter.default.publisher(for: AppDelegate.willHide)) { _ in form.secret = "" }
+        .onReceive(NotificationCenter.default.publisher(for: AppDelegate.willHide)) { _ in
+            form.secret = ""
+            presence.isOver = true
+        }
     }
 
     @ViewBuilder private var addFields: some View {
@@ -161,15 +168,19 @@ struct AccountSheetView: View {
         problem = nil
         let secret = form.takeSecret()
         Task {
+            let failure: String?
             switch sheet {
             case .add:
-                problem = await store.add(name: form.cleanName, kind: form.kind, secret: secret, created: form.creationDate)
+                failure = await store.add(name: form.cleanName, kind: form.kind, secret: secret, created: form.creationDate)
             case .replace(let account):
-                problem = await store.replaceSecret(of: account.id, with: secret)
+                failure = await store.replaceSecret(of: account.id, with: secret)
             case .rename(let account):
-                problem = await store.rename(account.id, to: form.cleanName)
+                failure = await store.rename(account.id, to: form.cleanName)
             }
-            if problem == nil {
+            problem = failure
+            if presence.isOver {
+                if let problem = failure { store.show(problem: problem) }
+            } else if failure == nil {
                 dismiss()
             } else if case .rename = sheet {
                 focus = .name

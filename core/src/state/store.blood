@@ -108,16 +108,20 @@ pub fn load_config() -> Config needs { std.sys.Fs, std.sys.Env } fails { StoreEr
     try { std.json.decode<Config>(text)? } catch { std.json.Bad { .. } => fail StoreError.Corrupt { path } }
 }
 
+/// Reads, changes and writes the config. Only for a caller that holds the lock.
+fn change_config(f: (mut Config) -> () from { f } fails E)
+needs { std.sys.Fs, std.sys.Env } fails { StoreError, E } {
+    let c = load_config()?
+    let path = config_path()?
+    if c.version > CONFIG_VERSION { fail StoreError.TooNew { path, found: c.version } }
+    f(mut c)?
+    save_text(path, std.json.encode(c))?
+}
+
 /// Reads, changes and writes the config under the lock. Nothing is written when `f` fails.
 pub fn update_config(f: (mut Config) -> () from { f } fails E)
 needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError, E } {
-    locked() {
-        let c = load_config()?
-        let path = config_path()?
-        if c.version > CONFIG_VERSION { fail StoreError.TooNew { path, found: c.version } }
-        f(mut c)?
-        save_text(path, std.json.encode(c))?
-    }?
+    locked() { change_config(f)? }?
 }
 
 pub fn load_sessions() -> Vec<Session> needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
@@ -180,33 +184,32 @@ pub fn save_quota(account: str, q: Quota) needs { std.sys.Fs, std.sys.Env, std.s
     locked() { save_text(path, std.json.encode(q))? }?
 }
 
-pub fn remove_quota(account: str) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+/// Stores `q` when `holds` is still true under the lock, so that nothing can change in between.
+/// Answers whether it did.
+fn save_quota_if(account: str, q: Quota, holds: () -> bool from { holds } fails E) -> bool
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError, E } {
     let path = entry_path("quota", account)?
-    locked() { remove_file(path)? }?
+    locked() {
+        if !holds()? { return false }
+        save_text(path, std.json.encode(q))?
+        true
+    }?
 }
 
-pub fn drop_overrides_from(account: str) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
-    let path = state_path("overrides.json")?
-    locked() {
-        let kept: Vec<Override> = []
-        for o in load_overrides()? {
-            if o.from != account { kept.push(o.clone()) }
-        }
-        save_text(path, std.json.encode(kept))?
-    }?
+/// Forgets what was measured and decided for an account that now stands for someone else: its quota,
+/// the overrides away from it and the alerts already given. Only for a caller that holds the lock.
+fn forget_measured(account: str) needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
+    remove_file(entry_path("quota", account)?)?
+    let overrides = load_overrides()?.filter { x => x.from != account }
+    save_text(state_path("overrides.json")?, std.json.encode(overrides))?
+    let path = state_path("alerts.json")?
+    let marks: Vec<Mark> = read_state<Vec<Mark>>(path) ?? []
+    let kept = marks.filter { x => x.account != account }
+    save_text(path, std.json.encode(kept))?
 }
 
 pub fn load_overrides() -> Vec<Override> needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
     read_state<Vec<Override>>(state_path("overrides.json")?) ?? []
-}
-
-/// Replaces the override with the same `from`.
-pub fn put_override(o: Override) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
-    locked() {
-        let all = load_overrides()?.filter { x => x.from != o.from }
-        all.push(o.clone())
-        save_text(state_path("overrides.json")?, std.json.encode(all))?
-    }?
 }
 
 pub fn clear_overrides() needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
@@ -234,17 +237,6 @@ fn mark_once(file: str, m: Mark) -> bool needs { std.sys.Fs, std.sys.Env, std.sy
     }?
 }
 
-/// The user said no to switching away from `account` until `resets_at`.
-pub fn decline(account: str, resets_at: i64) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
-    let _ = mark_once("declined.json", Mark { account: account.clone(), window: "5h", resets_at })?
-}
-
-pub fn is_declined(account: str, resets_at: i64) -> bool
-needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
-    let all: Vec<Mark> = read_state<Vec<Mark>>(state_path("declined.json")?) ?? []
-    has_mark(all, Mark { account: account.clone(), window: "5h", resets_at })
-}
-
 /// True exactly once for each account, window and reset time.
 pub fn first_alert(account: str, window: str, resets_at: i64) -> bool
 needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
@@ -260,14 +252,17 @@ fn history_lines(path: str) -> Vec<str> needs { std.sys.Fs } fails { StoreError 
     (text ?? "").lines()
 }
 
-pub fn log_event(e: Event) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+/// Only for a caller that holds the lock.
+fn append_event(e: Event) needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
     let path = state_path("history.jsonl")?
-    locked() {
-        let lines = history_lines(path)?
-        lines.push(std.json.encode(e))
-        let from = lines.len().saturating_sub(HISTORY_LINES)
-        save_text(path, std.text.join(lines.slice(from, lines.len()), "\n"))?
-    }?
+    let lines = history_lines(path)?
+    lines.push(std.json.encode(e))
+    let from = lines.len().saturating_sub(HISTORY_LINES)
+    save_text(path, std.text.join(lines.slice(from, lines.len()), "\n"))?
+}
+
+pub fn log_event(e: Event) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+    locked() { append_event(e)? }?
 }
 
 /// The latest events, newest first.
@@ -283,8 +278,8 @@ pub fn events(limit: u64) -> Vec<Event> needs { std.sys.Fs, std.sys.Env } fails 
     found
 }
 
-/// Like `put_override`, but only while `choice_rev` is still the user's latest choice. False when
-/// nothing was written.
+/// Replaces the override with the same `from`, but only while `choice_rev` is still the latest one.
+/// False when nothing was written.
 pub fn put_override_if(o: Override, choice_rev: u64) -> bool
 needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
     locked() {

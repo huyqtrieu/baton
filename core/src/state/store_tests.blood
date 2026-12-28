@@ -17,6 +17,11 @@ fn session(id: str, pid: u64) -> Session {
     Session { id: id.clone(), pid, cwd: "/w", account: "main" }
 }
 
+/// Writes an override that no choice can stand in the way of.
+fn put_override(o: Override) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+    let _ = put_override_if(o, load_config()?.choice_rev)?
+}
+
 const CONFIG: str = "/h/.config/baton/config.json"
 
 test "a missing config is the initial config" {
@@ -121,22 +126,11 @@ test "an alert fires once per reset" {
     }
 }
 
-test "a declined switch is remembered until the next reset" {
-    provide { std.sys.MemFs, std.sys.Env.Fixed(home()?), std.sys.Clock.Test } {
-        assert !is_declined("main", 100)?
-        decline("main", 100)?
-        assert is_declined("main", 100)?
-        assert !is_declined("main", 18_100)?
-    }
-}
-
 test "two sources that differ a little about a reset mean the same one" {
     provide { std.sys.MemFs, std.sys.Env.Fixed(home()?), std.sys.Clock.Test } {
         assert first_alert("a", "5h", 1_000)?
         for at in [970i64, 1_001, 1_060] { assert !first_alert("a", "5h", at)? }
         assert was_alerted("a", "5h", 1_060)?
-        decline("a", 1_000)?
-        assert is_declined("a", 970)?
     }
 }
 

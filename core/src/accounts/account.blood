@@ -68,14 +68,19 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock, Vault } fails { StoreError, Acco
     if a.kind == "login" { fail AccountError.IsMain }
     let tail = check_secret(a.kind, secret)?
     Vault.write(a.id, secret)?
-    update_config { mut c =>
-        for x in mut c.accounts {
-            if x.id != a.id { continue }
-            x.tail = tail.clone()
-            x.created_ms = now_ms
-            x.proven = false
-            x.error = ""
-        }
+    locked() {
+        change_config { mut c =>
+            for x in mut c.accounts {
+                if x.id != a.id { continue }
+                x.tail = tail.clone()
+                x.created_ms = now_ms
+                x.proven = false
+                x.error = ""
+            }
+            if c.active == a.id { c.choice_rev += 1 }
+        }?
+        // The new secret may belong to another subscription.
+        forget_measured(a.id)?
     }?
 }
 
