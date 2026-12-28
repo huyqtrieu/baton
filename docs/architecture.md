@@ -23,24 +23,53 @@ Mọi quy tắc nằm trong lõi. App chỉ hiển thị và gọi lõi theo [h�
 4. Status line gửi quota, hook gửi trạng thái bận, rảnh hoặc lỗi. Lõi ghi vào thư mục trạng thái, rồi chạy tiếp status line sẵn có của người dùng.
 5. App thấy file đổi thì gọi lại `baton status --json`.
 
+## Cây thư mục
+
+```text
+core/                   lõi và lệnh baton (Blood)
+├── package.blood
+├── src/
+│   ├── cli/            đọc lệnh, in kết quả
+│   ├── accounts/       account và Keychain
+│   ├── quota/          cảnh báo, API key dự phòng
+│   ├── claude/         mọi thứ chạm vào Claude Code
+│   └── state/          kiểu dữ liệu, đọc và ghi file
+└── tests/e2e/          chạy lệnh thật với claude, security, osascript giả
+app/                    app macOS (SwiftUI)
+├── Sources/BatonKit/   gọi lõi, không có giao diện
+│   ├── Client/         chạy lệnh, theo dõi file
+│   ├── Models/         dữ liệu từ status --json
+│   └── Mock/           lõi giả cho test và xem trước
+├── Sources/Baton/
+│   ├── App/            khởi động, trạng thái chung, cửa sổ chính
+│   ├── Features/       mỗi màn hình một thư mục
+│   ├── Shared/         thành phần nhiều màn hình dùng
+│   └── Preview/        dữ liệu mẫu khi BATON_PREVIEW=1
+└── Tests/
+scripts/                build app, cài đặt, vẽ icon
+docs/
+```
+
+Test của Blood nằm cạnh file nó kiểm tra, tên `*_tests.blood`.
+
 ## Mã nguồn lõi
 
-| File trong `src/` | Trách nhiệm |
-|---|---|
-| `main.blood` | Đọc lệnh, in kết quả, đổi lỗi thành câu dễ hiểu |
-| `model.blood` | Kiểu dữ liệu và quy tắc thuần: quota, ngưỡng, account hiệu lực |
-| `store.blood` | Đọc, ghi và khóa file cấu hình, trạng thái |
-| `vault.blood` | Keychain, qua service `Vault` |
-| `account.blood` | Thêm, đổi tên, thay bí mật, xóa, chọn account |
-| `contract.blood` | Mọi điều Baton giả định về Claude Code |
-| `launch.blood` | Môi trường, tham số, `--settings`, phát hiện cài đặt ghi đè |
-| `supervise.blood` | Chạy và theo dõi tiến trình `claude` |
-| `hook.blood` | Xử lý status line và hook |
-| `auto.blood` | API key dự phòng: khi nào hỏi, dùng đến lúc nào |
-| `notify.blood` | Thông báo và hộp thoại macOS, qua service `Notify` |
-| `probe.blood` | Thử một account bằng một câu ngắn |
-| `status.blood` | Dữ liệu cho `baton status --json` |
-| `shell.blood`, `doctor.blood` | Hàm zsh, tự kiểm tra |
+| Thư mục | File | Trách nhiệm |
+|---|---|---|
+| `cli` | `main` | Đọc lệnh, in kết quả, đổi lỗi thành câu dễ hiểu |
+| | `status` | Dữ liệu cho `baton status --json` |
+| | `shell`, `doctor` | Hàm zsh, tự kiểm tra |
+| `accounts` | `account` | Thêm, đổi tên, thay bí mật, xóa, chọn account |
+| | `vault` | Keychain, qua service `Vault` |
+| | `probe` | Thử một account bằng một câu ngắn |
+| `quota` | `auto` | API key dự phòng: khi nào hỏi, dùng đến lúc nào |
+| | `notify` | Thông báo và hộp thoại macOS, qua service `Notify` |
+| `claude` | `contract` | Mọi điều Baton giả định về Claude Code |
+| | `launch` | Môi trường, tham số, `--settings`, phát hiện cài đặt ghi đè |
+| | `supervise` | Chạy và theo dõi tiến trình `claude` |
+| | `hook` | Xử lý status line và hook |
+| `state` | `model` | Kiểu dữ liệu và quy tắc thuần: quota, ngưỡng, account hiệu lực |
+| | `store` | Đọc, ghi và khóa file cấu hình, trạng thái |
 
 ## Dữ liệu
 

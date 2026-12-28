@@ -5,23 +5,24 @@ export BLOOD
 
 core:
 	mkdir -p bin
-	$(BLOOD) build -o bin/baton
+	cd core && $(BLOOD) build -o ../bin/baton
 
 app: core
-	sh tools/build-app.sh
+	sh scripts/build-app.sh
 
 install: core
-	sh tools/install.sh
+	sh scripts/install.sh
 
 check:
-	$(BLOOD) check
-	-$(BLOOD) lint # known warnings are shown, not fatal
+	cd core && $(BLOOD) check
+	-cd core && $(BLOOD) lint # known warnings are shown, not fatal
 
-# tests/e2e.sh builds bin/baton, which the Swift tests then drive for real.
+# The end-to-end script builds bin/baton, which the Swift tests then drive for real.
 test:
-	$(BLOOD) test
-	sh tests/e2e.sh
-	BATON_BINARY="$(CURDIR)/bin/baton" BATON_FAKE_TOOLS="$(CURDIR)/tests/bin" swift test --package-path app
+	mkdir -p bin
+	cd core && $(BLOOD) test
+	sh core/tests/e2e/run.sh
+	BATON_BINARY="$(CURDIR)/bin/baton" BATON_FAKE_TOOLS="$(CURDIR)/core/tests/e2e/fakes" swift test --package-path app
 
 clean:
 	rm -rf bin app/.build dist/Baton.app

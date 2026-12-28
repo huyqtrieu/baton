@@ -69,13 +69,12 @@ make test       # toàn bộ test: Blood, đầu cuối, Swift
 
 | Thư mục | Nội dung |
 |---|---|
-| `src/` | Lõi và lệnh `baton`, viết bằng Blood. Test nằm cạnh mã, tên `*_tests.blood` |
+| `core/` | Lõi và lệnh `baton`, viết bằng Blood |
 | `app/` | App SwiftUI: `BatonKit` gọi lõi, `Baton` là giao diện |
-| `tests/` | Test đầu cuối với `claude`, `security` và `osascript` giả, HOME tạm |
-| `tools/` | Script build app, cài đặt, vẽ icon |
+| `scripts/` | Script build app, cài đặt, vẽ icon |
 | `docs/` | Tài liệu bên dưới |
 
-- [Kiến trúc](docs/architecture.md): các phần, dữ liệu và những quy tắc phải giữ
+- [Kiến trúc](docs/architecture.md): các phần, cây thư mục, dữ liệu và những quy tắc phải giữ
 - [Hợp đồng giữa app và lõi](docs/app-contract.md)
 - [Kết quả thử với Claude Code](docs/spikes.md)
 - [Hướng phát triển](docs/roadmap.md)

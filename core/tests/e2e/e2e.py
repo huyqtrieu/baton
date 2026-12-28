@@ -68,7 +68,7 @@ class Box:
         self.settings = self.home + "/.claude/settings.json"
         self.write(self.settings, "{}")
         clean = {k: v for k, v in os.environ.items() if not k.startswith(("ANTHROPIC_", "CLAUDE", "BATON_"))}
-        self.env = dict(clean, HOME=self.home, PATH=ROOT + "/tests/bin:" + os.environ["PATH"], TERM="xterm-256color",
+        self.env = dict(clean, HOME=self.home, PATH=ROOT + "/core/tests/e2e/fakes:" + os.environ["PATH"], TERM="xterm-256color",
                         BATON_FAKE_DIR=self.fake, FAKE_LOG=self.log, FAKE_EXIT=self.exit)
         self.shown = b""
 
@@ -304,7 +304,7 @@ def hooks_never_fail(b):
 
 def installed_hooks_survive_an_update(b):
     def install(version):
-        r = subprocess.run(["sh", ROOT + "/tools/install.sh", version], env=b.env, capture_output=True, text=True)
+        r = subprocess.run(["sh", ROOT + "/scripts/install.sh", version], env=b.env, capture_output=True, text=True)
         assert r.returncode == 0, r.stderr
     install("0.0.1")
     link = b.home + "/.local/bin/baton"
@@ -331,7 +331,7 @@ def the_shell_function_routes_commands(b):
         last = b.lines()[-1]
         assert ("--settings" in last) == through, (words, last)
         assert last.endswith(words.strip('"')), (words, last)
-    env["PATH"] = ROOT + "/tests/bin:/usr/bin:/bin"
+    env["PATH"] = ROOT + "/core/tests/e2e/fakes:/usr/bin:/bin"
     r = subprocess.run(["/bin/zsh", "-f", "-c", "source %s/init.zsh; claude hi" % b.fake], env=env, capture_output=True, text=True)
     assert r.returncode == 1 and "Chưa có baton. Dùng tạm: command claude" in r.stderr, r
 
@@ -525,14 +525,14 @@ def the_connection_can_be_tested(b):
     assert "ANTHROPIC_BASE_URL" in out and len(b.lines()) == count, out
     # The app is started by Finder, whose PATH has no claude in it.
     os.makedirs(b.home + "/.local/bin")
-    os.symlink(ROOT + "/tests/bin/claude", b.home + "/.local/bin/claude")
-    os.symlink(ROOT + "/tests/bin/security", b.fake + "/security")
+    os.symlink(ROOT + "/core/tests/e2e/fakes/claude", b.home + "/.local/bin/claude")
+    os.symlink(ROOT + "/core/tests/e2e/fakes/security", b.fake + "/security")
     assert "Work hoạt động" in b.call("account", "test", "Work", env={"PATH": b.fake + ":/usr/bin:/bin"})
     assert b.sessions() == []
 
 
 def a_missing_claude_is_named(b):
-    os.symlink(ROOT + "/tests/bin/security", b.fake + "/security")
+    os.symlink(ROOT + "/core/tests/e2e/fakes/security", b.fake + "/security")
     env = {"PATH": b.fake + ":/usr/bin:/bin", "HOME": b.home}
     out = b.call("account", "test", "main", code=1, env=env)
     if not any(os.path.exists(p + "/claude") for p in ("/opt/homebrew/bin", "/usr/local/bin")):

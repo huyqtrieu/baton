@@ -7,13 +7,13 @@ helper="$root/bin/baton"
 app="$root/dist/Baton.app"
 
 if [ ! -x "$helper" ]; then
-    echo "Missing $helper. Build the core first: blood build -o bin/baton" >&2
+    echo "Missing $helper. Build the core first: make core" >&2
     exit 1
 fi
 
-version=$(sed -n 's/^ *version: *"\([^"]*\)".*/\1/p' "$root/package.blood" | head -n 1)
+version=$(sed -n 's/^ *version: *"\([^"]*\)".*/\1/p' "$root/core/package.blood" | head -n 1)
 if [ -z "$version" ]; then
-    echo "No version found in $root/package.blood" >&2
+    echo "No version found in $root/core/package.blood" >&2
     exit 1
 fi
 

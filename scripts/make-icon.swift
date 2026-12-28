@@ -1,5 +1,5 @@
 // Draws the app icon: a relay baton on running-track lanes, filled like a quota gauge.
-// usage: swift tools/make-icon.swift OUT.iconset   (then: iconutil -c icns OUT.iconset)
+// usage: swift scripts/make-icon.swift OUT.iconset   (then: iconutil -c icns OUT.iconset)
 import AppKit
 
 func color(_ hex: UInt32, _ alpha: CGFloat = 1) -> CGColor {

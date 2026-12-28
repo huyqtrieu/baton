@@ -1,11 +1,11 @@
 #!/bin/sh
 # Installs bin/baton for this user. Every version keeps its own directory, because the hooks of a
 # running session point at the version that started it.
-# usage: tools/install.sh [VERSION]   (default: the version in package.blood)
+# usage: scripts/install.sh [VERSION]   (default: the version in core/package.blood)
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
-version=${1:-$(sed -n 's/^ *version: "\(.*\)"$/\1/p' "$root/package.blood")}
-[ -x "$root/bin/baton" ] || { echo "Chưa có bin/baton. Chạy trước: blood build -o bin/baton" >&2; exit 1; }
+version=${1:-$(sed -n 's/^ *version: "\(.*\)"$/\1/p' "$root/core/package.blood")}
+[ -x "$root/bin/baton" ] || { echo "Chưa có bin/baton. Chạy trước: make core" >&2; exit 1; }
 dir=$HOME/.local/share/baton/versions/$version
 bin=$HOME/.local/bin
 mkdir -p "$dir" "$bin"
