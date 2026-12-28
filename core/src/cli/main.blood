@@ -35,6 +35,14 @@ pub enum Baton {
         @cli.Command(positional: true)
         n: u64
     }
+    /// Bỏ một account không còn đăng nhập khỏi danh sách
+    Forget {
+        /// claude, antigravity hoặc codex
+        @cli.Command(positional: true)
+        tool: str
+        @cli.Command(positional: true)
+        email: str
+    }
     /// Tự dùng API key cho phiên mới khi gần hết quota
     Auto(AutoCommand)
     /// In hàm zsh để lệnh `claude` đi qua baton
@@ -232,6 +240,14 @@ fails { StoreError, AccountError, VaultError, AutoError, std.sys.IoError, std.Ma
         }
         .Refresh { now } => {
             say("Đã cập nhật quota của ${refresh_quota(now)?} account")?
+            0
+        }
+        .Forget { tool, email } => {
+            if !forget_login(tool, email)? {
+                std.sys.Stdio.eprintln("Không có account này, hoặc account vẫn đang đăng nhập")
+                return 1
+            }
+            say("Đã bỏ khỏi danh sách")?
             0
         }
         .RefreshEvery { n } => {

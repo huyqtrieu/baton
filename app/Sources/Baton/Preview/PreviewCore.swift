@@ -83,6 +83,7 @@ actor PreviewCore: Core {
     }
 
     func refreshQuota(now: Bool) async throws { try await change { _ in } }
+    func forget(_ login: Login) async throws { try await change { $0.logins.removeAll { $0.id == login.id } } }
     func setRefresh(minutes: Int) async throws { try await change { $0.refreshMin = minutes } }
     func stopFallback() async throws { try await change { $0.fallback = nil } }
 
@@ -127,6 +128,19 @@ actor PreviewCore: Core {
                 Session(id: "s1", cwd: "/Users/me/work/shop-web", account: "main", busy: true, idleSinceMs: 0),
                 Session(id: "s2", cwd: "/Users/me/work/client-api", account: "main", busy: false, idleSinceMs: ago(4)),
                 Session(id: "s3", cwd: "/Users/me/work/blog", account: "g1", busy: false, idleSinceMs: ago(95)),
+            ],
+            logins: [
+                Login(tool: "claude", email: "chinh@example.com", current: true),
+                Login(tool: "antigravity", email: "minh@example.com", current: true, limits: [
+                    Limit(group: "Gemini", minutes: 300, left: 72, resetsAt: Int64(now.timeIntervalSince1970) + 9000),
+                    Limit(group: "Gemini", minutes: 10_080, left: 38, resetsAt: Int64(now.timeIntervalSince1970) + 260_000),
+                    Limit(group: "Claude/GPT", minutes: 300, left: 100, resetsAt: 0),
+                    Limit(group: "Claude/GPT", minutes: 10_080, left: 6, resetsAt: Int64(now.timeIntervalSince1970) + 260_000),
+                ], updatedMs: ago(2)),
+                Login(tool: "antigravity", email: "cu@example.com", current: false, limits: [
+                    Limit(group: "Gemini", minutes: 10_080, left: 40, resetsAt: Int64(now.timeIntervalSince1970) + 90_000),
+                ], updatedMs: ago(1500)),
+                Login(tool: "codex", email: "", current: true, problem: "Đang dùng API key, không có quota"),
             ],
             events: [
                 Event(atMs: ago(3000), kind: "use", from: "main", to: "g2", cause: "user"),

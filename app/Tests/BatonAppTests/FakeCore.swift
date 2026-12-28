@@ -32,7 +32,10 @@ final class FakeCore: Core {
         try act("use \(id)")
         current.active = id
     }
-    func add(name: String, kind: AccountKind, secret: String, created: Date?) async throws { try act("add \(name) \(kind.rawValue)") }
+    func add(name: String, kind: AccountKind, secret: String, created: Date?) async throws {
+        try act("add \(name) \(kind.rawValue)")
+        current.accounts.append(Account(id: "new", name: name, kind: kind))
+    }
     func replaceSecret(of id: String, with secret: String) async throws { try act("replace \(id)") }
     func rename(_ id: String, to name: String) async throws { try act("rename \(id) \(name)") }
     func test(_ id: String) async throws { try act("test \(id)") }
@@ -40,6 +43,7 @@ final class FakeCore: Core {
     func setWarning(left: Int) async throws { try act("warn \(left)") }
     func acceptClaude(_ version: String) async throws { try act("accept \(version)") }
     func refreshQuota(now: Bool) async throws { try act("refresh \(now)") }
+    func forget(_ login: Login) async throws { try act("forget \(login.id)") }
     func setRefresh(minutes: Int) async throws { try act("every \(minutes)") }
     func stopFallback() async throws { try act("stop") }
     func setAuto(on: Bool, left: Int?) async throws { try act("auto \(on) \(left.map(String.init) ?? "-")") }

@@ -118,7 +118,7 @@ struct AccountSheetView: View {
             } else {
                 Text("Chạy \(Text("claude setup-token").monospaced()) trong Terminal, đăng nhập đúng account rồi copy token.")
             }
-            Text("Được cất trong Keychain của máy này.")
+            Text("Được cất trong Keychain của máy này. App gửi ngay một câu rất ngắn để thử.")
         }
         .textSelection(.enabled)
         .frame(maxWidth: .infinity, alignment: .leading)

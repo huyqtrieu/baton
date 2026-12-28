@@ -18,6 +18,9 @@ struct BatonApp: App {
         SwiftUI.Window("Baton", id: "main") {
             RootView()
                 .environment(store)
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                    Task { await store.comeBack(at: Date()) }
+                }
                 .environment(\.locale, Locale(identifier: "vi_VN"))
         }
         .defaultSize(width: 860, height: 640)

@@ -1,6 +1,11 @@
 #!/bin/sh
 # Fake Claude Code: logs the credential it got and its arguments, then waits for $FAKE_EXIT.
 [ "$1" = --version ] && { echo "2.1.358 (Claude Code)"; exit 0; }
+if [ "$1 $2" = "auth status" ]; then
+    who=$(cat "$BATON_FAKE_DIR/claude_login" 2>/dev/null)
+    echo "{\"loggedIn\":true,\"email\":\"${who:-main@x.io}\"}"
+    exit 0
+fi
 cred=
 [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] && cred="$cred CLAUDE_CODE_OAUTH_TOKEN"
 [ -n "$ANTHROPIC_API_KEY" ] && cred="$cred ANTHROPIC_API_KEY"

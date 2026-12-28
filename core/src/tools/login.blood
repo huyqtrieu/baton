@@ -1,0 +1,154 @@
+namespace baton
+
+const TOOL_CLAUDE: str = "claude"
+const TOOL_AGY: str = "antigravity"
+const TOOL_CODEX: str = "codex"
+
+/// What is left of one window of a plan. `minutes` is its length, 0 when the tool did not say.
+/// `resets_at` is in Unix seconds, 0 for a window that has not started.
+@derive(std.Json, Eq)
+pub struct Limit {
+    pub group: str = ""
+    pub minutes: u64 = 0
+    pub left: u64
+    pub resets_at: i64 = 0
+}
+
+/// A plan that is, or was, signed in to a tool on this Mac. It is only for looking: it is kept apart
+/// from `Account`, so that nothing can ever start a Claude session on it.
+/// An empty `email` stands for a tool nobody is signed in to; `problem` then says why.
+@derive(std.Json, Eq)
+pub struct Login {
+    pub tool: str
+    pub email: str
+    pub current: bool
+    pub problem: str = ""
+    pub limits: Vec<Limit> = []
+    pub updated_ms: i64 = 0
+}
+
+/// What a tool says about its sign-in.
+@derive(Eq, Show)
+enum SignIn {
+    Plan { email: str }
+    /// An API key pays per use and has no quota.
+    KeyOnly
+    Out
+    /// The tool is not on this Mac.
+    Missing
+    /// The tool is there but gave no answer.
+    Broken
+}
+
+pub fn load_logins() -> Vec<Login> needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
+    read_state<Vec<Login>>(state_path("logins.json")?) ?? []
+}
+
+fn change_logins(f: (Vec<Login>) -> Vec<Login> from { f })
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+    let path = state_path("logins.json")?
+    locked() {
+        let old = read_state<Vec<Login>>(path) ?? []
+        let new = f(old)
+        if new != old { save_text(path, std.json.encode(new))? }
+    }?
+}
+
+/// The email signed in to `tool` now, or empty.
+fn current_email(all: Vec<Login>, tool: str) -> str {
+    for l in all {
+        if l.tool == tool && l.current { return l.email.clone() }
+    }
+    ""
+}
+
+/// Applies an answer about the sign-in of `tool`. An earlier account stays, as no longer signed in.
+fn after_sign_in(all: Vec<Login>, tool: str, answer: SignIn) -> Vec<Login> {
+    let kept: Vec<Login> = []
+    let known = false
+    for l in all {
+        if l.tool != tool { kept.push(l.clone()); continue }
+        if l.email.is_empty() { continue }
+        let now = match answer {
+            .Plan { email } => email == l.email
+            .Broken => l.current
+            _ => false
+        }
+        known = known || now
+        kept.push(Login { current: now, problem: if now && answer == .Broken { "Không hỏi được, số có thể cũ" } else { "" }, ..l.clone() })
+    }
+    if known { return kept }
+    match answer {
+        .Plan { email } => kept.push(Login { tool: tool.clone(), email: email.clone(), current: true })
+        .KeyOnly => kept.push(Login { tool: tool.clone(), email: "", current: true, problem: "Đang dùng API key, không có quota" })
+        .Out => kept.push(Login { tool: tool.clone(), email: "", current: true, problem: "Chưa đăng nhập" })
+        .Broken => kept.push(Login { tool: tool.clone(), email: "", current: true, problem: "Không hỏi được. Hãy thử mở công cụ này trong Terminal" })
+        .Missing => {}
+    }
+    kept
+}
+
+fn after_limits(all: Vec<Login>, tool: str, email: str, limits: Vec<Limit>, updated_ms: i64) -> Vec<Login> {
+    let changed: Vec<Login> = []
+    for l in all {
+        if l.tool == tool && l.email == email {
+            changed.push(Login { limits: limits.clone(), updated_ms, ..l.clone() })
+        } else {
+            changed.push(l.clone())
+        }
+    }
+    changed
+}
+
+/// Takes an account that is no longer signed in off the list. False when there is no such account.
+pub fn forget_login(tool: str, email: str) -> bool
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+    let found = false
+    change_logins() { all =>
+        let kept: Vec<Login> = []
+        for l in all {
+            if l.tool == tool && l.email == email && !l.current { found = true } else { kept.push(l.clone()) }
+        }
+        kept
+    }?
+    found
+}
+
+/// The windows worth showing: not those that have reset, nor unstarted ones of an old account.
+fn live_limits(l: Login, now_s: i64) -> Vec<Limit> {
+    let live: Vec<Limit> = []
+    for x in l.limits {
+        if x.resets_at > now_s || (x.resets_at == 0 && l.current) { live.push(x.clone()) }
+    }
+    live
+}
+
+fn limits_of(q: Quota) -> Vec<Limit> {
+    let limits: Vec<Limit> = []
+    if q.five_hour is .Some(w) { limits.push(Limit { minutes: 300, left: w.left, resets_at: w.resets_at }) }
+    if q.seven_day is .Some(w) { limits.push(Limit { minutes: 10_080, left: w.left, resets_at: w.resets_at }) }
+    limits
+}
+
+/// The value at `key`; `.None` for a missing key and for null.
+fn json_field(v: std.json.Value, key: str) -> Option<std.json.Value> {
+    let found: Option<std.json.Value> = try v.get(key)
+    match found {
+        .Some(.Null) => .None
+        _ => found
+    }
+}
+
+fn json_text(v: std.json.Value, key: str) -> str {
+    let .Some(x) = json_field(v, key) else { return "" }
+    x.as_str() ?? ""
+}
+
+fn json_number(v: std.json.Value, key: str) -> Option<f64> {
+    let .Some(x) = json_field(v, key) else { return .None }
+    let n: Option<f64> = try std.num.parse_f64(x.encode())
+    n
+}
+
+/// The percentage left as a whole number from 0 to 100.
+fn whole_percent(left: f64) -> u64 { std.f64.round(std.f64.clamp(left, 0.0, 100.0)).to_u64() }

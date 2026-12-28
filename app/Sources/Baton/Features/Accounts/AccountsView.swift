@@ -40,6 +40,7 @@ struct AccountsView: View {
                 Text("Vòng ngoài là quota 5 giờ, vòng trong là 7 ngày, đều là phần còn lại. Account không chạy thì hiện số của lần dùng gần nhất.")
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            ToolsSection(status: status)
         }
         .formStyle(.grouped)
         .toolbar {

@@ -1,0 +1,24 @@
+namespace baton
+
+test "the sign-in line gives the email" {
+    assert agy_sign_in("Signed in as a.b@x.io (Google OAuth).\n") == .Plan { email: "a.b@x.io" }
+    assert agy_sign_in("Error: not signed in; run 'agy login' to sign in") == .Out
+    assert agy_sign_in("Signed in as Gemini API key") == .KeyOnly
+    assert agy_sign_in("") == .Broken
+}
+
+test "every group and window of the usage answer is read" {
+    let out = "warning\n{\"status\":\"SUCCESS\",\"command\":{\"name\":\"usage\",\"data\":{\"groups\":[{\"name\":\"Gemini Models\",\"buckets\":[{\"window\":\"weekly\",\"remaining_fraction\":0.426,\"reset_time\":\"2027-01-04T02:28:31Z\"},{\"window\":\"5h\",\"remaining_fraction\":1,\"reset_time\":\"1970-01-01T00:00:00Z\"}]},{\"name\":\"Claude and GPT models\",\"buckets\":[{\"window\":\"moon\",\"remaining_fraction\":0,\"reset_time\":\"\"}]}]}}}"
+    let want: Vec<Limit> = [
+        Limit { group: "Gemini", minutes: 10_080, left: 43, resets_at: 1_799_029_711 }
+        Limit { group: "Gemini", minutes: 300, left: 100, resets_at: 0 }
+        Limit { group: "Claude/GPT", minutes: 0, left: 0, resets_at: 0 }
+    ]
+    assert agy_limits(out) == .Some(want)
+}
+
+test "an answer without windows is not a quota" {
+    for out in ["", "{", "{\"status\":\"ERROR\"}", "{\"command\":{\"data\":{\"groups\":[]}}}"] {
+        assert agy_limits(out).is_none()
+    }
+}

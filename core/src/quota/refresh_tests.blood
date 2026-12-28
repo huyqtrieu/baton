@@ -30,6 +30,13 @@ test "a token is asked only while its window is open, so no new window starts" {
     assert is_refresh_due(token, weekly, 5, 10 * MINUTE_MS, false)
 }
 
+test "without an interval only a missing number is asked for" {
+    let main = refresh_account("login")
+    assert !is_refresh_due(main, stored_quota(9_000), 0, 10 * MINUTE_MS, false)
+    assert is_refresh_due(main, stored_quota(9_000), 0, 10 * MINUTE_MS, true)
+    assert is_refresh_due(main, .None, 0, 10 * MINUTE_MS, false)
+}
+
 test "an api key is never asked, and a refused token only on demand" {
     for now in [false, true] {
         assert !is_refresh_due(refresh_account("api_key"), stored_quota(9_000), 5, 10 * MINUTE_MS, now)

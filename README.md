@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/images/icon.png" width="112" alt="Biểu tượng Baton"></p>
 <h1 align="center">Baton</h1>
-<p align="center">Quản lý nhiều Claude account trên macOS: xem quota, chọn account cho phiên mới, cảnh báo khi sắp hết.</p>
+<p align="center">Quản lý nhiều Claude account trên macOS: xem quota, chọn account cho phiên mới, cảnh báo khi sắp hết. Xem được cả quota Antigravity và Codex.</p>
 
 ![Màn hình Tài khoản, dữ liệu mẫu](docs/images/accounts.png)
 
@@ -10,11 +10,13 @@ Baton gồm một app SwiftUI và lệnh `baton` viết bằng [Blood](https://g
 
 - **Nhiều account:** account đã đăng nhập trong Claude Code, token dài hạn và API key.
 - **Quota còn lại** của khung 5 giờ và 7 ngày, trong cửa sổ chính và trên thanh menu.
+- **Quota của công cụ khác:** app tự nhận ra gói Antigravity và Codex đang đăng nhập trên máy. Chỉ xem, không đổi account của các công cụ đó.
+- **Nhận ra khi bạn đăng nhập account khác**, và không trộn số của hai account.
 - **Tự cập nhật quota** mỗi 5 phút khi app đang mở. Chọn được từ 1 đến 60 phút, hoặc tắt.
 - **Đổi account bằng một cú bấm.** Chỉ áp dụng cho phiên mở sau đó, phiên đang chạy giữ nguyên.
 - **Cảnh báo** khi quota xuống dưới ngưỡng bạn đặt.
 - **API key dự phòng** cho phiên mới khi gần hết quota. Mặc định tắt vì tốn tiền. Baton không bao giờ tự chuyển sang subscription khác.
-- **Kiểm tra kết nối** của từng token hoặc API key.
+- **Kiểm tra kết nối** ngay khi thêm token hoặc API key, và bất cứ lúc nào bạn muốn.
 - **Bí mật nằm trong Keychain.** App chỉ hiện phần đầu và 3 ký tự cuối, và chặn chụp màn hình cửa sổ nhập.
 
 ## Cài
@@ -63,6 +65,8 @@ eval "$(baton shell-init)"
 - `baton run` không nhận `--settings` và từ chối mở khi có cài đặt hoặc biến môi trường ghi đè account.
 - Claude Code lên bản mới thì tự dùng API key tạm dừng, vì Baton chưa thử với bản đó. Muốn dùng tiếp: `baton auto accept`, hoặc bấm trong Cài đặt.
 - `shell-init` gỡ alias `claude` nếu bạn đang có, nên các tham số trong alias đó không còn áp dụng.
+- Quota của Antigravity lấy bằng `agy -p "/usage"`, của Codex bằng `codex app-server`. Baton không đọc thông tin đăng nhập của hai công cụ này. Codex đăng nhập bằng API key thì không có quota.
+- Email của các gói chỉ lưu trên máy, trong `~/.local/state/baton`.
 - Token dài hạn không dùng được connector claude.ai và Remote Control.
 - Đây là dự án cá nhân, không phải sản phẩm của Anthropic. [Điều khoản của Anthropic](https://code.claude.com/docs/en/legal-and-compliance) giới hạn việc công cụ bên thứ ba giữ token Claude.ai. Hãy đọc trước khi dùng hoặc chia sẻ.
 
@@ -84,7 +88,7 @@ make test       # toàn bộ test: Blood, đầu cuối, Swift
 - [Hợp đồng giữa app và lõi](docs/app-contract.md)
 - [Kết quả thử với Claude Code](docs/spikes.md)
 - [Hướng phát triển](docs/roadmap.md)
-- Thiết kế: [account và MCP](docs/design/accounts.md), [chuyển phiên đang chạy](docs/design/moving-sessions.md) (bản nháp)
+- Thiết kế: [account và MCP](docs/design/accounts.md), [quota nhiều công cụ](docs/design/quota-tracking.md), [chuyển phiên đang chạy](docs/design/moving-sessions.md) (bản nháp)
 
 ## Gỡ
 

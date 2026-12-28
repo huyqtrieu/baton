@@ -35,6 +35,7 @@ core/                   lõi và lệnh baton (Blood)
 │   ├── accounts/       account và Keychain
 │   ├── quota/          cảnh báo, API key dự phòng
 │   ├── claude/         mọi thứ chạm vào Claude Code
+│   ├── tools/          gói của Antigravity và Codex, chỉ để xem
 │   └── state/          kiểu dữ liệu, đọc và ghi file
 └── tests/e2e/          chạy lệnh thật với claude, security, osascript giả
 app/                    app macOS (SwiftUI)
@@ -72,6 +73,10 @@ Test của Blood nằm cạnh file nó kiểm tra, tên `*_tests.blood`.
 | | `supervise` | Chạy và theo dõi tiến trình `claude` |
 | | `usage` | Đọc quota từ `/usage` và từ câu trả lời của `claude -p` |
 | | `hook` | Xử lý status line và hook |
+| | `identity` | Ai đang đăng nhập Claude Code; tách số khi đổi account |
+| `tools` | `login` | Danh sách các gói đang hoặc từng đăng nhập |
+| | `agy`, `codex` | Đọc câu trả lời của từng công cụ |
+| | `ask`, `refresh_tools` | Chạy lệnh của công cụ, lưu số và cảnh báo |
 | `state` | `model` | Kiểu dữ liệu và quy tắc thuần: quota, ngưỡng, account hiệu lực |
 | | `store` | Đọc, ghi và khóa file cấu hình, trạng thái |
 
@@ -80,7 +85,7 @@ Test của Blood nằm cạnh file nó kiểm tra, tên `*_tests.blood`.
 | Nơi | Nội dung |
 |---|---|
 | `~/.config/baton/config.json` | Account (id, tên, loại, ngày tạo, 3 ký tự cuối), account đang chọn, ngưỡng |
-| `~/.local/state/baton/` | Quota, phiên đang chạy, lịch sử |
+| `~/.local/state/baton/` | Quota, phiên đang chạy, lịch sử, email của các gói (`logins.json`) |
 | Keychain | Token và API key |
 
 File ghi qua file tạm rồi đổi tên, quyền `0600`. `config.json` hỏng hoặc của phiên bản mới hơn thì báo lỗi, không ghi đè. File trạng thái hỏng thì coi như chưa có số liệu.
@@ -88,6 +93,9 @@ File ghi qua file tạm rồi đổi tên, quyền `0600`. `config.json` hỏng 
 ## Quy tắc phải giữ
 
 - Tự động chỉ được chuyển sang API key, không bao giờ sang subscription khác. Mặc định tắt.
+- Gói của công cụ khác nằm riêng trong `logins.json`, không bao giờ thành account để mở phiên Claude.
+- Chỉ chạy lệnh chính thức của công cụ khác, không đọc thông tin đăng nhập của chúng.
+- Số của account này không được ghi vào account khác: hỏi lại ai đang đăng nhập sau khi có số, và bỏ số từ phiên mở trước khi đổi account.
 - Hỏi quota theo lịch không được dùng API key và không được tự mở khung 5 giờ mới của token.
 - Đổi account không đụng phiên đang chạy.
 - Người dùng tự chọn account thì lựa chọn đó thắng mọi thay thế tự động.
@@ -99,7 +107,7 @@ File ghi qua file tạm rồi đổi tên, quyền `0600`. `config.json` hỏng 
 
 ## Chưa kiểm tra với hệ thống thật
 
-Test tự động dùng `claude`, `security` và `osascript` giả. Những phần sau chưa thử thật: phiên chạy bằng API key và câu hỏi xác nhận lần đầu của Claude, token dài hạn đi qua `baton run` và `baton account test`, thông báo và hộp thoại macOS, VoiceOver, Keychain đang khóa, đổi cỡ cửa sổ, `/compact`.
+Test tự động dùng `claude`, `security` và `osascript` giả. Những phần sau chưa thử thật: phiên chạy bằng API key và câu hỏi xác nhận lần đầu của Claude, token dài hạn đi qua `baton run` và `baton account test`, thông báo và hộp thoại macOS, VoiceOver, Keychain đang khóa, đổi cỡ cửa sổ, `/compact`, quota Codex với gói ChatGPT, và đổi account thật ở cả ba công cụ.
 
 ## Lỗi nhỏ đã biết
 

@@ -106,6 +106,15 @@ public final class MockCore: Core {
         try update { _ in }
     }
 
+    public func forget(_ login: Login) async throws {
+        try update { status in
+            guard status.logins.contains(where: { $0.id == login.id && !$0.current }) else {
+                throw CoreError("Không có account này, hoặc account vẫn đang đăng nhập")
+            }
+            status.logins.removeAll { $0.id == login.id }
+        }
+    }
+
     public func setRefresh(minutes: Int) async throws {
         try update { status in
             guard (0...60).contains(minutes) else { throw CoreError("Số phút phải từ 0 đến 60") }

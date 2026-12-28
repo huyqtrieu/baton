@@ -18,6 +18,9 @@ struct EventText {
             let id = event.to.isEmpty ? event.from : event.to
             title = id.isEmpty ? "Có lỗi" : "Lỗi với \(status.accountName(id))"
             symbol = "exclamationmark.triangle"
+        case "login":
+            title = "Đăng nhập trong Claude Code đã thay đổi"
+            symbol = "person.2"
         case "use", "switch":
             title = "\(event.kind == "use" ? "Chọn" : "Chuyển sang") \(status.accountName(event.to))"
             symbol = event.kind == "use" ? "person.crop.circle.badge.checkmark" : "arrow.left.arrow.right"

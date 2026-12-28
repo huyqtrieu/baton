@@ -1,0 +1,55 @@
+namespace baton
+
+test "claude says who is signed in" {
+    assert claude_sign_in("warning\n{\n  \"loggedIn\": true,\n  \"email\": \"a@x.io\"\n}\n") == .Plan { email: "a@x.io" }
+    assert claude_sign_in("{\"loggedIn\":false}") == .Out
+    assert claude_sign_in("{\"loggedIn\":true}") == .KeyOnly
+    assert claude_sign_in("Unknown command") == .Broken
+}
+
+fn main_quota(left: u64) -> Quota {
+    Quota { five_hour: .Some(Window { left, resets_at: 2_000_000_000 }), seven_day: .None, updated_ms: 7 }
+}
+
+test "the numbers of the earlier account move to its own row" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(notify_home()?), std.sys.Clock.Test } {
+        follow_claude_sign_in(.Plan { email: "a@x.io" }, 1)?
+        save_quota("main", main_quota(8))?
+        put_override(Override { from: "main", to: "k", until: 2_000_000_000 })?
+        follow_claude_sign_in(.Plan { email: "a@x.io" }, 2)?
+        assert load_quota("main")?.is_some()
+        assert events(9)?.is_empty()
+
+        follow_claude_sign_in(.Plan { email: "b@x.io" }, 3)?
+        let all = load_logins()?
+        assert current_email(all, TOOL_CLAUDE) == "b@x.io"
+        assert !all[0].current
+        assert all[0].limits == [Limit { minutes: 300, left: 8, resets_at: 2_000_000_000 }]
+        assert load_quota("main")?.is_none()
+        assert load_overrides()?.is_empty()
+        assert events(9)?[0].kind == "login"
+        assert !std.json.encode(events(9)?[0]).contains("@")
+    }
+}
+
+test "no answer changes nothing, and the first look keeps the numbers" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(notify_home()?), std.sys.Clock.Test } {
+        save_quota("main", main_quota(8))?
+        follow_claude_sign_in(.Plan { email: "a@x.io" }, 1)?
+        for answer in [SignIn.Broken, SignIn.Missing] { follow_claude_sign_in(answer, 2)? }
+        assert current_email(load_logins()?, TOOL_CLAUDE) == "a@x.io"
+        assert load_quota("main")?.is_some()
+    }
+}
+
+test "a session from before the change does not write into the new account" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(notify_home()?), std.sys.Clock.Test } {
+        let line = r#"{"rate_limits":{"five_hour":{"used_percentage":10,"resets_at":2000000000}}}"#
+        follow_claude_sign_in(.Plan { email: "b@x.io" }, 1)?
+        put_session(Session { id: "old", pid: 1, cwd: "/", account: "main", login: "a@x.io" })?
+        put_session(Session { id: "new", pid: 1, cwd: "/", account: "main", login: "b@x.io" })?
+        assert on_statusline(HookFrom { session: "old", account: "main" }, line, 2)?.is_none()
+        assert load_quota("main")?.is_none()
+        assert on_statusline(HookFrom { session: "new", account: "main" }, line, 2)?.is_some()
+    }
+}

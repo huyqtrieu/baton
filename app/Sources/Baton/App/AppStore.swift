@@ -6,7 +6,7 @@ import Observation
 @MainActor @Observable
 final class AppStore {
     enum Request: Hashable {
-        case use(String), add, quota, interval, replace(String), rename(String), remove(String), test(String), warning, auto, stop
+        case use(String), add, forget(String), quota, interval, replace(String), rename(String), remove(String), test(String), warning, auto, stop
     }
 
     enum Check: Equatable { case works, failed(String) }
@@ -63,8 +63,21 @@ final class AppStore {
 
     /// A failure stays silent: the old number is still shown with its age, and the next look may work.
     func refreshQuotaIfDue(at date: Date) async {
-        guard let minutes = status?.refreshMin, minutes > 0, !isRunning(.quota) else { return }
-        if let lookedAt, date.timeIntervalSince(lookedAt) < Double(minutes) * 60 { return }
+        guard let minutes = status?.refreshMin else { return }
+        // The first look finds out who is signed in, even without an interval.
+        if let lookedAt, minutes == 0 || date.timeIntervalSince(lookedAt) < Double(minutes) * 60 { return }
+        await look(at: date)
+    }
+
+    /// The user came back to the app, perhaps after signing in to another account.
+    func comeBack(at date: Date) async {
+        guard status != nil else { return }
+        if let lookedAt, date.timeIntervalSince(lookedAt) < 30 { return }
+        await look(at: date)
+    }
+
+    private func look(at date: Date) async {
+        guard !isRunning(.quota) else { return }
         lookedAt = date
         _ = await run(.quota) { try await $0.refreshQuota(now: false) }
     }
@@ -114,15 +127,24 @@ final class AppStore {
     @discardableResult
     func remove(_ id: String) async -> Bool { await runShowingError(.remove(id)) { try await $0.remove(id) } }
 
+    @discardableResult
+    func forget(_ login: Login) async -> Bool { await runShowingError(.forget(login.id)) { try await $0.forget(login) } }
+
     // The calls below return the sentence to show next to their own form, or nil when done.
 
     func add(name: String, kind: AccountKind, secret: String, created: Date?) async -> String? {
-        await run(.add) { try await $0.add(name: name, kind: kind, secret: secret, created: created) }
+        let known = Set(status?.accounts.map(\.id) ?? [])
+        let problem = await run(.add) { try await $0.add(name: name, kind: kind, secret: secret, created: created) }
+        // Tried at once, so that a wrong secret shows now and not in the middle of work.
+        if problem == nil, let new = status?.accounts.first(where: { !known.contains($0.id) }) { Task { await test(new.id) } }
+        return problem
     }
 
     func replaceSecret(of id: String, with secret: String) async -> String? {
         checks[id] = nil
-        return await run(.replace(id)) { try await $0.replaceSecret(of: id, with: secret) }
+        let problem = await run(.replace(id)) { try await $0.replaceSecret(of: id, with: secret) }
+        if problem == nil { Task { await test(id) } }
+        return problem
     }
 
     func rename(_ id: String, to name: String) async -> String? { await run(.rename(id)) { try await $0.rename(id, to: name) } }

@@ -1,0 +1,46 @@
+namespace baton
+
+/// Reads what `claude auth status` printed.
+fn claude_sign_in(out: str) -> SignIn {
+    let at: Option<u64> = try out.find("{")
+    let .Some(i) = at else { return .Broken }
+    let parsed: Option<std.json.Value> = try std.json.Value.parse(out[i..out.len()])
+    let .Some(v) = parsed else { return .Broken }
+    let .Some(flag) = json_field(v, "loggedIn") else { return .Broken }
+    if !(flag.as_bool() ?? false) { return .Out }
+    let email = json_text(v, "email")
+    if email.is_empty() { .KeyOnly } else { .Plan { email } }
+}
+
+/// Who is signed in to Claude Code itself, which is what the main account stands for.
+fn ask_claude_sign_in() -> SignIn
+needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { StoreError, std.sys.IoError, std.Malformed } {
+    let main = Account { id: "main", name: "main", kind: "login", created_ms: 0, tail: "" }
+    let s = Session { id: "probe", pid: 0, cwd: "/", account: "main" }
+    let env = std.sys.EnvMap.set(child_env(std.sys.Env.snapshot(), main, "", s)?, "PATH", wide_path()?)?
+    let asked = run_tool(["claude", "auth", "status"], env)?
+    if asked.missing { .Missing } else { claude_sign_in(asked.out) }
+}
+
+/// Notices that another account signed in to Claude Code. The numbers of the earlier one move to its
+/// own row, so that they are never shown, or acted on, as those of the new one.
+fn follow_claude_sign_in(answer: SignIn, now_ms: i64)
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+    let email = if answer is .Plan { email: found } { found.clone() } else { "" }
+    if answer == .Broken || answer == .Missing { return }
+    let old = current_email(load_logins()?, TOOL_CLAUDE)
+    if !old.is_empty() && old != email {
+        if load_quota("main")? is .Some(q) {
+            change_logins() { all => after_limits(all, TOOL_CLAUDE, old, limits_of(q), q.updated_ms) }?
+        }
+        remove_quota("main")?
+        update_config { mut c =>
+            for a in mut c.accounts {
+                if a.id == "main" { a.error = "" }
+            }
+        }?
+        drop_overrides_from("main")?
+        log_event(Event { at_ms: now_ms, kind: "login", to: "main" })?
+    }
+    change_logins() { all => after_sign_in(all, TOOL_CLAUDE, answer) }?
+}

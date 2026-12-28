@@ -16,6 +16,8 @@ public protocol Core: Sendable {
     func setWarning(left: Int) async throws
     /// Asks Claude for new quota numbers. `now` also asks for the ones that are not old yet.
     func refreshQuota(now: Bool) async throws
+    /// Takes a plan that is no longer signed in off the list.
+    func forget(_ login: Login) async throws
     /// 0 turns the regular refresh off.
     func setRefresh(minutes: Int) async throws
     func setAuto(on: Bool, left: Int?) async throws

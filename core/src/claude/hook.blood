@@ -83,6 +83,11 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
         judge(h.account, false, KEY_UNUSED)?
         return .None
     }
+    if known is .Some(s) && h.account == "main" && !s.login.is_empty() {
+        // After another account signed in, an older session may still report the earlier one.
+        let email = current_email(load_logins()?, TOOL_CLAUDE)
+        if !email.is_empty() && email != s.login { return .None }
+    }
     save_quota(h.account, q)?
     .Some(q)
 }

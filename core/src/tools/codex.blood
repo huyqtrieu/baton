@@ -1,0 +1,61 @@
+namespace baton
+
+/// Asks who is signed in and what is left. Both answers come from one run, so they belong together.
+const CODEX_QUESTIONS: str = """
+{"id":0,"method":"initialize","params":{"clientInfo":{"name":"baton","title":"Baton","version":"0.1.0"}}}
+{"method":"initialized"}
+{"id":1,"method":"account/read","params":{"refreshToken":false}}
+{"id":2,"method":"account/rateLimits/read"}
+
+"""
+
+/// The answer with this id in what `codex app-server` printed.
+fn codex_answer(out: str, id: i64) -> Option<std.json.Value> {
+    for line in out.lines() {
+        let parsed: Option<std.json.Value> = try std.json.Value.parse(line)
+        let .Some(v) = parsed else { continue }
+        let .Some(found) = json_field(v, "id") else { continue }
+        if found.as_i64() == .Some(id) { return .Some(v) }
+    }
+    .None
+}
+
+fn codex_sign_in(out: str) -> SignIn {
+    let .Some(answer) = codex_answer(out, 1) else { return .Broken }
+    let .Some(result) = json_field(answer, "result") else { return .Broken }
+    let .Some(account) = json_field(result, "account") else { return .Out }
+    let email = json_text(account, "email")
+    if json_text(account, "type") == "chatgpt" && !email.is_empty() { .Plan { email } } else { .KeyOnly }
+}
+
+fn codex_windows(view: std.json.Value, group: str) -> Vec<Limit> {
+    let limits: Vec<Limit> = []
+    for name in ["primary", "secondary"] {
+        let .Some(w) = json_field(view, name) else { continue }
+        let .Some(used) = json_number(w, "usedPercent") else { continue }
+        let minutes = whole_number(json_number(w, "windowDurationMins"))
+        limits.push(Limit { group: group.clone(), minutes, left: whole_percent(100.0 - used), resets_at: whole_number(json_number(w, "resetsAt")).to_i64() })
+    }
+    limits
+}
+
+fn whole_number(n: Option<f64>) -> u64 {
+    let .Some(x) = n else { return 0 }
+    if x > 0.0 { x.to_u64() } else { 0 }
+}
+
+/// The windows of the plan. Codex may meter several models apart; its own meter needs no name.
+fn codex_limits(out: str) -> Option<Vec<Limit>> {
+    let .Some(answer) = codex_answer(out, 2) else { return .None }
+    let .Some(result) = json_field(answer, "result") else { return .None }
+    let limits: Vec<Limit> = []
+    if json_field(result, "rateLimitsByLimitId") is .Some(.Object { keys, values }) {
+        for i in 0..keys.len() {
+            let name = json_text(values[i], "limitName")
+            let group = if keys[i] == "codex" { "" } else if name.is_empty() { keys[i].clone() } else { name }
+            for l in codex_windows(values[i], group) { limits.push(l.clone()) }
+        }
+    }
+    if limits.is_empty() && json_field(result, "rateLimits") is .Some(view) { limits = codex_windows(view, "") }
+    if limits.is_empty() { .None } else { .Some(limits) }
+}

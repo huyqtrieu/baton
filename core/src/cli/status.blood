@@ -32,6 +32,9 @@ struct SessionView { id: str, cwd: str, account: str, busy: bool, idle_since_ms:
 struct FallbackView { to: str, until: i64 }
 
 @derive(std.Json)
+struct LoginView { tool: str, email: str, current: bool, problem: str, limits: Vec<Limit>, updated_ms: i64 }
+
+@derive(std.Json)
 struct StatusView {
     version: u64
     active: str
@@ -46,6 +49,7 @@ struct StatusView {
     paused_claude: Option<str>
     accounts: Vec<AccountView>
     sessions: Vec<SessionView>
+    logins: Vec<LoginView>
     events: Vec<Event>
     state_dir: str
 }
@@ -73,10 +77,14 @@ pub fn status_json(now_ms: i64) -> str needs { std.sys.Fs, std.sys.Env } fails {
         if paused_for(c, s.claude_version) { paused_claude = .Some(s.claude_version.clone()) }
         sessions.push(SessionView { id: s.id.clone(), cwd: s.cwd.clone(), account: s.account.clone(), busy: s.busy, idle_since_ms: s.idle_since_ms })
     }
+    let logins: Vec<LoginView> = []
+    for l in load_logins()? {
+        logins.push(LoginView { tool: l.tool.clone(), email: l.email.clone(), current: l.current, problem: l.problem.clone(), limits: live_limits(l, now_ms / 1000), updated_ms: l.updated_ms })
+    }
     let fallback: Option<FallbackView> = .None
     if active_override(c, load_overrides()?, now_ms / 1000) is .Some(o) { fallback = .Some(FallbackView { to: o.to.clone(), until: o.until }) }
     std.json.encode(StatusView {
         version: 1, active: c.active.clone(), backup_key: c.backup_key.clone(), threshold_left: c.threshold_left, auto_left: c.auto_left,
-        auto_switch: c.auto_switch, refresh_min: c.refresh_min, fallback, paused_claude, accounts, sessions, events: events(STATUS_EVENTS)?, state_dir: home_path(".local/state/baton")?
+        auto_switch: c.auto_switch, refresh_min: c.refresh_min, fallback, paused_claude, accounts, sessions, logins, events: events(STATUS_EVENTS)?, state_dir: home_path(".local/state/baton")?
     })
 }

@@ -21,6 +21,13 @@ enum AccountText {
         }
     }
 
+    /// Also says who the main account is, because another person can sign in to Claude Code.
+    static func kind(_ account: Account, in status: Status) -> String {
+        guard account.kind == .login else { return kind(account) }
+        if !status.mainEmail.isEmpty { return "\(kind(account)), \(status.mainEmail)" }
+        return status.mainProblem.isEmpty ? kind(account) : status.mainProblem
+    }
+
     static func life(_ account: Account) -> Life? {
         guard let days = account.daysLeft else { return nil }
         if days <= 0 { return Life(text: "Token đã hết hạn, hãy thay token", level: .low) }

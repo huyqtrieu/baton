@@ -1,0 +1,28 @@
+namespace baton
+
+const CODEX_WHO: str = r#"{"id":1,"result":{"account":{"type":"chatgpt","email":"a@x.io","planType":"plus"},"requiresOpenaiAuth":true}}"#
+
+test "a codex plan, a key and nobody are told apart" {
+    assert codex_sign_in("{\"id\":0,\"result\":{}}\n$CODEX_WHO") == .Plan { email: "a@x.io" }
+    assert codex_sign_in(r#"{"id":1,"result":{"account":{"type":"apiKey"}}}"#) == .KeyOnly
+    assert codex_sign_in(r#"{"id":1,"result":{"account":null}}"#) == .Out
+    for out in ["", "Error: spawn codex ENOENT", r#"{"id":1,"error":{"message":"x"}}"#] {
+        assert codex_sign_in(out) == .Broken
+    }
+}
+
+test "the windows of the plan are read with their own length" {
+    let out = r#"{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":25,"windowDurationMins":300,"resetsAt":1730947200},"secondary":{"usedPercent":60.4,"windowDurationMins":43200,"resetsAt":1730950800}}}}"#
+    let want: Vec<Limit> = [Limit { minutes: 300, left: 75, resets_at: 1_730_947_200 }, Limit { minutes: 43_200, left: 40, resets_at: 1_730_950_800 }]
+    assert codex_limits(out) == .Some(want)
+}
+
+test "separately metered models keep their name" {
+    let out = r#"{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":1}},"rateLimitsByLimitId":{"codex":{"limitId":"codex","limitName":null,"primary":{"usedPercent":10,"windowDurationMins":300,"resetsAt":5},"secondary":null},"other":{"limitName":"Mini","primary":{"usedPercent":20,"windowDurationMins":60,"resetsAt":null}}}}}"#
+    let want: Vec<Limit> = [Limit { minutes: 300, left: 90, resets_at: 5 }, Limit { group: "Mini", minutes: 60, left: 80, resets_at: 0 }]
+    assert codex_limits(out) == .Some(want)
+}
+
+test "a refusal is not a quota" {
+    assert codex_limits(r#"{"error":{"code":-32600,"message":"chatgpt authentication required to read rate limits"},"id":2}"#).is_none()
+}

@@ -76,6 +76,17 @@
       "idle_since_ms": 1798394000000
     }
   ],
+  "logins": [
+    {
+      "tool": "antigravity",
+      "email": "a@example.com",
+      "current": true,
+      "problem": "",
+      "limits": [{ "group": "Gemini", "minutes": 300, "left": 72, "resets_at": 4000000000 }],
+      "updated_ms": 1798394400000
+    },
+    { "tool": "codex", "email": "", "current": true, "problem": "Đang dùng API key, không có quota", "limits": [], "updated_ms": 0 }
+  ],
   "events": [
     {
       "at_ms": 1798394300000,

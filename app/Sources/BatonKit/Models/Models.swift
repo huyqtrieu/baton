@@ -16,12 +16,14 @@ public struct Status: Codable, Equatable, Sendable {
     public var pausedClaude: String?
     public var accounts: [Account]
     public var sessions: [Session]
+    /// The plans signed in to Claude, Antigravity and Codex on this Mac, now or earlier.
+    public var logins: [Login]
     public var events: [Event]
     public var stateDir: String
 
     public init(
         version: Int = 1, active: String, backupKey: String = "", thresholdLeft: Int = 10, autoLeft: Int = 5,
-        autoSwitch: Bool = false, refreshMin: Int = 5, fallback: Fallback? = nil, pausedClaude: String? = nil, accounts: [Account], sessions: [Session] = [], events: [Event] = [], stateDir: String = ""
+        autoSwitch: Bool = false, refreshMin: Int = 5, fallback: Fallback? = nil, pausedClaude: String? = nil, accounts: [Account], sessions: [Session] = [], logins: [Login] = [], events: [Event] = [], stateDir: String = ""
     ) {
         self.version = version
         self.active = active
@@ -34,12 +36,13 @@ public struct Status: Codable, Equatable, Sendable {
         self.pausedClaude = pausedClaude
         self.accounts = accounts
         self.sessions = sessions
+        self.logins = logins
         self.events = events
         self.stateDir = stateDir
     }
 
     enum CodingKeys: String, CodingKey {
-        case version, active, fallback, accounts, sessions, events
+        case version, active, fallback, accounts, sessions, logins, events
         case backupKey = "backup_key"
         case thresholdLeft = "threshold_left"
         case autoLeft = "auto_left"
@@ -131,6 +134,60 @@ public struct Window: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case left
+        case resetsAt = "resets_at"
+    }
+}
+
+/// A plan that is, or was, signed in to a tool. It is only shown; no session can be started on it.
+public struct Login: Codable, Equatable, Identifiable, Sendable {
+    /// "claude", "antigravity", "codex", or a tool this app does not know yet.
+    public var tool: String
+    /// Empty when nobody is signed in; `problem` then says why.
+    public var email: String
+    public var current: Bool
+    /// A sentence in Vietnamese, or empty.
+    public var problem: String
+    /// Windows that have already reset are left out.
+    public var limits: [Limit]
+    /// 0 when the quota was never read.
+    public var updatedMs: Int64
+
+    public var id: String { "\(tool) \(email)" }
+
+    public init(tool: String, email: String, current: Bool, problem: String = "", limits: [Limit] = [], updatedMs: Int64 = 0) {
+        self.tool = tool
+        self.email = email
+        self.current = current
+        self.problem = problem
+        self.limits = limits
+        self.updatedMs = updatedMs
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case tool, email, current, problem, limits
+        case updatedMs = "updated_ms"
+    }
+}
+
+public struct Limit: Codable, Equatable, Sendable {
+    /// The models that share this window, or empty for the whole plan.
+    public var group: String
+    /// The length of the window, 0 when unknown.
+    public var minutes: Int
+    /// Percent still left, 0 to 100.
+    public var left: Int
+    /// Unix seconds, 0 for a window that has not started.
+    public var resetsAt: Int64
+
+    public init(group: String = "", minutes: Int, left: Int, resetsAt: Int64) {
+        self.group = group
+        self.minutes = minutes
+        self.left = left
+        self.resetsAt = resetsAt
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case group, minutes, left
         case resetsAt = "resets_at"
     }
 }

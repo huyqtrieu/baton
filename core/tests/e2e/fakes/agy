@@ -1,0 +1,11 @@
+#!/bin/sh
+# Fake Antigravity CLI. $BATON_FAKE_DIR/agy holds the email that is signed in.
+who=$(cat "$BATON_FAKE_DIR/agy" 2>/dev/null)
+if [ "$1 $2" = "login --status" ]; then
+    [ -n "$who" ] || { echo "Error: not signed in; run 'agy login' to sign in" >&2; exit 1; }
+    echo "Signed in as $who (Google OAuth)."
+    exit 0
+fi
+echo "agy $*" >> "$BATON_FAKE_DIR/tools.log"
+reset=$(date -u -v+2H '+%Y-%m-%dT%H:%M:%SZ')
+echo "{\"command\":{\"data\":{\"groups\":[{\"name\":\"Gemini Models\",\"buckets\":[{\"window\":\"5h\",\"remaining_fraction\":${FAKE_AGY_LEFT:-0.8},\"reset_time\":\"$reset\"}]}]}}}"

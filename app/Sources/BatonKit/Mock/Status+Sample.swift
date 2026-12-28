@@ -19,6 +19,12 @@ extension Status {
             Session(id: "s1", cwd: "/Users/me/work/api", account: "a1", busy: true, idleSinceMs: 0),
             Session(id: "s2", cwd: "/Users/me/work/web", account: "main", busy: false, idleSinceMs: 1_798_394_000_000),
         ],
+        logins: [
+            Login(
+                tool: "antigravity", email: "a@example.com", current: true,
+                limits: [Limit(group: "Gemini", minutes: 300, left: 72, resetsAt: 4_000_000_000)], updatedMs: 1_798_394_400_000),
+            Login(tool: "codex", email: "", current: true, problem: "Đang dùng API key, không có quota"),
+        ],
         events: [Event(atMs: 1_798_394_300_000, kind: "use", from: "main", to: "a1", cause: "user")],
         stateDir: "/Users/me/.local/state/baton")
 }

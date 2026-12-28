@@ -1,6 +1,6 @@
 # Theo dõi quota nhiều công cụ
 
-Trạng thái (2026-12-28): chờ duyệt, chưa xây.
+Trạng thái (2026-12-28): đã duyệt và đã xây. Chưa thử với gói ChatGPT của Codex và với việc đổi account thật.
 
 ## Mục đích
 
@@ -46,7 +46,7 @@ Nhận biết account bằng email. Account không còn đăng nhập vẫn ở 
 - Hỏi email trước và sau khi hỏi quota. Hai lần khác nhau thì bỏ kết quả, để số của A không bao giờ ghi vào B.
 - Account chính của Claude hiện thêm email. Nó vẫn là một lựa chọn duy nhất cho `baton run`, luôn dùng account Claude đang đăng nhập. A chỉ còn để xem, không chọn được.
 - Đổi account chính thì lịch sử ghi một dòng, không kèm email.
-- Phiên Claude mở từ trước khi đổi có thể vẫn gửi quota của A. Phiên ghi lại account lúc mở, và số từ phiên không khớp thì bỏ qua. **Phải thử trước khi xây:** phiên đang chạy giữ A hay chuyển sang B sau `/login`.
+- Phiên Claude mở từ trước khi đổi có thể vẫn gửi quota của A. Phiên ghi lại account lúc mở, và số từ phiên không khớp thì bỏ qua. Cách này an toàn dù phiên đang chạy giữ A hay chuyển sang B sau `/login`; nếu chuyển sang B thì số mới đến từ lần hỏi theo lịch.
 
 ## Token và API key của Claude
 

@@ -68,6 +68,8 @@ pub struct Session {
     pub saw_limits: bool = false
     pub last_hook_ms: i64 = 0
     pub claude_version: str = ""
+    /// Who was signed in to Claude when a session on the main account started.
+    pub login: str = ""
     pub return_to: str = ""
     pub return_at: i64 = 0
 }

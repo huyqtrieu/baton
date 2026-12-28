@@ -535,6 +535,46 @@ def quota_can_be_refreshed(b):
     b.call("refresh-every", "61", code=1)
 
 
+def other_tools_are_watched(b):
+    logins = lambda: json.loads(b.call("status", "--json"))["logins"]
+    rows = lambda tool: [(l["email"], l["current"], l["limits"][0]["left"] if l["limits"] else None) for l in logins() if l["tool"] == tool]
+    b.write(b.fake + "/agy", "a@x.io")
+    b.call("refresh")
+    assert rows("antigravity") == [("a@x.io", True, 80)], logins()
+    assert rows("codex") == [("", True, None)], logins()
+    assert rows("claude") == [("main@x.io", True, None)], logins()
+    b.write(b.fake + "/agy", "b@x.io")
+    b.write(b.fake + "/codex", "c@x.io")
+    b.call("refresh", env={"FAKE_AGY_LEFT": "0.05", "FAKE_ANSWER": "now"})
+    assert rows("antigravity") == [("a@x.io", False, 80), ("b@x.io", True, 5)], logins()
+    assert rows("codex") == [("c@x.io", True, 75)], logins()
+    assert len([l for l in asked(b) if "Antigravity sắp hết quota" in l]) == 1, asked(b)
+    asked_agy = len(open(b.fake + "/tools.log").readlines())
+    b.call("refresh")
+    assert len(open(b.fake + "/tools.log").readlines()) == asked_agy, "a fresh number was asked for again"
+    b.call("forget", "antigravity", "b@x.io", code=1)
+    b.call("forget", "antigravity", "a@x.io")
+    assert rows("antigravity") == [("b@x.io", True, 5)], logins()
+    names = [a["name"] for a in json.loads(b.call("status", "--json"))["accounts"]]
+    assert names == ["Account chính"], "another tool's account became a Claude account"
+
+
+def another_claude_sign_in_is_noticed(b):
+    main = lambda: json.loads(b.call("status", "--json"))["accounts"][0].get("quota", {}).get("five_hour", {}).get("left")
+    b.call("refresh")
+    assert main() == 70
+    t = b.term("run")
+    line = b.started(t, len([l for l in b.lines() if l.startswith("pid=")]) + 1)
+    b.write(b.fake + "/claude_login", "b@x.io")
+    b.call("refresh", env={"FAKE_USED": "10"})
+    assert main() == 90, "the new account shows the old number"
+    old = [l for l in json.loads(b.call("status", "--json"))["logins"] if l["tool"] == "claude" and not l["current"]]
+    assert [(l["email"], l["limits"][0]["left"]) for l in old] == [("main@x.io", 70)], old
+    hook(b, line, "statusLine", low(4), env={"FAKE_ANSWER": "now"})
+    assert main() == 90, "an older session wrote into the new account"
+    assert b.finish(t) == 0
+
+
 def the_connection_can_be_tested(b):
     b.add("Work", "token", TOKEN)
     b.add("Key", "api-key", KEY)
@@ -596,7 +636,7 @@ CASES = [token_account_and_exit_code, main_account_and_api_key, interrupt_reache
          hooks_never_fail, installed_hooks_survive_an_update, the_shell_function_routes_commands, doctor_reports,
          the_app_can_drive_the_core, low_quota_warns_once, silence_uses_the_api_key_for_new_sessions, cancel_keeps_the_account,
          a_choice_during_the_dialog_wins, an_api_session_is_reminded_after_reset, an_untested_claude_pauses_auto,
-         the_connection_can_be_tested, quota_can_be_refreshed, a_test_of_a_replaced_token_proves_nothing,
+         the_connection_can_be_tested, quota_can_be_refreshed, other_tools_are_watched, another_claude_sign_in_is_noticed, a_test_of_a_replaced_token_proves_nothing,
          a_missing_claude_is_named]
 
 failed = 0

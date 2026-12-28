@@ -176,6 +176,22 @@ pub fn save_quota(account: str, q: Quota) needs { std.sys.Fs, std.sys.Env, std.s
     locked() { save_text(path, std.json.encode(q))? }?
 }
 
+pub fn remove_quota(account: str) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+    let path = entry_path("quota", account)?
+    locked() { remove_file(path)? }?
+}
+
+pub fn drop_overrides_from(account: str) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+    let path = state_path("overrides.json")?
+    locked() {
+        let kept: Vec<Override> = []
+        for o in load_overrides()? {
+            if o.from != account { kept.push(o.clone()) }
+        }
+        save_text(path, std.json.encode(kept))?
+    }?
+}
+
 pub fn load_overrides() -> Vec<Override> needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
     read_state<Vec<Override>>(state_path("overrides.json")?) ?? []
 }

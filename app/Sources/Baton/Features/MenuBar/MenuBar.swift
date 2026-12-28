@@ -46,6 +46,11 @@ struct MenuBarContent: View {
             }
             Text("Phiên đang chạy giữ account cũ")
             Divider()
+            let tools = status.logins.filter { $0.tool != "claude" && $0.current }
+            if !tools.isEmpty {
+                Section("Công cụ khác") { ForEach(tools) { Text(LoginText.summary($0, now: store.now)) } }
+                Divider()
+            }
         }
         Button("Mở Baton") {
             openWindow(id: "main")

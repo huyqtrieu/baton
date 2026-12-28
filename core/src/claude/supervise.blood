@@ -113,6 +113,10 @@ fails { StoreError, AccountError, VaultError, std.sys.IoError, std.Malformed, st
         _ => ?
     }
     let s = Session { id: new_id()?, pid: std.sys.Process.pid().to_u64(), cwd, account: a.id.clone() }
+    if a.kind == "login" {
+        let who: Option<SignIn> = try ask_claude_sign_in()
+        if who is .Some(.Plan { email }) { s.login = email.clone() }
+    }
     let temporary = active_override(c, load_overrides()?, now_ms() / 1000)
     if temporary is .Some(o) {
         s.return_to = o.from.clone()

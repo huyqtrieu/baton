@@ -1,0 +1,54 @@
+namespace baton
+
+/// Reads what `agy login --status` printed.
+fn agy_sign_in(out: str) -> SignIn {
+    if out.contains("not signed in") { return .Out }
+    let .Some(rest) = after(out, "Signed in as ") else { return .Broken }
+    let email = (before(rest, " (") ?? rest).trim().clone()
+    if email.contains("@") { .Plan { email } } else { .KeyOnly }
+}
+
+/// The length in minutes of a window that agy calls "5h" or "weekly"; 0 for an unknown name.
+fn agy_minutes(window: str) -> u64 {
+    if window == "weekly" { return 10_080 }
+    if window == "daily" { return 1440 }
+    if !window.ends_with("h") { return 0 }
+    let hours: Option<u64> = try std.num.parse_u64(window[0..window.len() - 1])
+    (hours ?? 0) * 60
+}
+
+fn agy_group(name: str) -> str {
+    match name {
+        "Gemini Models" => "Gemini"
+        "Claude and GPT models" => "Claude/GPT"
+        _ => name.clone()
+    }
+}
+
+/// The windows in what `agy -p "/usage" --output-format json` printed; `.None` when it shows none.
+fn agy_limits(out: str) -> Option<Vec<Limit>> {
+    let limits: Vec<Limit> = []
+    for line in out.lines() {
+        if !line.starts_with("{") { continue }
+        let parsed: Option<std.json.Value> = try std.json.Value.parse(line)
+        let .Some(root) = parsed else { continue }
+        let .Some(command) = json_field(root, "command") else { continue }
+        let .Some(data) = json_field(command, "data") else { continue }
+        let .Some(.List { items: groups }) = json_field(data, "groups") else { continue }
+        for i in 0..groups.len() {
+            let g = groups[i].clone()
+            let .Some(.List { items: buckets }) = json_field(g, "buckets") else { continue }
+            for j in 0..buckets.len() {
+                let b = buckets[j].clone()
+                let .Some(share) = json_number(b, "remaining_fraction") else { continue }
+                let at: Option<std.time.Timestamp> = try std.time.parse_rfc3339(json_text(b, "reset_time"))
+                let resets_at = match at {
+                    .Some(t) => t.ns / 1_000_000_000
+                    .None => 0
+                }
+                limits.push(Limit { group: agy_group(json_text(g, "name")), minutes: agy_minutes(json_text(b, "window")), left: whole_percent(share * 100.0), resets_at })
+            }
+        }
+    }
+    if limits.is_empty() { .None } else { .Some(limits) }
+}

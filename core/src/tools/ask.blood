@@ -1,0 +1,84 @@
+namespace baton
+
+const TOOL_LIMIT_NS: u64 = 30_000_000_000
+const CODEX_WAIT_MS: i64 = 20_000
+const SHELL_PATH_MS: i64 = 86_400_000
+const SHELL_LIMIT_NS: u64 = 10_000_000_000
+
+@derive(std.Json)
+struct ShellPath { path: str, at_ms: i64 }
+
+struct ToolOutput { missing: bool, out: str }
+
+/// Runs one of a tool's own commands and answers everything it printed.
+fn run_tool(words: Vec<str>, env: std.sys.EnvMap) -> ToolOutput
+needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { StoreError, std.sys.IoError } {
+    let cmd = std.sys.command("sh")
+    let fixed: Vec<str> = ["-c", "exec \"$$@\" </dev/null 2>&1", "sh"]
+    for a in fixed { std.sys.arg(mut cmd, a) }
+    for a in words { std.sys.arg(mut cmd, a) }
+    cmd.env = .Some(env_list(env))
+    let dir = home_path(".local/state/baton")?
+    ensure_dir(dir)?
+    std.sys.in_dir(mut cmd, dir)
+    std.sys.timeout(mut cmd, TOOL_LIMIT_NS)
+    let ended: Option<std.sys.Output> = try std.sys.Process.run_status(cmd)
+    let .Some(o) = ended else { return ToolOutput { missing: false, out: "" } }
+    let missing = if o.status is .Code { code } { code == NOT_FOUND } else { false }
+    ToolOutput { missing, out: o.stdout.clone() }
+}
+
+fn read_codex(mut child: std.sys.IoChild) -> str needs { std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
+    child.write_all(CODEX_QUESTIONS)?
+    let out = std.bytes.Bytes.new()
+    let end = now_ms() + CODEX_WAIT_MS
+    let text = ""
+    while now_ms() < end {
+        let left = (end - now_ms()).to_u64() * 1_000_000
+        if child.read_stdout_within(mut out, left)? == 0 { break }
+        let whole: Option<str> = try out.to_str()
+        if whole is .Some(t) { text = t.clone() }
+        // It keeps running after the answers, and closing its input earlier could lose them.
+        if codex_answer(text, 1).is_some() && codex_answer(text, 2).is_some() { break }
+    }
+    text
+}
+
+fn ask_codex(env: std.sys.EnvMap) -> ToolOutput
+needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } fails { StoreError, std.sys.IoError } {
+    if run_tool(["sh", "-c", "command -v codex >/dev/null || exit 127"], env)?.missing { return ToolOutput { missing: true, out: "" } }
+    let cmd = std.sys.command("sh")
+    std.sys.arg(mut cmd, "-c")
+    std.sys.arg(mut cmd, "exec codex app-server")
+    cmd.env = .Some(env_list(env))
+    std.sys.in_dir(mut cmd, home_path(".local/state/baton")?)
+    let opts = std.sys.SpawnOptions { stdin: .Pipe, stdout: .Capture, stderr: .Null, own_group: true, reset_sigpipe: true }
+    let child = std.sys.spawn_io(cmd, opts)?
+    let out: Option<str> = try read_codex(mut child)
+    std.sys.IoChild.abort(move child)
+    ToolOutput { missing: false, out: out ?? "" }
+}
+
+/// The PATH of the user's own shell, for a tool that only their shell setup knows, such as one under
+/// nvm. Starting that shell is slow, so the answer is kept for a day.
+fn shell_path() -> str
+needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } fails { StoreError } {
+    let file = state_path("shell_path.json")?
+    if read_state<ShellPath>(file) is .Some(known) && now_ms() - known.at_ms < SHELL_PATH_MS { return known.path.clone() }
+    let shell = std.sys.Env.var_non_empty("SHELL") ?? "/bin/zsh"
+    let path = ""
+    if shell.ends_with("/zsh") || shell.ends_with("/bash") {
+        let cmd = std.sys.command(shell)
+        std.sys.arg(mut cmd, "-lic")
+        std.sys.arg(mut cmd, "printf 'BATON_PATH=%s\\n' \"$$PATH\"")
+        std.sys.timeout(mut cmd, SHELL_LIMIT_NS)
+        let ended: Option<std.sys.Output> = try std.sys.Process.run_status(cmd)
+        if ended is .Some(o) {
+            for line in o.stdout.lines() {
+                if after(line, "BATON_PATH=") is .Some(p) { path = p.clone() }
+            }
+        }
+    }
+    save_text(file, std.json.encode(ShellPath { path: path.clone(), at_ms: now_ms() }))?
+    path
+}

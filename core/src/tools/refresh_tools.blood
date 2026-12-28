@@ -1,0 +1,89 @@
+namespace baton
+
+fn tool_name(tool: str) -> str {
+    match tool {
+        "antigravity" => "Antigravity"
+        "codex" => "Codex"
+        _ => "Claude"
+    }
+}
+
+/// A length in the largest unit that fits, such as "5 giờ" or "7 ngày".
+fn span_text(minutes: u64) -> str {
+    if minutes == 0 { return "khung hiện tại" }
+    if minutes % 1440 == 0 { return "${minutes / 1440} ngày" }
+    if minutes % 60 == 0 { return "${minutes / 60} giờ" }
+    "$minutes phút"
+}
+
+/// Warns once per window and reset, like `warn_low` does for Claude.
+fn warn_limits(l: Login, now_s: i64)
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, Notify } fails { StoreError } {
+    let threshold = load_config()?.threshold_left
+    for x in live_limits(l, now_s) {
+        if x.left > threshold || x.resets_at == 0 { continue }
+        if !first_alert("${l.tool} ${l.email}", "${x.group} ${x.minutes}", x.resets_at)? { continue }
+        let group = if x.group.is_empty() { "" } else { "${x.group} " }
+        Notify.send("${tool_name(l.tool)} sắp hết quota", "${group}còn ${x.left}% trong ${span_text(x.minutes)}, reset lúc ${local_text(x.resets_at, "%H:%M ngày %d/%m")}")
+    }
+}
+
+fn is_tool_due(all: Vec<Login>, tool: str, email: str, minutes: u64, now_ms: i64, now: bool) -> bool {
+    for l in all {
+        if l.tool == tool && l.email == email && !l.limits.is_empty() { return is_old(l.updated_ms, minutes, now_ms, now) }
+    }
+    true
+}
+
+/// Stores the limits of the account that is signed in and warns about them.
+fn keep_limits(tool: str, email: str, limits: Vec<Limit>)
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, Notify } fails { StoreError } {
+    let at = now_ms()
+    change_logins() { all => after_limits(all, tool, email, limits, at) }?
+    for l in load_logins()? {
+        if l.tool == tool && l.email == email { warn_limits(l, at / 1000)? }
+    }
+}
+
+fn refresh_agy(env: std.sys.EnvMap, minutes: u64, now: bool) -> bool
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, Notify } fails { StoreError, std.sys.IoError } {
+    let asked = run_tool(["agy", "login", "--status"], env)?
+    let who: SignIn = if asked.missing { .Missing } else { agy_sign_in(asked.out) }
+    change_logins() { all => after_sign_in(all, TOOL_AGY, who) }?
+    let .Plan { email } = who else { return asked.missing }
+    if !is_tool_due(load_logins()?, TOOL_AGY, email, minutes, now_ms(), now) { return false }
+    let answer = agy_limits(run_tool(["agy", "-p", "/usage", "--output-format", "json"], env)?.out)
+    // Asked again, so that numbers never land on an account that signed in meanwhile.
+    if agy_sign_in(run_tool(["agy", "login", "--status"], env)?.out) != who { return false }
+    let .Some(limits) = answer else {
+        change_logins() { all => after_sign_in(all, TOOL_AGY, .Broken) }?
+        return false
+    }
+    keep_limits(TOOL_AGY, email, limits)?
+    false
+}
+
+fn refresh_codex(env: std.sys.EnvMap) -> bool
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, Notify } fails { StoreError, std.sys.IoError } {
+    let asked = ask_codex(env)?
+    let who: SignIn = if asked.missing { .Missing } else { codex_sign_in(asked.out) }
+    change_logins() { all => after_sign_in(all, TOOL_CODEX, who) }?
+    let .Plan { email } = who else { return asked.missing }
+    if codex_limits(asked.out) is .Some(limits) { keep_limits(TOOL_CODEX, email, limits)? }
+    false
+}
+
+/// Looks at the plans signed in to the other tools. Only their own commands are run; Baton never
+/// reads their credentials. A tool that fails does not keep the next one from being asked.
+fn refresh_tools(minutes: u64, now: bool)
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, Notify } fails { StoreError, std.Malformed } {
+    let env = std.sys.EnvMap.set(std.sys.Env.snapshot(), "PATH", wide_path()?)?
+    let no_agy: Option<bool> = try refresh_agy(env, minutes, now)
+    let no_codex: Option<bool> = try refresh_codex(env)
+    if no_agy != .Some(true) && no_codex != .Some(true) { return }
+    let path = shell_path()?
+    if path.is_empty() { return }
+    let wider = std.sys.EnvMap.set(move env, "PATH", "${wide_path()?}:$path")?
+    if no_agy == .Some(true) { let _: Option<bool> = try refresh_agy(wider, minutes, now) }
+    if no_codex == .Some(true) { let _: Option<bool> = try refresh_codex(wider) }
+}

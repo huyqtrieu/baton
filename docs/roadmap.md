@@ -47,7 +47,7 @@ Nhãn nguồn:
 - **Trình quản lý nhiều agent, xem diff, merge:** quá lớn, trùng với agent view, Claude Desktop và [Conductor](https://www.conductor.build/).
 - **Tìm kiếm phiên đơn thuần:** `/resume` đã tìm được và mở rộng ra mọi dự án ([sessions](https://code.claude.com/docs/en/sessions)). Có thể xem lại sau khi có ý 2.
 - **Tự tính quota từ file JSONL:** tài liệu nói định dạng này là nội bộ và thay đổi giữa các bản ([sessions](https://code.claude.com/docs/en/sessions)).
-- **Thêm nhà cung cấp khác (Codex, GLM...):** được xin nhiều ở [CCS](https://github.com/kaitranntt/ccs/issues), nhưng lệch mục tiêu của Baton.
+- **Thêm nhà cung cấp khác (Codex, GLM...):** được xin nhiều ở [CCS](https://github.com/kaitranntt/ccs/issues). Baton đã xem được quota của Codex và Antigravity; mở phiên hay đổi account của chúng thì vẫn loại.
 
 ## Cần xem lại trong Baton hiện tại
 

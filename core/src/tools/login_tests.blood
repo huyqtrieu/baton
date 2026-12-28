@@ -1,0 +1,56 @@
+namespace baton
+
+fn login_row(tool: str, email: str, current: bool) -> Login { Login { tool: tool.clone(), email: email.clone(), current } }
+
+test "signing in with another account keeps the first one, and coming back reuses its row" {
+    let limits: Vec<Limit> = [Limit { minutes: 300, left: 40, resets_at: 100 }]
+    let first = after_limits(after_sign_in([], "codex", .Plan { email: "a@x.io" }), "codex", "a@x.io", limits, 7)
+    let second = after_sign_in(first, "codex", .Plan { email: "b@x.io" })
+    assert second == [Login { limits: limits.clone(), updated_ms: 7, ..login_row("codex", "a@x.io", false) }, login_row("codex", "b@x.io", true)]
+    assert current_email(second, "codex") == "b@x.io"
+    let back = after_sign_in(second, "codex", .Plan { email: "a@x.io" })
+    assert back.len() == 2
+    assert back[0].current && !back[1].current
+    assert back[0].limits == limits
+}
+
+test "other tools are left alone" {
+    let all: Vec<Login> = [login_row("antigravity", "a@x.io", true)]
+    assert after_sign_in(all, "codex", .Missing) == all
+    assert after_sign_in(all, "codex", .Plan { email: "b@x.io" })[0] == all[0]
+}
+
+test "a tool without a plan says why in a single row" {
+    let key = after_sign_in(after_sign_in([], "codex", .Out), "codex", .KeyOnly)
+    assert key.len() == 1
+    assert key[0].problem == "Đang dùng API key, không có quota"
+    assert after_sign_in(key, "codex", .Plan { email: "a@x.io" }) == [login_row("codex", "a@x.io", true)]
+    assert after_sign_in(key, "codex", .Missing).is_empty()
+}
+
+test "no answer does not sign anyone out, but signing out does" {
+    let all: Vec<Login> = [login_row("codex", "a@x.io", true)]
+    let broken = after_sign_in(all, "codex", .Broken)
+    assert broken.len() == 1
+    assert broken[0].current && !broken[0].problem.is_empty()
+    assert after_sign_in(broken, "codex", .Plan { email: "a@x.io" }) == all
+    let out = after_sign_in(all, "codex", .Out)
+    assert out.len() == 2
+    assert !out[0].current
+}
+
+test "an old account shows only windows that are still running" {
+    let limits: Vec<Limit> = [Limit { left: 1, resets_at: 50 }, Limit { left: 2, resets_at: 200 }, Limit { left: 100, resets_at: 0 }]
+    let l = Login { limits, ..login_row("codex", "a@x.io", true) }
+    assert live_limits(l, 100).len() == 2
+    assert live_limits(Login { current: false, ..l.clone() }, 100) == [Limit { left: 2, resets_at: 200 }]
+}
+
+test "only an account that is no longer signed in can be forgotten" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(notify_home()?), std.sys.Clock.Test } {
+        change_logins() { _all => [login_row("codex", "a@x.io", false), login_row("codex", "b@x.io", true)] }?
+        assert !forget_login("codex", "b@x.io")?
+        assert forget_login("codex", "a@x.io")?
+        assert load_logins()?.len() == 1
+    }
+}

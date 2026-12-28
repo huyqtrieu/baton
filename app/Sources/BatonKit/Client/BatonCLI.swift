@@ -94,6 +94,10 @@ public struct BatonCLI: Core {
         try await run(["refresh"], options: now ? ["--now"] : [], timeout: max(timeout, Self.refreshTimeout))
     }
 
+    public func forget(_ login: Login) async throws {
+        try await run(["forget"], positional: [login.tool, login.email])
+    }
+
     public func setRefresh(minutes: Int) async throws {
         try await run(["refresh-every"], positional: [String(minutes)])
     }

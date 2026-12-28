@@ -1,0 +1,71 @@
+import BatonKit
+import Foundation
+import Testing
+
+@testable import Baton
+
+@MainActor
+struct LoginTests {
+    private let now = Date(timeIntervalSince1970: 1000)
+    private let login = Login(
+        tool: "antigravity", email: "a@example.com", current: true,
+        limits: [
+            Limit(group: "Gemini", minutes: 10_080, left: 40, resetsAt: 5000), Limit(group: "Gemini", minutes: 300, left: 70, resetsAt: 2000),
+            Limit(group: "Claude/GPT", minutes: 300, left: 100, resetsAt: 0), Limit(group: "Claude/GPT", minutes: 10_080, left: 3, resetsAt: 900),
+        ])
+
+    @Test func groupsKeepTheirOrderAndDropWindowsThatHaveReset() {
+        let groups = login.groups(at: now)
+        #expect(groups.map(\.name) == ["Gemini", "Claude/GPT"])
+        #expect(groups[0].limits.map(\.minutes) == [300, 10_080])
+        #expect(groups[1].limits.map(\.left) == [100])
+    }
+
+    @Test func theMenuShowsTheTightestWindowOrTheReason() {
+        #expect(LoginText.summary(login, now: now) == "Antigravity: Gemini còn 40% trong 7 ngày")
+        #expect(LoginText.summary(Login(tool: "codex", email: "", current: true, problem: "Chưa đăng nhập"), now: now) == "Codex: chưa đăng nhập")
+    }
+
+    @Test func spansUseTheLargestUnitThatFits() {
+        #expect([0, 45, 300, 1440, 43_200].map(LoginText.span) == ["khung hiện tại", "45 phút", "5 giờ", "1 ngày", "30 ngày"])
+    }
+
+    @Test func theMainAccountSaysWhoItIs() {
+        let main = Account(id: "main", name: "Account chính", kind: .login)
+        var status = Status(active: "main", accounts: [main], logins: [Login(tool: "claude", email: "a@example.com", current: true), Login(tool: "claude", email: "b@example.com", current: false)])
+        #expect(AccountText.kind(main, in: status) == "Đăng nhập trong Claude Code, a@example.com")
+        #expect(status.otherLogins.map(\.email) == ["b@example.com"])
+        status.logins = []
+        #expect(AccountText.kind(main, in: status) == "Đăng nhập trong Claude Code")
+    }
+
+    @Test func aNewSecretIsTriedAtOnce() async {
+        let core = FakeCore()
+        let store = AppStore(core: core)
+        await store.refresh()
+        #expect(await store.add(name: "A", kind: .token, secret: "x", created: nil) == nil)
+        #expect(await eventually { core.calls.contains("test new") })
+        #expect(await store.replaceSecret(of: "main", with: "x") == nil)
+        #expect(await eventually { core.calls.contains("test main") })
+        core.failure = CoreError("hỏng")
+        #expect(await store.replaceSecret(of: "other", with: "x") == "hỏng")
+        #expect(!core.calls.contains("test other"))
+    }
+
+    @Test func comingBackLooksAgainButNotTooOften() async {
+        let core = FakeCore()
+        core.current.refreshMin = 0
+        let store = AppStore(core: core)
+        let looks = { core.calls.filter { $0 == "refresh false" }.count }
+        await store.comeBack(at: now)
+        #expect(looks() == 0, "nothing is loaded yet")
+        await store.refresh()
+        await store.refreshQuotaIfDue(at: now)
+        await store.refreshQuotaIfDue(at: now + 9000)
+        #expect(looks() == 1, "without an interval only the start counts")
+        await store.comeBack(at: now + 20)
+        #expect(looks() == 1)
+        await store.comeBack(at: now + 31)
+        #expect(looks() == 2)
+    }
+}

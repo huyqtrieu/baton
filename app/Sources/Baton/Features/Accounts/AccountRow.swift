@@ -14,7 +14,7 @@ struct AccountRow<MenuItems: View>: View {
             AccountMark(account: account, quota: quota, warning: status.thresholdLeft, size: 46)
             VStack(alignment: .leading, spacing: 2) {
                 Text(account.name).fontWeight(.semibold)
-                Text(AccountText.kind(account)).font(.callout).foregroundStyle(.secondary)
+                Text(AccountText.kind(account, in: status)).font(.callout).foregroundStyle(.secondary)
                 AccountProblems(account: account)
                 ConnectionStatus(account: account)
             }

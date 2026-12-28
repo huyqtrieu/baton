@@ -19,7 +19,7 @@ struct ActiveAccountView<MenuItems: View>: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Đang dùng cho phiên mới").font(.callout).foregroundStyle(.secondary)
                         Text(account.name).font(.title.bold()).lineLimit(2)
-                        Text(AccountText.kind(account)).font(.callout).foregroundStyle(.secondary)
+                        Text(AccountText.kind(account, in: status)).font(.callout).foregroundStyle(.secondary)
                     }
                     .accessibilityElement(children: .combine)
                     .accessibilityFocused(spokenFocus)
