@@ -149,7 +149,6 @@ actor PreviewCore: Core {
                 Login(tool: "antigravity", email: "cu@example.com", current: false, limits: [
                     Limit(group: "Gemini", minutes: 10_080, left: 40, resetsAt: Int64(now.timeIntervalSince1970) + 90_000),
                 ], updatedMs: ago(1500)),
-                Login(tool: "codex", email: "", current: true, problem: "Đang dùng API key, không có quota"),
             ],
             mcp: Mcp(
                 profiles: [

@@ -34,7 +34,7 @@ App chạy file `baton` bằng danh sách tham số, không qua shell. Mã thoá
 - Tên bắt đầu bằng `-` phải đứng sau `--`, cùng mọi tham số vị trí khác: `baton account add --token --stdin -- -tên`.
 - `version` lớn hơn `1`: app báo cần cập nhật app, không đoán.
 - `fallback` có `to` và `until` khi phiên mới đang tạm dùng API key thay cho `active`. App phải hiện rõ điều này.
-- `logins` là các gói đang (`current`) hoặc từng đăng nhập. `email` rỗng nghĩa là không có gói nào, `problem` nói lý do. Trong `limits`, `minutes` bằng 0 là không rõ độ dài khung, `resets_at` bằng 0 là khung chưa bắt đầu. Dòng `claude` đang đăng nhập chính là account `main`; quota của nó nằm trong `accounts`.
+- `logins` là các gói đang (`current`) hoặc từng đăng nhập. `email` rỗng nghĩa là không có gói nào, `problem` nói lý do; app ẩn các dòng này, trừ Claude. Trong `limits`, `minutes` bằng 0 là không rõ độ dài khung, `resets_at` bằng 0 là khung chưa bắt đầu. Dòng `claude` đang đăng nhập chính là account `main`; quota của nó nằm trong `accounts`.
 - `paused_claude` là bản Claude Code chưa được thử đang làm tự chuyển tạm dừng. App hiện điều này và cho người dùng chọn dùng tiếp.
 - Trường vắng mặt nghĩa là không có: `fallback`, `paused_claude`, `days_left`, `quota`, `five_hour`, `seven_day`.
 - Trạng thái đổi khi có file đổi trong `state_dir` hoặc `~/.config/baton`. App theo dõi hai thư mục này rồi gọi lại `status`; không tự đọc file bên trong.

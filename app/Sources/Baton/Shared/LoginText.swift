@@ -43,8 +43,9 @@ extension Login {
 }
 
 extension Status {
-    /// Everything but the Claude account that is signed in, which is the main account.
-    var otherLogins: [Login] { logins.filter { $0.tool != "claude" || !$0.current } }
+    /// Everything but the Claude account that is signed in, which is the main account. A tool nobody is
+    /// signed in to, or one that uses an API key, has no account to show and is left out.
+    var otherLogins: [Login] { logins.filter { !$0.email.isEmpty && ($0.tool != "claude" || !$0.current) } }
     /// Who the main account is right now, or empty when unknown.
     var mainEmail: String { logins.first { $0.tool == "claude" && $0.current }?.email ?? "" }
     var mainProblem: String { logins.first { $0.tool == "claude" && $0.current }?.problem ?? "" }

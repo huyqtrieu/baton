@@ -34,6 +34,14 @@ struct LoginTests {
         #expect(AccountText.kind(main, in: status) == "Đăng nhập trong Claude Code")
     }
 
+    @Test func aToolWithoutAnAccountIsHidden() {
+        let status = Status(active: "main", accounts: [], logins: [
+            Login(tool: "codex", email: "", current: true, problem: "Không hỏi được"),
+            Login(tool: "antigravity", email: "a@example.com", current: true, problem: "Không hỏi được, số có thể cũ"),
+        ])
+        #expect(status.otherLogins.map(\.tool) == ["antigravity"])
+    }
+
     @Test func aNewSecretIsTriedAtOnce() async {
         let core = FakeCore()
         let store = AppStore(core: core)

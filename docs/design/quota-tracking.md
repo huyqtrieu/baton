@@ -66,9 +66,9 @@ Công cụ khác
                 Claude/GPT   5 giờ 100%   7 ngày 100%
   Antigravity   b@example.com   Không còn đăng nhập    hôm qua
                 Gemini       7 ngày 40%
-  Codex         Đang dùng API key, không có quota
 ```
 
+- Chỉ hiện công cụ có account. Công cụ chưa cài, chưa đăng nhập, dùng API key hoặc không trả lời được thì ẩn; không có công cụ nào thì ẩn cả phần này. Account đã biết mà tạm thời không hỏi được thì vẫn hiện số cũ.
 - Các dòng này không có nút "Dùng": app chỉ xem, không đổi account của agy hay Codex.
 - Cảnh báo quota thấp dùng chung ngưỡng hiện có, mỗi khung báo một lần cho đến khi reset.
 - Thanh menu vẫn hiện quota của account Claude đang dùng; mở menu ra thì thấy thêm các công cụ khác.
