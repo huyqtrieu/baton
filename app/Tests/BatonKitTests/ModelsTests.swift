@@ -17,6 +17,6 @@ import Testing
 }
 
 @Test func readsWhatKeepsAutomaticUsePaused() throws {
-    let text = #"{"version":1,"active":"main","backup_key":"","threshold_left":10,"auto_left":5,"auto_switch":true,"refresh_min":5,"paused_claude":"9.9.9","accounts":[],"sessions":[],"logins":[],"mcp":{"connectors":false,"profiles":[],"projects":[],"everywhere":[]},"shell":"on","claude_command":"/c","events":[],"state_dir":"/s"}"#
+    let text = #"{"version":1,"active":"main","backup_key":"","threshold_left":10,"auto_left":5,"auto_switch":true,"refresh_min":5,"paused_claude":"9.9.9","accounts":[],"sessions":[],"logins":[],"mcp":{"connectors":false,"profiles":[],"projects":[],"everywhere":[]},"shell":"on","events":[],"state_dir":"/s"}"#
     #expect(try JSONDecoder().decode(Status.self, from: Data(text.utf8)).pausedClaude == "9.9.9")
 }

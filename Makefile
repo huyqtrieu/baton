@@ -1,7 +1,7 @@
 BLOOD ?= blood
 export BLOOD
 
-.PHONY: core app install check test clean
+.PHONY: core app install install-cli check test clean
 
 core:
 	mkdir -p bin
@@ -10,7 +10,15 @@ core:
 app: core
 	sh scripts/build-app.sh
 
-install: core
+# Puts the app into /Applications and opens it. On its first start the app installs the baton command itself.
+install: app
+	-pkill -x Baton
+	rm -rf /Applications/Baton.app
+	ditto dist/Baton.app /Applications/Baton.app
+	open /Applications/Baton.app
+
+# Only the command, without the app.
+install-cli: core
 	sh scripts/install.sh
 
 check:

@@ -7,8 +7,8 @@ const NOT_FOUND: u8 = 127
 /// Knowing who is signed in is not worth a longer wait for Claude.
 const SIGN_IN_WAIT_NS: u64 = 3_000_000_000
 
-fn start_claude(args: Vec<str>, env: std.sys.EnvMap) -> std.sys.IoChild needs { std.sys.Process } fails { std.sys.IoError } {
-    let cmd = std.sys.command("claude")
+fn start_claude(program: str, args: Vec<str>, env: std.sys.EnvMap) -> std.sys.IoChild needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.command(program)
     for a in args { std.sys.arg(mut cmd, a) }
     cmd.env = .Some(env_list(env))
     let opts = std.sys.SpawnOptions { stdin: .Inherit, stdout: .Inherit, stderr: .Inherit, own_group: false, reset_sigpipe: true }
@@ -51,11 +51,11 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, std.sys.Signals
     code ?? 1
 }
 
-fn supervise(args: Vec<str>, env: std.sys.EnvMap, s: Session) -> u8
+fn supervise(program: str, args: Vec<str>, env: std.sys.EnvMap, s: Session) -> u8
 needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, std.sys.Signals, Notify } fails { std.sys.IoError } {
     let signals = std.sys.Signals.open([.Int, .Term, .Hup, .Quit])?
     defer std.sys.SignalWatcher.close(move signals) ?? ()
-    let child = start_claude(args, env)?
+    let child = start_claude(program, args, env)?
     let code: Option<u8> = try watch(mut child, signals, s)
     let _ = std.sys.IoChild.close_exit(move child)?
     code ?? 1
@@ -153,9 +153,10 @@ fails { StoreError, AccountError, VaultError, McpError, std.sys.IoError, std.Mal
         if mcp is .Some(m) { std.sys.Stdio.eprintln(m.note) }
         if hooks_disabled(paths) { std.sys.Stdio.eprintln("Không theo dõi được quota vì hook đang tắt") }
     }
+    let program = real_claude()?
     put_session(s)?
     defer remove_session(s.id) ?? ()
-    let code = try { supervise(first_args(plan), env, s)? } catch {
+    let code = try { supervise(program, first_args(plan), env, s)? } catch {
         std.sys.IoError { kind: .NotFound, .. } => {
             std.sys.Stdio.eprintln("Không tìm thấy lệnh claude")
             NOT_FOUND

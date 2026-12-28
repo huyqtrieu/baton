@@ -84,13 +84,13 @@ struct AccountTextTests {
     @Test func menuBar() {
         let now = Date(timeIntervalSince1970: 1000)
         var status = Status(active: "a", accounts: [token(90)])
-        #expect(AccountText.menuTitle(status, now: now) == "--")
+        #expect(AccountText.menuTitle(status, now: now) == "")
         status.accounts[0].quota = Quota(fiveHour: Window(left: 8, resetsAt: 2000), sevenDay: nil, updatedMs: 0)
         #expect(AccountText.menuTitle(status, now: now) == "8%")
-        #expect(AccountText.menuTitle(status, now: Date(timeIntervalSince1970: 2000)) == "--")
+        #expect(AccountText.menuTitle(status, now: Date(timeIntervalSince1970: 2000)) == "")
         status.accounts = [Account(id: "a", name: "K", kind: .apiKey)]
         #expect(AccountText.menuTitle(status, now: now) == "API")
-        #expect(AccountText.menuTitle(nil, now: now) == "--")
+        #expect(AccountText.menuTitle(nil, now: now) == "")
     }
 
     @Test func limitsOnWhatCanBeDone() {
@@ -129,12 +129,8 @@ struct EventTextTests {
         #expect(status.newestEvents.map(\.atMs) == [3, 2, 1])
     }
 
-    @Test func theNeedleStandsNearTheNumber() {
-        let symbols = [94, 60, 8].map { left in
-            let quota = Quota(fiveHour: Window(left: left, resetsAt: 2000), sevenDay: nil, updatedMs: 0)
-            return AccountText.menuSymbol(Status(active: "a", accounts: [Account(id: "a", name: "A", kind: .login, quota: quota)]), now: Date(timeIntervalSince1970: 1000))
-        }
-        #expect(symbols == [100, 67, 0].map { "gauge.with.dots.needle.\($0)percent" })
+    @Test func theBatonFillsWithWhatIsLeft() {
+        #expect([nil, 0, 1, 25, 26, 60, 94, 100].map(BatonGlyph.filled) == [0, 0, 1, 1, 2, 3, 4, 4])
     }
 
     @Test func aPanelRowSaysTheMostImportantThing() {

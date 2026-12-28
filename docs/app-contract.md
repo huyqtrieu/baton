@@ -30,7 +30,6 @@ App chạy file `baton` bằng danh sách tham số, không qua shell. Mã thoá
 
 - `mcp.profiles[].servers[].state` là `ok`, `sign_in`, `failed`, hoặc rỗng khi chưa kiểm tra. Đây là kết quả lần cuối, không phải trạng thái tức thời.
 - `shell` là `on`, `off`, hoặc `manual` khi người dùng tự thêm dòng `baton shell-init`.
-- `claude_command` là đường dẫn thay cho `claude` để đặt trong Orca, rỗng khi chưa cài.
 - `mcp.everywhere` là các MCP Claude Code hiện ở mọi project; `shared` cho biết project có profile có thấy không.
 - Tên bắt đầu bằng `-` phải đứng sau `--`, cùng mọi tham số vị trí khác: `baton account add --token --stdin -- -tên`.
 - `version` lớn hơn `1`: app báo cần cập nhật app, không đoán.

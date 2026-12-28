@@ -36,13 +36,13 @@ Project không có profile thì chạy như trước, không bị ẩn gì.
 Dựa trên mã nguồn [stablyai/orca](https://github.com/stablyai/orca) ở commit `65039e67` (27/12/2026).
 
 - **Phiên terminal của Orca** gõ lệnh vào shell đăng nhập của người dùng, và chỉ tự định nghĩa hàm `claude` khi chưa có. Vì vậy hàm của `baton shell-init` được dùng, trừ khi workspace đợi script cài đặt xong.
-- **Orca Chat** chạy Claude qua Agent SDK, không qua hàm zsh. Đặt ô Command của Claude Code trong Orca thành `~/.local/share/baton/bin/claude` thì chat cũng đi qua `baton run`.
+- **Orca Chat** chạy Claude qua Agent SDK, không qua hàm zsh. Orca hỏi `PATH` của shell đăng nhập (`zsh -ilc`) rồi lấy `claude` đầu tiên tìm thấy, nên đoạn trong `~/.zshrc` đặt lệnh trung gian của Baton lên đầu `PATH`. Không phải sửa gì trong Orca.
 - Orca có danh sách MCP riêng, chọn được theo repo, và cho hai kết nối cùng địa chỉ. Nó không ẩn MCP trong `~/.claude.json`.
 - Nút "Move to Orca" xóa MCP khỏi cấu hình của Claude Code, nên Warp và iTerm sẽ mất MCP đó.
 
 ### Lệnh trung gian
 
-`~/.local/share/baton/bin/claude` là một script nhỏ do `baton shell on` tạo. Phiên thì chuyển cho `baton run`; `claude auth`, `mcp`, `--version` và các lệnh quản lý khác chuyển thẳng cho Claude Code. File này không nằm trong `PATH`, để Baton không gọi lại chính nó.
+`~/.local/share/baton/bin/claude` là một script nhỏ do `baton shell on` tạo. Phiên thì chuyển cho `baton run`; `claude auth`, `mcp`, `--version` và các lệnh quản lý khác chuyển thẳng cho Claude Code. Thư mục của nó đứng đầu `PATH`. Baton và script này bỏ thư mục đó ra khi tìm Claude Code thật, để không gọi lại chính mình.
 
 - `--settings` của người gọi được gộp với của Baton: danh sách nối lại, còn trùng thì phần của Baton thắng. Có `apiKeyHelper` hoặc biến đăng nhập thì từ chối.
 - Người gọi truyền `--strict-mcp-config` thì Baton không thêm MCP của profile.

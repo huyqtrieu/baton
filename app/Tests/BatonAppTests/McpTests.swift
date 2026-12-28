@@ -37,14 +37,30 @@ struct McpTests {
         #expect(core.calls.contains { $0.contains("signIn") })
     }
 
-    @Test func theShellIsOnlyChangedWhenAsked() async {
+    @Test func theShellCanBeTurnedOnAndOff() async {
         let core = FakeCore()
         let store = AppStore(core: core)
         await store.refresh()
-        await store.syncShell()
-        #expect(store.status?.shell == "off")
         await store.setShell(on: true)
         #expect(store.status?.shell == "on" && core.calls.contains("shell true"))
+    }
+
+    @Test func theFirstLaunchSetsUpTheShellOnceAndSaysSo() async throws {
+        let name = "baton-test-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let core = FakeCore()
+        core.failure = CoreError("bận")
+        await AppStore(core: core).setUpShell(remembering: defaults)
+        core.failure = nil
+        let first = AppStore(core: core)
+        await first.setUpShell(remembering: defaults)
+        #expect(first.hasSetUpShell && first.status?.shell == "on")
+        await first.setShell(on: false)
+        let second = AppStore(core: core)
+        await second.setUpShell(remembering: defaults)
+        #expect(!second.hasSetUpShell && second.status?.shell == "off")
+        #expect(core.calls.contains("sync"))
     }
 
     @Test func aCancelledSignInIsNotAFailure() async {

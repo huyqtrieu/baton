@@ -30,7 +30,7 @@ struct ProjectsView: View {
                     } footer: {
                         Text("Áp dụng cho mọi thư mục con và worktree, từ phiên mở sau đó.").frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    if let status = store.status { ShellSection(state: status.shell, command: status.claudeCommand) }
+                    if let status = store.status { ShellSection(state: status.shell) }
                 }
                 .formStyle(.grouped)
             }

@@ -26,11 +26,11 @@ Baton gồm một app SwiftUI và lệnh `baton` viết bằng [Blood](https://g
 Cần macOS 26, Xcode có Swift 6.2, [Claude Code](https://code.claude.com/docs) và Blood 0.0.25.
 
 ```sh
-make app        # tạo dist/Baton.app
-open dist/Baton.app
-
-make install    # cài lệnh baton vào ~/.local/bin
+make install        # build, chép Baton.app vào /Applications rồi mở
+make install-cli    # chỉ cài lệnh baton vào ~/.local/bin
 ```
+
+Lần mở đầu tiên, app tự cài lệnh `baton` và thêm một đoạn có đánh dấu vào cuối `~/.zshrc`, để lệnh `claude` trong Warp, iTerm, Terminal và Orca đi qua Baton. App báo khi đã làm và có nút tắt ngay. Tắt rồi thì app không tự bật lại.
 
 App được ký để chạy trên máy đã build, chưa dùng để phát cho người khác.
 
@@ -57,14 +57,14 @@ baton project set ~/work/a "Client A"   # thư mục này dùng profile đó
 baton doctor                            # kiểm tra khi có gì không ổn
 ```
 
-Muốn gõ `claude` như cũ mà vẫn qua Baton, bật **Dùng Baton khi gõ claude** trong Cài đặt, hoặc chạy `baton shell on`. Baton cài lệnh vào `~/.local/bin` và thêm một đoạn có đánh dấu vào cuối `~/.zshrc`; tắt thì gỡ đúng đoạn đó. App có bản mới thì lệnh `baton` tự được cập nhật theo. Chỉ hỗ trợ zsh.
+Sau khi app chạy lần đầu, cứ gõ `claude` như cũ là đã qua Baton. Bật hoặc tắt trong Cài đặt, hoặc bằng `baton shell on` và `baton shell off`. App có bản mới thì lệnh `baton` tự được cập nhật theo. Chỉ hỗ trợ zsh.
 
 ## Cần biết
 
 - Baton chỉ thấy phiên mở bằng `baton run`. Quota cập nhật sau mỗi câu trả lời của phiên đó, và theo lịch khi app đang mở.
 - Hỏi quota theo lịch miễn phí với account chính. Với token dài hạn, mỗi lần tốn một câu rất ngắn, và chỉ hỏi khi khung 5 giờ đang chạy để không tự mở khung mới. API key không bao giờ bị hỏi.
 - Chương trình chạy bằng quyền của bạn, kể cả lệnh do Claude chạy, vẫn đọc được token trong Keychain.
-- **Orca:** terminal của Orca dùng được ngay sau khi bật công tắc trên. Với Orca Chat, đặt ô Command của Claude Code trong Orca thành `~/.local/share/baton/bin/claude`. [Chi tiết](docs/design/mcp-profiles.md#orca).
+- **Orca** dùng được luôn, cả terminal lẫn chat, sau khi mở lại Orca. Để account Claude của Orca ở System default. [Chi tiết](docs/design/mcp-profiles.md#orca).
 - `baton run` từ chối mở khi có cài đặt hoặc biến môi trường ghi đè account.
 - Claude Code lên bản mới thì tự dùng API key tạm dừng, vì Baton chưa thử với bản đó. Muốn dùng tiếp: `baton auto accept`, hoặc bấm trong Cài đặt.
 - `shell-init` gỡ alias `claude` nếu bạn đang có, nên các tham số trong alias đó không còn áp dụng.

@@ -165,8 +165,27 @@ final class AppStore {
 
     func setShell(on: Bool) async { _ = await runShowingError(.shell) { try await $0.setShell(on: on) } }
 
-    /// Once at launch. A failure stays silent: the command that is already there goes on working.
-    func syncShell() async { try? await core.syncShell() }
+    /// Whether the app has just set up the shell by itself, so that it can say so.
+    private(set) var hasSetUpShell = false
+    func dismissShellNotice() { hasSetUpShell = false }
+
+    /// At launch: the first time ever this turns Baton on for `claude`, later it only brings the
+    /// installed command up to date. Someone who turned it off is never asked again. A failure stays
+    /// silent and is tried again at the next launch.
+    func setUpShell(remembering defaults: UserDefaults) async {
+        if status == nil { await refresh() }
+        guard let status else { return }
+        if status.shell == "off", !defaults.bool(forKey: Self.shellKey) {
+            guard (try? await core.setShell(on: true)) != nil else { return }
+            hasSetUpShell = true
+            await refresh()
+        } else {
+            try? await core.syncShell()
+        }
+        defaults.set(true, forKey: Self.shellKey)
+    }
+
+    private static let shellKey = "hasSetUpShell"
 
     /// Returns the sentence to show, or nil when done.
     func change(_ change: McpChange) async -> String? { await run(.mcp(change)) { try await $0.changeMcp(change) } }

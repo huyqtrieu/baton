@@ -48,7 +48,23 @@ fn wide_path() -> str needs { std.sys.Env } fails { StoreError } {
     dirs.push(home_path(".claude/local")?)
     dirs.push("/opt/homebrew/bin")
     dirs.push("/usr/local/bin")
-    std.text.join(dirs, ":")
+    without_wrapper(std.text.join(dirs, ":"))?
+}
+
+/// PATH without the folder of Baton's own stand-in for `claude`, which would only call Baton again.
+fn without_wrapper(path: str) -> str needs { std.sys.Env } fails { StoreError } {
+    let own = home_path(".local/share/baton/bin")?
+    std.text.join(path.split(":").filter { d => d != own && d != "$own/" }, ":")
+}
+
+/// Claude Code itself, wherever PATH has it.
+fn real_claude() -> str needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
+    for dir in wide_path()?.split(":") {
+        if dir.is_empty() { continue }
+        let path = std.path.join(dir, "claude")
+        if std.sys.Fs.exists(path) ?? false { return path }
+    }
+    "claude"
 }
 
 struct ProbeAnswered { verdict: ProbeVerdict, out: str }

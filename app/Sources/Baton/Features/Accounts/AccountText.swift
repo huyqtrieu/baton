@@ -42,17 +42,17 @@ enum AccountText {
         return "\(five), \(seven)"
     }
 
+    /// Empty when there is no number, so that only the icon shows.
     static func menuTitle(_ status: Status?, now: Date) -> String {
-        guard let account = status?.activeAccount else { return "--" }
+        guard let account = status?.activeAccount else { return "" }
         if account.kind == .apiKey || status?.fallbackAccount(at: now) != nil { return "API" }
-        return account.quota?.live(at: now)?.fiveHour.map { "\($0.left)%" } ?? "--"
+        return account.quota?.live(at: now)?.fiveHour.map { "\($0.left)%" } ?? ""
     }
 
-    /// The needle stands near the number next to it.
-    static func menuSymbol(_ status: Status?, now: Date) -> String {
-        let left = status?.activeAccount?.quota?.live(at: now)?.fiveHour?.left ?? 50
-        let mark = [0, 33, 50, 67, 100].min { abs($0 - left) < abs($1 - left) } ?? 50
-        return "gauge.with.dots.needle.\(mark)percent"
+    /// An API key has no end, so its baton is full.
+    static func menuBands(_ status: Status?, now: Date) -> Int {
+        if menuTitle(status, now: now) == "API" { return BatonGlyph.bands }
+        return BatonGlyph.filled(left: status?.activeAccount?.quota?.live(at: now)?.fiveHour?.left)
     }
 
     static func isBroken(_ account: Account) -> Bool { !account.error.isEmpty || (account.daysLeft ?? 1) <= 0 }

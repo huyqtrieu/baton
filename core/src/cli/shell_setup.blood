@@ -7,9 +7,10 @@ const BLOCK_END: str = "# <<< baton <<<"
 /// Only acts while the command is there, so removing Baton can not break the shell.
 const BLOCK: str = """
 # >>> baton >>>
-# Baton thêm đoạn này để lệnh claude đi qua baton. Tắt trong app hoặc chạy: baton shell off
+# Baton thêm đoạn này để lệnh claude đi qua baton, cả trong Orca. Tắt trong app hoặc chạy: baton shell off
 if [[ -x "$$HOME/.local/bin/baton" ]]; then
   whence -p baton >/dev/null || path+=("$$HOME/.local/bin")
+  path=("$$HOME/.local/share/baton/bin" $$path)
   eval "$$("$$HOME/.local/bin/baton" shell-init)"
 fi
 # <<< baton <<<
@@ -24,7 +25,7 @@ mkdir -p "$$dir" "$$bin"
 if ! cmp -s "$$self" "$$dir/baton"; then
   cp "$$self" "$$dir/baton.new.$$$$"; chmod 755 "$$dir/baton.new.$$$$"; mv -f "$$dir/baton.new.$$$$" "$$dir/baton"
 fi
-# For programs that take a path to Claude Code, such as Orca. Not on PATH, or it would call itself.
+# For programs that look for claude on PATH themselves, such as Orca.
 mkdir -p "$$HOME/.local/share/baton/bin"
 printf '%s\n' "$$3" > "$$HOME/.local/share/baton/bin/.claude.new.$$$$"
 chmod 755 "$$HOME/.local/share/baton/bin/.claude.new.$$$$"
@@ -105,8 +106,10 @@ fn write_zshrc(path: str, text: str) needs { std.sys.Fs } fails { ShellError } {
 fn claude_wrapper() -> str {
     let text = """
 #!/bin/sh
-# Thay cho lệnh claude ở nơi cần một đường dẫn, ví dụ Orca. Baton tự tạo lại file này.
-PATH="$$PATH:$$HOME/.local/bin:$$HOME/.claude/local:/opt/homebrew/bin:/usr/local/bin"; export PATH
+# Đứng trước lệnh claude trong PATH để phiên nào cũng đi qua Baton. Baton tự tạo lại file này.
+own="$$HOME/.local/share/baton/bin"
+rest=$$(printf '%s' "$$PATH" | /usr/bin/tr ':' '\n' | /usr/bin/grep -vxF "$$own" | /usr/bin/paste -sd: -)
+PATH="$$rest:$$HOME/.local/bin:$$HOME/.claude/local:/opt/homebrew/bin:/usr/local/bin"; export PATH
 case "$$1" in
   OWN|-v|--version|-h|--help) exec claude "$$@" ;;
 esac
@@ -114,12 +117,6 @@ esac
 exec "$$HOME/.local/bin/baton" run "$$@"
 """
     text.replace("OWN", std.text.join(subcommands(), "|")).trim().clone()
-}
-
-/// Where the stand-in is, or empty before it was installed.
-fn wrapper_path() -> str needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
-    let path = home_path(".local/share/baton/bin/claude")?
-    if std.sys.Fs.exists(path) ?? false { path } else { "" }
 }
 
 fn install_command() needs { std.sys.Process } fails { ShellError, std.sys.IoError } {
@@ -155,5 +152,10 @@ pub fn shell_off() needs { std.sys.Fs, std.sys.Env } fails { StoreError, ShellEr
 
 /// After an update of the app: brings the command up to date, only for a user who turned this on.
 pub fn shell_sync() needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { StoreError, ShellError, std.sys.IoError } {
-    if shell_state()? != "off" { install_command()? }
+    if shell_state()? == "off" { return }
+    install_command()?
+    // The block may have changed with the version too.
+    let path = zshrc_path()?
+    let text = (read_optional(path)?) ?? ""
+    if shell_state_in(text) == "on" && !text.contains(BLOCK.trim()) { write_zshrc(path, with_block(text))? }
 }

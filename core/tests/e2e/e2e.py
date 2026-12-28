@@ -885,10 +885,14 @@ def the_app_can_set_up_the_shell(b):
     b.write(b.exit, "0")
     path = ROOT + "/core/tests/e2e/fakes:/usr/bin:/bin"
     r = subprocess.run(["/bin/zsh", "-ic", "claude hi; echo MINE=$MINE"], env=dict(b.env, PATH=path), cwd=b.work, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    found = subprocess.run(["/bin/zsh", "-ilc", "echo PATH=$PATH"], env=dict(b.env, PATH=path), stdin=subprocess.DEVNULL, capture_output=True, text=True).stdout
+    assert "PATH=" + b.home + "/.local/share/baton/bin:" in found, found
     assert "MINE=1" in r.stdout and "ALIAS" not in r.stdout and b.lines()[-1].endswith(" hi") and "--settings" in b.lines()[-1], r
     with open(os.path.realpath(b.home + "/.local/bin/baton"), "w") as f:
         f.write("old")
+    b.write(real, open(real).read().replace("whence -p baton", "whence baton"))
     b.call("shell", "sync", env=env)
+    assert open(real).read() == text, "an old block was not renewed"
     assert "0.1.0" in subprocess.run([b.home + "/.local/bin/baton", "--version"], capture_output=True, text=True, env=b.env).stdout, "the command was not updated"
     b.call("shell", "off", env=env)
     assert open(real).read() == before and state() == "off"
@@ -901,8 +905,7 @@ def the_app_can_set_up_the_shell(b):
 def another_program_can_start_claude_through_baton(b):
     """As Orca Chat does: a path to run, pipes instead of a terminal, and settings of its own."""
     b.call("shell", "on", env={"SHELL": "/bin/zsh"})
-    wrapper = json.loads(b.call("status", "--json"))["claude_command"]
-    assert wrapper == b.home + "/.local/share/baton/bin/claude", wrapper
+    wrapper = b.home + "/.local/share/baton/bin/claude"
     b.write(b.home + "/.claude.json", '{"mcpServers":{"atlassian":{"type":"http","url":"https://a"}}}')
     b.call("mcp", "profile-add", "A")
     b.call("mcp", "add", "A", "jira")
@@ -912,7 +915,9 @@ def another_program_can_start_claude_through_baton(b):
     base = ["--output-format", "stream-json", "--input-format", "stream-json"]
 
     def orca(*args):
-        r = subprocess.run([wrapper, *args], stdin=subprocess.DEVNULL, capture_output=True, text=True, env=b.env, cwd=b.work, timeout=20)
+        # As Orca finds it: first on the PATH that the user's shell reports.
+        env = dict(b.env, PATH=os.path.dirname(wrapper) + ":" + b.env["PATH"])
+        r = subprocess.run([shutil.which("claude", path=env["PATH"]), *args], stdin=subprocess.DEVNULL, capture_output=True, text=True, env=env, cwd=b.work, timeout=20)
         return r, b.lines()[-1].split(" args=", 1)[1] if b.lines() else ""
     r, line = orca(*base, "--settings", json.dumps(settings), "--mcp-config", '{"mcpServers":{"orca":{}}}')
     assert (r.returncode, r.stdout, r.stderr) == (0, "", ""), r

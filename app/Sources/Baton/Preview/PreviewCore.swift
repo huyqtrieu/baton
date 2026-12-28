@@ -89,10 +89,7 @@ actor PreviewCore: Core {
 
     func acceptClaude(_ version: String) async throws { try await change { $0.pausedClaude = nil } }
 
-    func setShell(on: Bool) async throws { try await change { state in
-        state.shell = on ? "on" : "off"
-        state.claudeCommand = "/Users/me/.local/share/baton/bin/claude"
-    } }
+    func setShell(on: Bool) async throws { try await change { $0.shell = on ? "on" : "off" } }
     func syncShell() async throws {}
     func githubAccounts() async throws -> [String] { ["github.com/minh-dev", "acme.ghe.com/minh"] }
 
@@ -172,7 +169,7 @@ actor PreviewCore: Core {
                     .init(path: "/Users/me/work/blog", profile: "me"),
                 ],
                 everywhere: [.init(name: "notion", shared: true), .init(name: "atlassian", shared: false)]),
-            shell: "on", claudeCommand: "/Users/me/.local/share/baton/bin/claude",
+            shell: "on",
             events: [
                 Event(atMs: ago(3000), kind: "use", from: "main", to: "g2", cause: "user"),
                 Event(atMs: ago(2900), kind: "error", from: "old", result: "đăng nhập bị từ chối"),

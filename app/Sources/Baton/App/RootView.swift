@@ -122,6 +122,19 @@ private struct Notices: View {
                     Button("Thử lại") { Task { await store.refresh() } }
                 }
             }
+            if store.hasSetUpShell {
+                NoticeBar(
+                    title: "Lệnh claude giờ đi qua Baton",
+                    detail: "Áp dụng cho Warp, iTerm, Terminal và Orca, sau khi mở tab hoặc app mới. Baton đã thêm một đoạn vào cuối ~/.zshrc.",
+                    symbol: "checkmark.circle.fill", color: .green
+                ) {
+                    Button("Tắt") {
+                        store.dismissShellNotice()
+                        Task { await store.setShell(on: false) }
+                    }
+                    Button("Đã hiểu") { store.dismissShellNotice() }
+                }
+            }
             if let problem = store.actionError {
                 NoticeBar(title: problem) {
                     Button("Đóng", systemImage: "xmark") { store.dismissActionError() }.labelStyle(.iconOnly).help("Đóng")
@@ -129,21 +142,23 @@ private struct Notices: View {
             }
         }
         .padding(.horizontal, 20)
-        .padding(.vertical, store.actionError != nil || (store.loadError != nil && store.status != nil) ? 10 : 0)
+        .padding(.vertical, store.hasSetUpShell || store.actionError != nil || (store.loadError != nil && store.status != nil) ? 10 : 0)
     }
 }
 
 struct NoticeBar<Actions: View>: View {
     var title: String
     var detail: String?
+    var symbol = "exclamationmark.triangle.fill"
+    var color = Color.red
     @ViewBuilder var actions: Actions
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red).accessibilityHidden(true)
+            Image(systemName: symbol).foregroundStyle(color).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).fontWeight(.medium)
-                if let detail { Text(detail).font(.callout).foregroundStyle(.secondary) }
+                if let detail { Text(detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 8)
@@ -151,6 +166,6 @@ struct NoticeBar<Actions: View>: View {
         }
         .padding(12)
         .background(Color(nsColor: .controlBackgroundColor), in: .rect(cornerRadius: 12))
-        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.red.opacity(0.35)) }
+        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(color.opacity(0.35)) }
     }
 }

@@ -9,8 +9,13 @@ struct MenuBarLabel: View {
 
     var body: some View {
         HStack {
-            Image(systemName: store.isStale ? "exclamationmark.triangle" : AccountText.menuSymbol(store.status, now: store.now))
-            Text(AccountText.menuTitle(store.status, now: store.now))
+            if store.isStale {
+                Image(systemName: "exclamationmark.triangle")
+            } else {
+                Image(nsImage: BatonGlyph.image(filled: AccountText.menuBands(store.status, now: store.now)))
+            }
+            let title = AccountText.menuTitle(store.status, now: store.now)
+            if !title.isEmpty { Text(title) }
         }
         .task { ready { openWindow(id: "main") } }
         .accessibilityElement(children: .ignore)

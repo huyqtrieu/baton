@@ -21,14 +21,12 @@ public struct Status: Codable, Equatable, Sendable {
     public var mcp: Mcp
     /// Whether `claude` in a terminal goes through Baton: "on", "manual" or "off".
     public var shell: String
-    /// The path to give to programs such as Orca as their Claude Code command; empty before it is installed.
-    public var claudeCommand: String
     public var events: [Event]
     public var stateDir: String
 
     public init(
         version: Int = 1, active: String, backupKey: String = "", thresholdLeft: Int = 10, autoLeft: Int = 5,
-        autoSwitch: Bool = false, refreshMin: Int = 5, fallback: Fallback? = nil, pausedClaude: String? = nil, accounts: [Account], sessions: [Session] = [], logins: [Login] = [], mcp: Mcp = Mcp(), shell: String = "off", claudeCommand: String = "", events: [Event] = [], stateDir: String = ""
+        autoSwitch: Bool = false, refreshMin: Int = 5, fallback: Fallback? = nil, pausedClaude: String? = nil, accounts: [Account], sessions: [Session] = [], logins: [Login] = [], mcp: Mcp = Mcp(), shell: String = "off", events: [Event] = [], stateDir: String = ""
     ) {
         self.version = version
         self.active = active
@@ -44,7 +42,6 @@ public struct Status: Codable, Equatable, Sendable {
         self.logins = logins
         self.mcp = mcp
         self.shell = shell
-        self.claudeCommand = claudeCommand
         self.events = events
         self.stateDir = stateDir
     }
@@ -56,7 +53,6 @@ public struct Status: Codable, Equatable, Sendable {
         case autoLeft = "auto_left"
         case autoSwitch = "auto_switch"
         case refreshMin = "refresh_min"
-        case claudeCommand = "claude_command"
         case pausedClaude = "paused_claude"
         case stateDir = "state_dir"
     }

@@ -12,7 +12,7 @@ struct BatonApp: App {
         Task { await store.follow() }
         Task { await store.keepTime() }
         Task { await store.trackQuota() }
-        Task { await store.syncShell() }
+        if !CoreFactory.isPreview { Task { await store.setUpShell(remembering: .standard) } }
     }
 
     var body: some Scene {
