@@ -21,11 +21,6 @@ struct LoginTests {
         #expect(groups[1].limits.map(\.left) == [100])
     }
 
-    @Test func theMenuShowsTheTightestWindowOrTheReason() {
-        #expect(LoginText.summary(login, now: now) == "Antigravity: Gemini còn 40% trong 7 ngày")
-        #expect(LoginText.summary(Login(tool: "codex", email: "", current: true, problem: "Chưa đăng nhập"), now: now) == "Codex: chưa đăng nhập")
-    }
-
     @Test func spansUseTheLargestUnitThatFits() {
         #expect([0, 45, 300, 1440, 43_200].map(LoginText.span) == ["khung hiện tại", "45 phút", "5 giờ", "1 ngày", "30 ngày"])
     }

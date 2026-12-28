@@ -32,10 +32,13 @@ struct BatonApp: App {
         }
 
         MenuBarExtra {
-            MenuBarContent().environment(store)
+            MenuPanel()
+                .environment(store)
+                .environment(\.locale, Locale(identifier: "vi_VN"))
         } label: {
             MenuBarLabel().environment(store)
         }
+        .menuBarExtraStyle(.window)
     }
 }
 

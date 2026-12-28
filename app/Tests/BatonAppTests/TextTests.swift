@@ -128,4 +128,21 @@ struct EventTextTests {
         status.events = [Event(atMs: 1, kind: "use"), Event(atMs: 3, kind: "use"), Event(atMs: 2, kind: "use")]
         #expect(status.newestEvents.map(\.atMs) == [3, 2, 1])
     }
+
+    @Test func theNeedleStandsNearTheNumber() {
+        let symbols = [94, 60, 8].map { left in
+            let quota = Quota(fiveHour: Window(left: left, resetsAt: 2000), sevenDay: nil, updatedMs: 0)
+            return AccountText.menuSymbol(Status(active: "a", accounts: [Account(id: "a", name: "A", kind: .login, quota: quota)]), now: Date(timeIntervalSince1970: 1000))
+        }
+        #expect(symbols == [100, 67, 0].map { "gauge.with.dots.needle.\($0)percent" })
+    }
+
+    @Test func aPanelRowSaysTheMostImportantThing() {
+        let quota = Quota(fiveHour: nil, sevenDay: Window(left: 36, resetsAt: 2000), updatedMs: 0)
+        #expect(AccountText.brief(Account(id: "a", name: "A", kind: .token, daysLeft: 9), quota: quota) == "36% trong 7 ngày")
+        #expect(AccountText.brief(Account(id: "a", name: "A", kind: .token, error: "hỏng", daysLeft: -1), quota: quota) == "Token hết hạn")
+        #expect(AccountText.brief(Account(id: "a", name: "A", kind: .apiKey, error: "hỏng"), quota: nil) == "Có lỗi")
+        #expect(AccountText.brief(Account(id: "a", name: "A", kind: .apiKey), quota: nil) == "Trả tiền")
+        #expect(AccountText.brief(Account(id: "a", name: "A", kind: .token), quota: nil) == AccountText.noQuota)
+    }
 }

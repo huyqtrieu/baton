@@ -47,6 +47,25 @@ enum AccountText {
         if account.kind == .apiKey || status?.fallbackAccount(at: now) != nil { return "API" }
         return account.quota?.live(at: now)?.fiveHour.map { "\($0.left)%" } ?? "--"
     }
+
+    /// The needle stands near the number next to it.
+    static func menuSymbol(_ status: Status?, now: Date) -> String {
+        let left = status?.activeAccount?.quota?.live(at: now)?.fiveHour?.left ?? 50
+        let mark = [0, 33, 50, 67, 100].min { abs($0 - left) < abs($1 - left) } ?? 50
+        return "gauge.with.dots.needle.\(mark)percent"
+    }
+
+    static func isBroken(_ account: Account) -> Bool { !account.error.isEmpty || (account.daysLeft ?? 1) <= 0 }
+
+    /// The few words at the end of a row in the menu bar panel.
+    static func brief(_ account: Account, quota: Quota?) -> String {
+        if (account.daysLeft ?? 1) <= 0 { return "Token hết hạn" }
+        if !account.error.isEmpty { return "Có lỗi" }
+        if account.kind == .apiKey { return "Trả tiền" }
+        if let window = quota?.fiveHour { return "\(window.left)% trong 5 giờ" }
+        if let window = quota?.sevenDay { return "\(window.left)% trong 7 ngày" }
+        return noQuota
+    }
 }
 
 extension Account {

@@ -22,7 +22,7 @@ struct ToolIcon: View {
         .accessibilityHidden(true)
     }
 
-    static func symbol(_ tool: String) -> String {
+    private static func symbol(_ tool: String) -> String {
         switch tool {
         case "claude": "asterisk"
         case "antigravity": "sparkles"
@@ -45,19 +45,12 @@ struct ToolIcon: View {
     ]
     @MainActor private static var found: [String: NSImage] = [:]
 
-    @MainActor static func installed(_ tool: String) -> NSImage? {
+    @MainActor private static func installed(_ tool: String) -> NSImage? {
         if let image = found[tool] { return image }
         let places = (apps[tool] ?? []).lazy.compactMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
         guard let place = places.first else { return nil }
         let image = NSWorkspace.shared.icon(forFile: place.path(percentEncoded: false))
         found[tool] = image
         return image
-    }
-
-    /// A small copy for menus, which draw an image at its own size.
-    @MainActor static func menuImage(_ tool: String) -> Image {
-        guard let image = installed(tool)?.copy() as? NSImage else { return Image(systemName: symbol(tool)) }
-        image.size = NSSize(width: 16, height: 16)
-        return Image(nsImage: image)
     }
 }

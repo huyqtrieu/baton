@@ -18,15 +18,6 @@ enum LoginText {
         if minutes % 60 == 0 { return "\(minutes / 60) giờ" }
         return "\(minutes) phút"
     }
-
-    /// One line for the menu: the window with the least left.
-    static func summary(_ login: Login, now: Date) -> String {
-        guard let least = login.live(at: now).min(by: { $0.left < $1.left }) else {
-            return "\(tool(login)): \(login.problem.isEmpty ? AccountText.noQuota.lowercased() : login.problem.lowercasedFirst)"
-        }
-        let group = least.group.isEmpty ? "" : "\(least.group) "
-        return "\(tool(login)): \(group)còn \(least.left)% trong \(span(least.minutes))"
-    }
 }
 
 extension Login {
@@ -57,8 +48,4 @@ extension Status {
     /// Who the main account is right now, or empty when unknown.
     var mainEmail: String { logins.first { $0.tool == "claude" && $0.current }?.email ?? "" }
     var mainProblem: String { logins.first { $0.tool == "claude" && $0.current }?.problem ?? "" }
-}
-
-private extension String {
-    var lowercasedFirst: String { prefix(1).lowercased() + dropFirst() }
 }

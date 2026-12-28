@@ -111,6 +111,7 @@ Test tự động dùng `claude`, `security` và `osascript` giả. Những ph�
 
 ## Lỗi nhỏ đã biết
 
+- Bảng trên thanh menu chỉ mở bằng chuột. Lệnh bấm qua Trợ năng (AXPress) không mở được, nên VoiceOver có thể không dùng được bảng này; cửa sổ chính có đủ các thao tác đó.
 - Phiên mở trước khi thay token có thể báo kết quả của token cũ cho account.
 - Status line bị hủy giữa chừng có thể để script của người dùng chạy thêm tối đa 5 giây.
 - Thông báo macOS chậm làm status line chậm theo.
