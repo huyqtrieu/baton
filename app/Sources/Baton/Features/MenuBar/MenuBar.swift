@@ -48,17 +48,23 @@ struct MenuBarContent: View {
             Divider()
             let tools = status.logins.filter { $0.tool != "claude" && $0.current }
             if !tools.isEmpty {
-                Section("Công cụ khác") { ForEach(tools) { Text(LoginText.summary($0, now: store.now)) } }
+                Section("Công cụ khác") {
+                    ForEach(tools) { login in
+                        Label { Text(LoginText.summary(login, now: store.now)) } icon: { ToolIcon.menuImage(login.tool) }
+                    }
+                }
                 Divider()
             }
         }
-        Button("Mở Baton") {
+        Button("Cập nhật quota", systemImage: "arrow.clockwise") { Task { await store.refreshQuotaNow() } }
+            .disabled(store.isRunning(.quota))
+        Button("Mở Baton", systemImage: "macwindow") {
             openWindow(id: "main")
             NSApp.activate()
         }
-        SettingsLink { Text("Cài đặt…") }
+        SettingsLink { Label("Cài đặt…", systemImage: "gearshape") }
         Divider()
-        Button("Thoát Baton") { NSApp.terminate(nil) }
+        Button("Thoát Baton", systemImage: "power") { NSApp.terminate(nil) }
     }
 
     /// An API key keeps costing money until the user changes back, so it is confirmed first.

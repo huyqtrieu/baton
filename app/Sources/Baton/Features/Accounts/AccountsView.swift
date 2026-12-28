@@ -35,7 +35,7 @@ struct AccountsView: View {
                         .contextMenu { menu(account) }
                 }
             } header: {
-                Text("Account khác")
+                Text("Account Claude khác")
             } footer: {
                 Text("Vòng ngoài là quota 5 giờ, vòng trong là 7 ngày, đều là phần còn lại. Account không chạy thì hiện số của lần dùng gần nhất.")
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -44,6 +44,16 @@ struct AccountsView: View {
         }
         .formStyle(.grouped)
         .toolbar {
+            Button { Task { await store.refreshQuotaNow() } } label: {
+                if store.isRunning(.quota) {
+                    ProgressView().controlSize(.small).accessibilityLabel("Đang cập nhật quota")
+                } else {
+                    Label("Cập nhật quota", systemImage: "arrow.clockwise")
+                }
+            }
+            .help("Cập nhật quota của mọi công cụ (⌘R)")
+            .keyboardShortcut("r")
+            .disabled(store.isRunning(.quota))
             Button("Thêm account", systemImage: "plus") { sheet = .add }
                 .help("Thêm account (⌘N)")
                 .keyboardShortcut("n")
@@ -105,15 +115,15 @@ struct AccountsView: View {
     }
 
     @ViewBuilder private func menu(_ account: Account) -> some View {
-        Button("Kiểm tra kết nối") { Task { await store.test(account.id) } }
+        Button("Kiểm tra kết nối", systemImage: "bolt.horizontal") { Task { await store.test(account.id) } }
             .disabled(store.isRunning(.test(account.id)))
             .help(ConnectionStatus.note)
-        Button("Đổi tên…") { sheet = .rename(account) }
+        Button("Đổi tên…", systemImage: "pencil") { sheet = .rename(account) }
         if account.hasSecret {
-            Button(account.kind == .apiKey ? "Thay API key…" : "Thay token…") { sheet = .replace(account) }
+            Button(account.kind == .apiKey ? "Thay API key…" : "Thay token…", systemImage: "arrow.triangle.2.circlepath") { sheet = .replace(account) }
             Divider()
             let block = status.removalBlock(account)
-            Button("Xóa…", role: .destructive) { removing = account }
+            Button("Xóa…", systemImage: "trash", role: .destructive) { removing = account }
                 .disabled(block != nil || store.isRunning(.remove(account.id)))
             if let block { Text(block) }
         }

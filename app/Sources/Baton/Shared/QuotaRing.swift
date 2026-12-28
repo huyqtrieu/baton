@@ -23,6 +23,20 @@ struct QuotaRing: View {
     }
 }
 
+/// The same rings for one group of a tool: the shortest window outside, the longest inside.
+/// The numbers next to it say the same, so it is hidden from VoiceOver.
+struct LimitRing: View {
+    var limits: [Limit]
+    var warning: Int
+    var size: CGFloat
+
+    var body: some View {
+        let windows = limits.map { QuotaWindow(left: $0.left, resetsAt: $0.resetsAt) }
+        QuotaRing(quota: Quota(fiveHour: windows.first, sevenDay: windows.count > 1 ? windows.last : nil, updatedMs: 0), warning: warning, size: size)
+            .accessibilityHidden(true)
+    }
+}
+
 private struct Arc: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var window: QuotaWindow?

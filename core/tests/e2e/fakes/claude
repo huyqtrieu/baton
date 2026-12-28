@@ -10,6 +10,10 @@ cred=
 [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] && cred="$cred CLAUDE_CODE_OAUTH_TOKEN"
 [ -n "$ANTHROPIC_API_KEY" ] && cred="$cred ANTHROPIC_API_KEY"
 [ -n "$ANTHROPIC_AUTH_TOKEN" ] && cred="$cred ANTHROPIC_AUTH_TOKEN"
+# Before the log line, because the tests send signals as soon as they see it.
+trap 'echo int >> "$FAKE_LOG"' INT
+trap 'echo term >> "$FAKE_LOG"; exit 143' TERM
+trap 'echo hup >> "$FAKE_LOG"; exit 129' HUP
 printf 'pid=%s cred=%s account=%s session=%s args=%s\n' "$$" "${cred:- none}" "$BATON_ACCOUNT" "$BATON_SESSION" "$*" >> "$FAKE_LOG"
 if [ "$1 $2" = "-p /usage" ]; then
     reset=$(date -u -v+2H '+%b %-d, %Y at %-I:%M%p' | sed 's/AM$/am/; s/PM$/pm/')
@@ -25,9 +29,6 @@ if [ "$1" = -p ]; then
     *) echo "{\"is_error\":true,\"api_error_status\":$FAKE_PROBE,\"result\":\"x\"}"; exit 1 ;;
     esac
 fi
-trap 'echo int >> "$FAKE_LOG"' INT
-trap 'echo term >> "$FAKE_LOG"; exit 143' TERM
-trap 'echo hup >> "$FAKE_LOG"; exit 129' HUP
 [ -z "$FAKE_RAW" ] || stty raw -echo
 while [ ! -f "$FAKE_EXIT" ]; do sleep 0.05; done
 exit "$(cat "$FAKE_EXIT")"

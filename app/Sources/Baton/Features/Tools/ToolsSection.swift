@@ -26,25 +26,35 @@ private struct LoginRow: View {
     var warning: Int
 
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            Image(systemName: login.tool == "codex" ? "chevron.left.forwardslash.chevron.right" : login.tool == "antigravity" ? "sparkles" : "person.fill")
-                .foregroundStyle(.secondary)
-                .frame(width: 46, height: 46)
-                .background(.quaternary.opacity(0.6), in: .circle)
-                .accessibilityHidden(true)
+        let groups = login.groups(at: store.now)
+        HStack(spacing: 14) {
+            ToolIcon(tool: login.tool, size: 46).opacity(login.current ? 1 : 0.5)
             VStack(alignment: .leading, spacing: 2) {
-                Text(LoginText.tool(login)).fontWeight(.semibold)
-                if !login.email.isEmpty { Text(login.email).font(.callout).foregroundStyle(.secondary).textSelection(.enabled) }
-                if !login.current { Text("Không còn đăng nhập").font(.callout).foregroundStyle(.secondary) }
-                if !login.problem.isEmpty {
-                    Text(login.problem).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(LoginText.tool(login)).font(.body.weight(.semibold)).foregroundStyle(.primary)
+                if !login.email.isEmpty {
+                    Text(login.email).lineLimit(1).truncationMode(.middle).help(login.email)
                 }
+                if !login.current { Label("Không còn đăng nhập", systemImage: "person.slash") }
+                if !login.problem.isEmpty { Text(login.problem).fixedSize(horizontal: false, vertical: true) }
+                if login.updatedMs > 0 { Text(TimeText().ago(login.updated, now: store.now)) }
             }
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .layoutPriority(1)
             Spacer(minLength: 12)
-            if !login.email.isEmpty { numbers }
+            if groups.isEmpty {
+                if !login.email.isEmpty { Text(AccountText.noQuota).font(.callout).foregroundStyle(.secondary) }
+            } else {
+                // Side by side, or below each other in a narrow window.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 22) { blocks(groups) }
+                    VStack(alignment: .leading, spacing: 10) { blocks(groups) }
+                }
+                .opacity(login.current ? 1 : 0.6)
+            }
             if !login.current {
-                AccountMenu(name: "\(LoginText.tool(login)) \(login.email)") {
-                    Button("Bỏ khỏi danh sách") { Task { await store.forget(login) } }
+                AccountMenu(name: "\(LoginText.tool(login)) \(login.email)", help: "Bỏ khỏi danh sách") {
+                    Button("Bỏ khỏi danh sách", systemImage: "minus.circle") { Task { await store.forget(login) } }
                         .disabled(store.isRunning(.forget(login.id)))
                 }
             }
@@ -52,30 +62,27 @@ private struct LoginRow: View {
         .padding(.vertical, 4)
     }
 
-    @ViewBuilder private var numbers: some View {
-        let groups = login.groups(at: store.now)
-        VStack(alignment: .trailing, spacing: 6) {
-            if groups.isEmpty { Text(AccountText.noQuota) }
-            ForEach(groups, id: \.name) { group in
-                VStack(alignment: .trailing, spacing: 2) {
-                    if !group.name.isEmpty { Text(group.name) }
+    private func blocks(_ groups: [(name: String, limits: [Limit])]) -> some View {
+        ForEach(groups, id: \.name) { group in
+            HStack(spacing: 10) {
+                LimitRing(limits: group.limits, warning: warning, size: 40)
+                VStack(alignment: .leading, spacing: 1) {
+                    if !group.name.isEmpty { Text(group.name).font(.caption).foregroundStyle(.secondary) }
                     ForEach(Array(group.limits.enumerated()), id: \.offset) { line($0.element) }
                 }
-                .accessibilityElement(children: .combine)
             }
-            if login.updatedMs > 0 { Text(TimeText().ago(login.updated, now: store.now)) }
+            .fixedSize()
+            .accessibilityElement(children: .combine)
         }
-        .font(.callout)
-        .monospacedDigit()
-        .foregroundStyle(.secondary)
     }
 
     private func line(_ limit: Limit) -> some View {
-        let low = limit.left <= warning
-        return HStack(spacing: 5) {
-            Circle().fill(Level(left: limit.left, warning: warning).color).frame(width: 7, height: 7).accessibilityHidden(true)
-            Text("\(Text("\(limit.left)%").fontWeight(.semibold).foregroundStyle(low ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))) trong \(LoginText.span(limit.minutes))")
-        }
-        .help(limit.resetsAt == 0 ? "Khung này chưa bắt đầu" : TimeText().reset(Date(timeIntervalSince1970: Double(limit.resetsAt)), now: store.now))
+        let color: AnyShapeStyle = limit.left <= warning ? AnyShapeStyle(.red) : AnyShapeStyle(.primary)
+        return Text("\(Text("\(limit.left)%").fontWeight(.semibold).foregroundStyle(color)) \(LoginText.span(limit.minutes))")
+            .font(.callout)
+            .monospacedDigit()
+            .foregroundStyle(.secondary)
+            .help(limit.resetsAt == 0 ? "Khung này chưa bắt đầu" : TimeText().reset(Date(timeIntervalSince1970: Double(limit.resetsAt)), now: store.now))
+            .accessibilityLabel("Còn \(limit.left)% trong \(LoginText.span(limit.minutes))")
     }
 }

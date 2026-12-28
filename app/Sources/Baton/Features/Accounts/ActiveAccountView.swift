@@ -18,7 +18,10 @@ struct ActiveAccountView<MenuItems: View>: View {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Đang dùng cho phiên mới").font(.callout).foregroundStyle(.secondary)
-                        Text(account.name).font(.title.bold()).lineLimit(2)
+                        HStack(spacing: 8) {
+                            ToolIcon(tool: "claude", size: 30)
+                            Text(account.name).font(.title.bold()).lineLimit(2)
+                        }
                         Text(AccountText.kind(account, in: status)).font(.callout).foregroundStyle(.secondary)
                     }
                     .accessibilityElement(children: .combine)
@@ -50,14 +53,7 @@ struct ActiveAccountView<MenuItems: View>: View {
             VStack(alignment: .leading, spacing: 6) {
                 line(quota.fiveHour, name: "5 giờ")
                 line(quota.sevenDay, name: "7 ngày")
-                HStack(spacing: 6) {
-                    Text("Cập nhật \(TimeText().ago(quota.updated, now: store.now))").font(.callout).foregroundStyle(.secondary)
-                    Button("Cập nhật quota ngay", systemImage: "arrow.clockwise") { Task { await store.refreshQuotaNow() } }
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(.borderless)
-                        .help("Cập nhật quota ngay")
-                        .disabled(store.isRunning(.quota))
-                }
+                Text("Cập nhật \(TimeText().ago(quota.updated, now: store.now))").font(.callout).foregroundStyle(.secondary)
             }
         } else if account.kind == .apiKey {
             Text("API key không có quota.")
@@ -139,6 +135,7 @@ struct ConnectionStatus: View {
 
 struct AccountMenu<Items: View>: View {
     var name: String
+    var help = "Kiểm tra kết nối, đổi tên, thay token, xóa"
     @ViewBuilder var items: Items
 
     var body: some View {
@@ -154,6 +151,6 @@ struct AccountMenu<Items: View>: View {
         .buttonStyle(.borderless)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("Kiểm tra kết nối, đổi tên, thay token, xóa")
+        .help(help)
     }
 }

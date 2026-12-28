@@ -34,7 +34,7 @@ private struct SettingsForm: View {
             }
             Section {
                 ThresholdRow(
-                    title: "Cảnh báo khi còn", note: "Cho cả khung 5 giờ và 7 ngày",
+                    title: "Cảnh báo khi còn", symbol: "bell.badge.fill", color: .red, note: "Cho cả khung 5 giờ và 7 ngày",
                     value: status.thresholdLeft, range: 1...50, isRunning: store.isRunning(.warning)
                 ) { left in
                     problem = await store.setWarning(left: left)
@@ -45,14 +45,14 @@ private struct SettingsForm: View {
                 Picker(selection: Binding(get: { status.refreshMin }, set: { minutes in Task { problem = await store.setRefresh(minutes: minutes) } })) {
                     ForEach(intervals, id: \.self) { Text($0 == 0 ? "Tắt" : "Mỗi \($0) phút").tag($0) }
                 } label: {
-                    Text("Tự cập nhật quota")
-                    Text("Khi app đang mở. Account chính không tốn quota. Token tốn một câu rất ngắn mỗi lần, và chỉ khi khung 5 giờ đang chạy.")
+                    SettingTitle("Tự cập nhật quota", symbol: "arrow.clockwise", color: .blue)
+                    Text("Khi app đang mở. Account chính, Antigravity và Codex không tốn quota. Token tốn một câu rất ngắn mỗi lần, và chỉ khi khung 5 giờ đang chạy.")
                 }
                 .disabled(store.isRunning(.interval))
             }
             Section {
                 Toggle(isOn: Binding(get: { status.autoSwitch }, set: { $0 ? (confirming = true) : set(on: false) })) {
-                    Text("Tự dùng API key cho phiên mới")
+                    SettingTitle("Tự dùng API key cho phiên mới", symbol: "creditcard.fill", color: .green)
                     Text(note)
                 }
                 .accessibilityLabel("Tự dùng API key cho phiên mới")
@@ -70,7 +70,7 @@ private struct SettingsForm: View {
                 }
                 if status.autoSwitch {
                     ThresholdRow(
-                        title: "Dùng API key khi còn", note: "Chỉ tính khung 5 giờ, không cao hơn mức cảnh báo",
+                        title: "Dùng API key khi còn", symbol: "gauge.with.dots.needle.33percent", color: .orange, note: "Chỉ tính khung 5 giờ, không cao hơn mức cảnh báo",
                         value: status.autoLeft, range: 1...max(1, status.thresholdLeft), isRunning: store.isRunning(.auto)
                     ) { left in
                         problem = await store.setAutoThreshold(left: left)
@@ -106,9 +106,36 @@ private struct SettingsForm: View {
     }
 }
 
+/// A title with a small coloured icon, as in System Settings.
+private struct SettingTitle: View {
+    var title: String
+    var symbol: String
+    var color: Color
+
+    init(_ title: String, symbol: String, color: Color) {
+        self.title = title
+        self.symbol = symbol
+        self.color = color
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 20, height: 20)
+                .background(color.gradient, in: .rect(cornerRadius: 5))
+                .accessibilityHidden(true)
+            Text(title)
+        }
+    }
+}
+
 /// A percentage that is sent once the user stops changing it.
 private struct ThresholdRow: View {
     var title: String
+    var symbol: String
+    var color: Color
     var note: String
     var value: Int
     var range: ClosedRange<Int>
@@ -119,8 +146,10 @@ private struct ThresholdRow: View {
     @State private var draft: Int
     @FocusState private var focused: Bool
 
-    init(title: String, note: String, value: Int, range: ClosedRange<Int>, isRunning: Bool, save: @escaping (Int) async -> Bool) {
+    init(title: String, symbol: String, color: Color, note: String, value: Int, range: ClosedRange<Int>, isRunning: Bool, save: @escaping (Int) async -> Bool) {
         self.title = title
+        self.symbol = symbol
+        self.color = color
         self.note = note
         self.value = value
         self.range = range
@@ -139,7 +168,7 @@ private struct ThresholdRow: View {
                     .accessibilityValue("\(draft)%")
             }
         } label: {
-            Text(title)
+            SettingTitle(title, symbol: symbol, color: color)
             Text(note)
         }
         .disabled(isRunning)
