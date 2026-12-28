@@ -5,6 +5,7 @@
   "threshold_left": 10,
   "auto_left": 5,
   "auto_switch": false,
+  "refresh_min": 5,
   "accounts": [
     {
       "id": "main",

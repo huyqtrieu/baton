@@ -42,6 +42,15 @@ private struct SettingsForm: View {
                 }
             }
             Section {
+                Picker(selection: Binding(get: { status.refreshMin }, set: { minutes in Task { problem = await store.setRefresh(minutes: minutes) } })) {
+                    ForEach(intervals, id: \.self) { Text($0 == 0 ? "Tắt" : "Mỗi \($0) phút").tag($0) }
+                } label: {
+                    Text("Tự cập nhật quota")
+                    Text("Khi app đang mở. Account chính không tốn quota. Token tốn một câu rất ngắn mỗi lần, và chỉ khi khung 5 giờ đang chạy.")
+                }
+                .disabled(store.isRunning(.interval))
+            }
+            Section {
                 Toggle(isOn: Binding(get: { status.autoSwitch }, set: { $0 ? (confirming = true) : set(on: false) })) {
                     Text("Tự dùng API key cho phiên mới")
                     Text(note)
@@ -80,6 +89,9 @@ private struct SettingsForm: View {
             Text("Khi khung 5 giờ còn \(status.autoLeft)% trở xuống, phiên mới sẽ dùng \(status.backupAccount?.name ?? "API key") đến giờ reset và tính tiền theo lượng dùng. Baton không giới hạn được số tiền: hãy đặt hạn mức chi tiêu trong Claude Console.")
         }
     }
+
+    /// The usual choices, and the current one when it was set in Terminal.
+    private var intervals: [Int] { Set([0, 1, 5, 10, 15, 30, 60, status.refreshMin]).sorted() }
 
     private var note: String {
         guard let key = status.backupAccount else { return "Chưa có API key. Hãy thêm một API key ở màn hình Tài khoản trước." }

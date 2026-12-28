@@ -14,6 +14,10 @@ public protocol Core: Sendable {
     /// Tries the account for real with one tiny question to Claude; throws the reason when it does not work.
     func test(_ id: String) async throws
     func setWarning(left: Int) async throws
+    /// Asks Claude for new quota numbers. `now` also asks for the ones that are not old yet.
+    func refreshQuota(now: Bool) async throws
+    /// 0 turns the regular refresh off.
+    func setRefresh(minutes: Int) async throws
     func setAuto(on: Bool, left: Int?) async throws
     /// Ends the fallback in progress; automatic use stays on for the next time.
     func stopFallback() async throws

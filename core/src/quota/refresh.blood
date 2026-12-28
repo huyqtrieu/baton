@@ -1,0 +1,45 @@
+namespace baton
+
+const MAX_REFRESH_MIN: u64 = 60
+/// The app's clock is not exact, so a number this close to its age limit counts as old.
+const EARLY_MS: i64 = 30_000
+
+/// Sets the minutes between two looks at the quota, 0 for never. False when `n` is too big.
+pub fn set_refresh(n: u64) -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+    if n > MAX_REFRESH_MIN { return false }
+    update_config { mut c => c.refresh_min = n }?
+    true
+}
+
+/// Whether to ask Claude about this account. `now` skips the interval, because the user asked.
+/// An API key has no quota and costs money, so it is never asked. Asking a token sends a tiny
+/// question, so that waits for a window the user has opened: it must never start one.
+fn is_refresh_due(a: Account, stored: Option<Quota>, minutes: u64, now_ms: i64, now: bool) -> bool {
+    if a.kind == "api_key" { return false }
+    if !a.error.is_empty() && !now { return false }
+    let .Some(q) = stored else { return a.kind == "login" }
+    if a.kind == "token" {
+        let live = Quota.live(q, now_ms / 1000)
+        if q.five_hour.is_some() && live.five_hour.is_none() { return false }
+        if live.five_hour.is_none() && live.seven_day.is_none() { return false }
+    }
+    now || now_ms - q.updated_ms >= minutes.to_i64() * 60_000 - EARLY_MS
+}
+
+/// `baton refresh`: asks Claude for the quota of every account that is due. Answers how many were read.
+pub fn refresh_quota(now: bool) -> u64
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, Vault, Notify }
+fails { StoreError, std.sys.IoError, std.Malformed } {
+    let c = load_config()?
+    let read: u64 = 0
+    for a in c.accounts {
+        if !is_refresh_due(a, load_quota(a.id)?, c.refresh_min, now_ms(), now) { continue }
+        let found: Option<Option<Quota>> = try ask_quota(a)
+        // One account that can not be asked must not keep the others from being read.
+        let .Some(.Some(q)) = found else { continue }
+        save_quota(a.id, q)?
+        warn_low(a, q, now_ms())?
+        read += 1
+    }
+    read
+}

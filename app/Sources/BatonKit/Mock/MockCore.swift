@@ -102,6 +102,17 @@ public final class MockCore: Core {
         }
     }
 
+    public func refreshQuota(now: Bool) async throws {
+        try update { _ in }
+    }
+
+    public func setRefresh(minutes: Int) async throws {
+        try update { status in
+            guard (0...60).contains(minutes) else { throw CoreError("Số phút phải từ 0 đến 60") }
+            status.refreshMin = minutes
+        }
+    }
+
     public func stopFallback() async throws {
         try update { $0.fallback = nil }
     }

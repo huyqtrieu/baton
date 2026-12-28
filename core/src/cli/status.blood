@@ -39,6 +39,7 @@ struct StatusView {
     threshold_left: u64
     auto_left: u64
     auto_switch: bool
+    refresh_min: u64
     @std.Json(omit_empty: true)
     fallback: Option<FallbackView>
     @std.Json(omit_empty: true)
@@ -76,6 +77,6 @@ pub fn status_json(now_ms: i64) -> str needs { std.sys.Fs, std.sys.Env } fails {
     if active_override(c, load_overrides()?, now_ms / 1000) is .Some(o) { fallback = .Some(FallbackView { to: o.to.clone(), until: o.until }) }
     std.json.encode(StatusView {
         version: 1, active: c.active.clone(), backup_key: c.backup_key.clone(), threshold_left: c.threshold_left, auto_left: c.auto_left,
-        auto_switch: c.auto_switch, fallback, paused_claude, accounts, sessions, events: events(STATUS_EVENTS)?, state_dir: home_path(".local/state/baton")?
+        auto_switch: c.auto_switch, refresh_min: c.refresh_min, fallback, paused_claude, accounts, sessions, events: events(STATUS_EVENTS)?, state_dir: home_path(".local/state/baton")?
     })
 }

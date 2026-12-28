@@ -122,12 +122,48 @@ struct AppStoreTests {
         #expect(core.calls.filter { $0.hasPrefix("auto") } == ["auto false -"])
     }
 
+    @Test func looksAtTheQuotaOncePerInterval() async {
+        let store = AppStore(core: core)
+        let start = Date(timeIntervalSince1970: 1_000_000)
+        let asked = { self.core.calls.filter { $0 == "refresh false" }.count }
+        await store.refreshQuotaIfDue(at: start)
+        #expect(asked() == 0, "nothing is known yet")
+        core.current.refreshMin = 5
+        await store.refresh()
+        await store.refreshQuotaIfDue(at: start)
+        await store.refreshQuotaIfDue(at: start + 299)
+        #expect(asked() == 1)
+        await store.refreshQuotaIfDue(at: start + 300)
+        #expect(asked() == 2)
+        core.current.refreshMin = 1
+        await store.refresh()
+        await store.refreshQuotaIfDue(at: start + 360)
+        #expect(asked() == 3, "a new interval counts at once")
+        core.current.refreshMin = 0
+        await store.refresh()
+        await store.refreshQuotaIfDue(at: start + 9000)
+        #expect(asked() == 3)
+    }
+
+    @Test func onlyARequestedRefreshShowsItsFailure() async {
+        let store = AppStore(core: core)
+        await store.refresh()
+        core.failure = CoreError("hỏng")
+        await store.refreshQuotaIfDue(at: Date())
+        #expect(store.actionError == nil)
+        await store.refreshQuotaNow()
+        #expect(core.calls.contains("refresh true"))
+        #expect(store.actionError == "hỏng")
+    }
+
     @Test func passesSettingsThrough() async {
         let store = AppStore(core: core)
         #expect(await store.setWarning(left: 20) == nil)
         #expect(await store.setAuto(on: true, left: 4) == nil)
         #expect(await store.acceptClaude("9.9.9") == nil)
         #expect(core.calls.contains("accept 9.9.9"))
+        #expect(await store.setRefresh(minutes: 10) == nil)
+        #expect(core.calls.contains("every 10"))
         #expect(core.calls.contains("warn 20"))
         #expect(core.calls.contains("auto true 4"))
     }

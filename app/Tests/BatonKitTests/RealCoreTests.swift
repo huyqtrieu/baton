@@ -28,6 +28,8 @@ func drivesTheRealCore() async throws {
     try await core.replaceSecret(of: id, with: "sk-ant-oat01-CANARYnew123")
     try await core.use(id)
     try await core.setWarning(left: 20)
+    try await core.setRefresh(minutes: 15)
+    #expect(try await core.status().refreshMin == 15)
     status = try await core.status()
     #expect(status.active == id)
     #expect(status.accounts[1].name == "Client B")

@@ -50,7 +50,14 @@ struct ActiveAccountView<MenuItems: View>: View {
             VStack(alignment: .leading, spacing: 6) {
                 line(quota.fiveHour, name: "5 giờ")
                 line(quota.sevenDay, name: "7 ngày")
-                Text("Cập nhật \(TimeText().ago(quota.updated, now: store.now))").font(.callout).foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    Text("Cập nhật \(TimeText().ago(quota.updated, now: store.now))").font(.callout).foregroundStyle(.secondary)
+                    Button("Cập nhật quota ngay", systemImage: "arrow.clockwise") { Task { await store.refreshQuotaNow() } }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                        .help("Cập nhật quota ngay")
+                        .disabled(store.isRunning(.quota))
+                }
             }
         } else if account.kind == .apiKey {
             Text("API key không có quota.")

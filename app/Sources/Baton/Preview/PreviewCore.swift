@@ -82,6 +82,8 @@ actor PreviewCore: Core {
         }
     }
 
+    func refreshQuota(now: Bool) async throws { try await change { _ in } }
+    func setRefresh(minutes: Int) async throws { try await change { $0.refreshMin = minutes } }
     func stopFallback() async throws { try await change { $0.fallback = nil } }
 
     func acceptClaude(_ version: String) async throws { try await change { $0.pausedClaude = nil } }

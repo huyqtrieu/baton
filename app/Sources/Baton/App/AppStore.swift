@@ -6,7 +6,7 @@ import Observation
 @MainActor @Observable
 final class AppStore {
     enum Request: Hashable {
-        case use(String), add, replace(String), rename(String), remove(String), test(String), warning, auto, stop
+        case use(String), add, quota, interval, replace(String), rename(String), remove(String), test(String), warning, auto, stop
     }
 
     enum Check: Equatable { case works, failed(String) }
@@ -28,6 +28,8 @@ final class AppStore {
     var isStale: Bool { loadError != nil }
 
     @ObservationIgnored private let core: any Core
+    /// When the app last asked for new quota numbers on its own.
+    @ObservationIgnored private var lookedAt: Date?
     @ObservationIgnored private var asked = 0
     @ObservationIgnored private var answered = 0
 
@@ -49,6 +51,22 @@ final class AppStore {
             now = Date()
             try? await Task.sleep(for: .seconds(20))
         }
+    }
+
+    /// Asks for new quota numbers at the interval the user chose. A new interval counts at the next tick.
+    func trackQuota() async {
+        while !Task.isCancelled {
+            await refreshQuotaIfDue(at: Date())
+            try? await Task.sleep(for: .seconds(10))
+        }
+    }
+
+    /// A failure stays silent: the old number is still shown with its age, and the next look may work.
+    func refreshQuotaIfDue(at date: Date) async {
+        guard let minutes = status?.refreshMin, minutes > 0, !isRunning(.quota) else { return }
+        if let lookedAt, date.timeIntervalSince(lookedAt) < Double(minutes) * 60 { return }
+        lookedAt = date
+        _ = await run(.quota) { try await $0.refreshQuota(now: false) }
     }
 
     func refresh() async {
@@ -83,6 +101,8 @@ final class AppStore {
     @discardableResult
     func stopFallback() async -> Bool { await runShowingError(.stop) { try await $0.stopFallback() } }
 
+    func refreshQuotaNow() async { _ = await runShowingError(.quota) { try await $0.refreshQuota(now: true) } }
+
     /// Sends one tiny question through the account; the result is shown next to it.
     func test(_ id: String) async {
         guard !isRunning(.test(id)) else { return }
@@ -107,6 +127,7 @@ final class AppStore {
 
     func rename(_ id: String, to name: String) async -> String? { await run(.rename(id)) { try await $0.rename(id, to: name) } }
     func setWarning(left: Int) async -> String? { await run(.warning) { try await $0.setWarning(left: left) } }
+    func setRefresh(minutes: Int) async -> String? { await run(.interval) { try await $0.setRefresh(minutes: minutes) } }
     func setAuto(on: Bool, left: Int?) async -> String? { await run(.auto) { try await $0.setAuto(on: on, left: left) } }
     func acceptClaude(_ version: String) async -> String? { await run(.auto) { try await $0.acceptClaude(version) } }
 

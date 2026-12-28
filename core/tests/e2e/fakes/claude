@@ -6,10 +6,16 @@ cred=
 [ -n "$ANTHROPIC_API_KEY" ] && cred="$cred ANTHROPIC_API_KEY"
 [ -n "$ANTHROPIC_AUTH_TOKEN" ] && cred="$cred ANTHROPIC_AUTH_TOKEN"
 printf 'pid=%s cred=%s account=%s session=%s args=%s\n' "$$" "${cred:- none}" "$BATON_ACCOUNT" "$BATON_SESSION" "$*" >> "$FAKE_LOG"
+if [ "$1 $2" = "-p /usage" ]; then
+    reset=$(date -u -v+2H '+%b %-d, %Y at %-I:%M%p' | sed 's/AM$/am/; s/PM$/pm/')
+    echo "{\"is_error\":false,\"result\":\"Current session: ${FAKE_USED:-30}% used · resets $reset ($TZ)\"}"
+    exit 0
+fi
 if [ "$1" = -p ]; then
     [ -n "$FAKE_PROBE" ] || { [ ! -f "$BATON_FAKE_DIR/probe" ] || FAKE_PROBE=$(cat "$BATON_FAKE_DIR/probe"); }
     case ${FAKE_PROBE:-ok} in
-    ok) echo '{"is_error":false,"api_error_status":null,"result":"ok"}'; exit 0 ;;
+    ok) echo "{\"type\":\"rate_limit_event\",\"rate_limit_info\":{\"unifiedWindows\":{\"five_hour\":{\"utilization\":${FAKE_SHARE:-0.4},\"resetsAt\":$(($(date +%s) + ${FAKE_OPEN:-7200}))}}}}"
+        echo '{"is_error":false,"api_error_status":null,"result":"ok"}'; exit 0 ;;
     slow) sleep 1; echo '{"is_error":false,"api_error_status":null,"result":"ok"}'; exit 0 ;;
     *) echo "{\"is_error\":true,\"api_error_status\":$FAKE_PROBE,\"result\":\"x\"}"; exit 1 ;;
     esac

@@ -20,6 +20,8 @@ Môi trường: macOS 27.2.1 arm64, Blood 0.0.25, Claude Code 2.1.358. Mã thử
 | S4 | Chưa thử | Đóng cửa sổ (SIGHUP), SIGKILL Claude, đổi cỡ cửa sổ | SIGHUP và SIGKILL có test đầu cuối với `claude` giả; đổi cỡ cửa sổ chưa thử |
 | S6 | Lệnh do Claude chạy có đọc được Keychain không? | **Có, không hỏi gì.** `security -i` qua stdin ghi được; mục không tồn tại trả mã 44 | Người dùng chấp nhận (2026-12-28) |
 | S6 | Lệnh do Claude chạy có thấy `CLAUDE_CODE_OAUTH_TOKEN` trong môi trường không? | Không, Claude Code đã ẩn biến này | Theo kế hoạch |
+| S7 | Có hỏi được quota mà không mở phiên không? | **Có.** `claude -p "/usage"` với account chính: 0 token, 0 USD; giờ reset in theo biến `TZ`. Mọi câu trả lời của `claude -p --output-format stream-json --verbose` có `rate_limit_event` với `unifiedWindows`; một câu ngắn bằng haiku khoảng 0,00006 USD | `baton refresh` |
+| S7 | Chưa thử | Token dài hạn thật: Claude Code ghi rằng token này chỉ có quyền `user:inference`, nên `/usage` có lẽ không chạy. Hỏi bằng câu ngắn mới thử với account chính và `claude` giả | Thử khi có token |
 
 ## Ghi chú cho người viết Blood
 

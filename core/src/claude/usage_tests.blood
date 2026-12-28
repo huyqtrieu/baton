@@ -1,0 +1,45 @@
+namespace baton
+
+/// 2026-12-28 01:38 UTC.
+const USAGE_NOW: i64 = 1_798_421_880
+
+fn usage_answer(session: str) -> str {
+    "You are currently using your subscription\n\n$session\nCurrent week (all models): 1% used · day 1 of 7 · resets Jan 3, 2027 at 8pm (UTC)\nCurrent week (Fable): 90% used · resets Jan 3, 2027 at 8pm (UTC)"
+}
+
+test "the usage screen gives what is left and when it resets" {
+    let .Some(q) = parse_usage(usage_answer("Current session: 4% used · 38m of 5h · resets Dec 28 at 6am (UTC)"), USAGE_NOW * 1000) else { assert false; return }
+    assert q == Quota { five_hour: .Some(Window { left: 96, resets_at: 1_798_437_600 }), seven_day: .Some(Window { left: 99, resets_at: 1_799_006_400 }), updated_ms: USAGE_NOW * 1000 }
+}
+
+test "a session that has not started leaves only the week" {
+    let .Some(q) = parse_usage(usage_answer("Current session: 0% used"), USAGE_NOW * 1000) else { assert false; return }
+    assert q.five_hour.is_none()
+    assert q.seven_day.is_some()
+}
+
+test "a screen without limits is not a quota" {
+    for text in ["", "Failed to load usage data", "Current session: x% used · resets Dec 28 at 6am (UTC)"] {
+        assert parse_usage(text, USAGE_NOW * 1000).is_none()
+    }
+}
+
+test "reset times are read in every form and only in UTC" {
+    assert parse_reset("Dec 28 at 6am (UTC)", USAGE_NOW) == .Some(1_798_437_600)
+    assert parse_reset("Dec 28 at 6:30am (UTC)", USAGE_NOW) == .Some(1_798_439_400)
+    assert parse_reset("Dec 28 at 12pm (UTC)", USAGE_NOW) == .Some(1_798_459_200)
+    assert parse_reset("Dec 29 at 12am (UTC)", USAGE_NOW) == .Some(1_798_502_400)
+    assert parse_reset("Jan 3 at 8pm (UTC)", USAGE_NOW) == .Some(1_799_006_400)
+    assert parse_reset("6am (UTC)", USAGE_NOW) == .Some(1_798_437_600)
+    assert parse_reset("1am (UTC)", USAGE_NOW) == .Some(1_798_506_000)
+    for text in ["Dec 28 at 1pm (Asia/Saigon)", "Dec 28 at 6 (UTC)", "Foo 28 at 6am (UTC)", "Dec 40 at 6am (UTC)", "Dec 28 at 16am (UTC)", ""] {
+        assert parse_reset(text, USAGE_NOW).is_none()
+    }
+}
+
+test "an answer carries the limits of its account" {
+    let out = "{\"type\":\"system\"}\n{\"type\":\"rate_limit_event\",\"rate_limit_info\":{\"status\":\"allowed\",\"unifiedWindows\":{\"five_hour\":{\"utilization\":0.034,\"resetsAt\":100,\"status\":\"allowed\"},\"seven_day\":{\"utilization\":1,\"resetsAt\":200}}}}\n{\"is_error\":false}"
+    assert parse_limit_event(out, 7) == .Some(Quota { five_hour: .Some(Window { left: 97, resets_at: 100 }), seven_day: .Some(Window { left: 0, resets_at: 200 }), updated_ms: 7 })
+    assert parse_limit_event("{\"type\":\"rate_limit_event\",\"rate_limit_info\":{\"status\":\"allowed\"}}", 7).is_none()
+    assert parse_limit_event("{\"is_error\":false}", 7).is_none()
+}

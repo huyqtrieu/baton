@@ -12,6 +12,8 @@ App chạy file `baton` bằng danh sách tham số, không qua shell. Mã thoá
 | `baton account test ID` | Gửi một câu rất ngắn qua Claude bằng account đó. Có thể mất tới 60 giây |
 | `baton account rename ID TÊN`, `baton account remove ID` | Đổi tên, xóa |
 | `baton warn-at N` | Ngưỡng cảnh báo, 1 đến 50 |
+| `baton refresh [--now]` | Hỏi Claude quota của các account đến hạn; `--now` không đợi đến hạn. Có thể mất vài giây mỗi account |
+| `baton refresh-every N` | Số phút giữa hai lần hỏi, 0 đến 60. App tự gọi `refresh` theo `refresh_min` |
 | `baton auto stop` | Ngừng dùng API key lần này, vẫn bật cho lần sau |
 | `baton auto accept BẢN` | Cho tự chuyển chạy với một bản Claude Code chưa được thử |
 | `baton auto on [--at N]`, `baton auto off` | Tự dùng API key cho phiên mới |

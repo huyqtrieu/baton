@@ -25,6 +25,16 @@ pub enum Baton {
         @cli.Command(positional: true)
         n: u64
     }
+    /// Hỏi Claude quota mới của các account
+    Refresh {
+        /// Hỏi ngay, không đợi đến hạn
+        now: bool
+    }
+    /// App tự hỏi quota mỗi N phút, 0 là tắt
+    RefreshEvery {
+        @cli.Command(positional: true)
+        n: u64
+    }
     /// Tự dùng API key cho phiên mới khi gần hết quota
     Auto(AutoCommand)
     /// In hàm zsh để lệnh `claude` đi qua baton
@@ -218,6 +228,18 @@ fails { StoreError, AccountError, VaultError, AutoError, std.sys.IoError, std.Ma
         .WarnAt { n } => {
             set_warning(n)?
             say("Sẽ cảnh báo khi quota còn từ $n% trở xuống")?
+            0
+        }
+        .Refresh { now } => {
+            say("Đã cập nhật quota của ${refresh_quota(now)?} account")?
+            0
+        }
+        .RefreshEvery { n } => {
+            if !set_refresh(n)? {
+                std.sys.Stdio.eprintln("Số phút phải từ 0 đến 60")
+                return 1
+            }
+            say(if n == 0 { "Đã tắt tự cập nhật quota" } else { "App sẽ cập nhật quota mỗi $n phút khi đang mở" })?
             0
         }
         .Auto(.On { at }) => {

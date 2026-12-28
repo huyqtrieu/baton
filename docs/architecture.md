@@ -23,6 +23,8 @@ Mọi quy tắc nằm trong lõi. App chỉ hiển thị và gọi lõi theo [h�
 4. Status line gửi quota, hook gửi trạng thái bận, rảnh hoặc lỗi. Lõi ghi vào thư mục trạng thái, rồi chạy tiếp status line sẵn có của người dùng.
 5. App thấy file đổi thì gọi lại `baton status --json`.
 
+Quota còn được dùng ở nơi Baton không thấy, nên app gọi `baton refresh` theo lịch. Account chính hỏi bằng `claude -p "/usage"`, không tốn quota. Token dài hạn không dùng được lệnh này, nên hỏi một câu rất ngắn và đọc `rate_limit_event`.
+
 ## Cây thư mục
 
 ```text
@@ -62,11 +64,13 @@ Test của Blood nằm cạnh file nó kiểm tra, tên `*_tests.blood`.
 | `accounts` | `account` | Thêm, đổi tên, thay bí mật, xóa, chọn account |
 | | `vault` | Keychain, qua service `Vault` |
 | | `probe` | Thử một account bằng một câu ngắn |
-| `quota` | `auto` | API key dự phòng: khi nào hỏi, dùng đến lúc nào |
+| `quota` | `refresh` | Khi nào hỏi lại quota, và hỏi account nào |
+| | `auto` | API key dự phòng: khi nào hỏi, dùng đến lúc nào |
 | | `notify` | Thông báo và hộp thoại macOS, qua service `Notify` |
 | `claude` | `contract` | Mọi điều Baton giả định về Claude Code |
 | | `launch` | Môi trường, tham số, `--settings`, phát hiện cài đặt ghi đè |
 | | `supervise` | Chạy và theo dõi tiến trình `claude` |
+| | `usage` | Đọc quota từ `/usage` và từ câu trả lời của `claude -p` |
 | | `hook` | Xử lý status line và hook |
 | `state` | `model` | Kiểu dữ liệu và quy tắc thuần: quota, ngưỡng, account hiệu lực |
 | | `store` | Đọc, ghi và khóa file cấu hình, trạng thái |
@@ -84,6 +88,7 @@ File ghi qua file tạm rồi đổi tên, quyền `0600`. `config.json` hỏng 
 ## Quy tắc phải giữ
 
 - Tự động chỉ được chuyển sang API key, không bao giờ sang subscription khác. Mặc định tắt.
+- Hỏi quota theo lịch không được dùng API key và không được tự mở khung 5 giờ mới của token.
 - Đổi account không đụng phiên đang chạy.
 - Người dùng tự chọn account thì lựa chọn đó thắng mọi thay thế tự động.
 - Khi phiên mới đang dùng API key tính tiền, app phải hiện rõ.

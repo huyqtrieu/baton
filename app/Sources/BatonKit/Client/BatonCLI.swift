@@ -5,6 +5,8 @@ public struct BatonCLI: Core {
     static let supportedVersion = 1
     /// The core itself gives Claude 60 seconds.
     static let testTimeout = Duration.seconds(70)
+    /// Claude is asked for one account after the other.
+    static let refreshTimeout = Duration.seconds(600)
     /// Time for the user to unlock the Keychain. Stopping the core half way would leave the secret there alone.
     static let keychainTimeout = Duration.seconds(120)
     static let failed = "Baton gặp lỗi. Hãy thử lại."
@@ -86,6 +88,14 @@ public struct BatonCLI: Core {
 
     public func setWarning(left: Int) async throws {
         try await run(["warn-at"], positional: [String(left)])
+    }
+
+    public func refreshQuota(now: Bool) async throws {
+        try await run(["refresh"], options: now ? ["--now"] : [], timeout: max(timeout, Self.refreshTimeout))
+    }
+
+    public func setRefresh(minutes: Int) async throws {
+        try await run(["refresh-every"], positional: [String(minutes)])
     }
 
     public func stopFallback() async throws {

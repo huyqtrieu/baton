@@ -27,6 +27,8 @@ pub struct Config {
     pub auto_left: u64 = 5
     pub auto_switch: bool = false
     pub choice_rev: u64 = 0
+    /// Minutes between two looks at the quota while the app is open; 0 is never.
+    pub refresh_min: u64 = 5
     pub accepted_claude: Vec<str> = []
     pub accounts: Vec<Account>
 }

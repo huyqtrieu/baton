@@ -8,6 +8,8 @@ public struct Status: Codable, Equatable, Sendable {
     public var thresholdLeft: Int
     public var autoLeft: Int
     public var autoSwitch: Bool
+    /// Minutes between two looks at the quota while the app is open; 0 is never.
+    public var refreshMin: Int
     /// Set while new sessions start on the API key instead of `active`.
     public var fallback: Fallback?
     /// The untested Claude version that keeps automatic use paused.
@@ -19,7 +21,7 @@ public struct Status: Codable, Equatable, Sendable {
 
     public init(
         version: Int = 1, active: String, backupKey: String = "", thresholdLeft: Int = 10, autoLeft: Int = 5,
-        autoSwitch: Bool = false, fallback: Fallback? = nil, pausedClaude: String? = nil, accounts: [Account], sessions: [Session] = [], events: [Event] = [], stateDir: String = ""
+        autoSwitch: Bool = false, refreshMin: Int = 5, fallback: Fallback? = nil, pausedClaude: String? = nil, accounts: [Account], sessions: [Session] = [], events: [Event] = [], stateDir: String = ""
     ) {
         self.version = version
         self.active = active
@@ -27,6 +29,7 @@ public struct Status: Codable, Equatable, Sendable {
         self.thresholdLeft = thresholdLeft
         self.autoLeft = autoLeft
         self.autoSwitch = autoSwitch
+        self.refreshMin = refreshMin
         self.fallback = fallback
         self.pausedClaude = pausedClaude
         self.accounts = accounts
@@ -41,6 +44,7 @@ public struct Status: Codable, Equatable, Sendable {
         case thresholdLeft = "threshold_left"
         case autoLeft = "auto_left"
         case autoSwitch = "auto_switch"
+        case refreshMin = "refresh_min"
         case pausedClaude = "paused_claude"
         case stateDir = "state_dir"
     }

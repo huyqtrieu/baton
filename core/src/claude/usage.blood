@@ -1,0 +1,127 @@
+namespace baton
+
+const MONTHS: str = "JanFebMarAprMayJunJulAugSepOctNovDec"
+const DAY_S: i64 = 86_400
+
+/// The local command that shows the plan limits. It asks the model nothing, so it uses no quota.
+fn usage_question() -> Vec<str> { ["-p", "/usage", "--output-format", "json"] }
+
+/// The smallest question there is. The answer comes with the limits of the account.
+fn tiny_question() -> Vec<str> { ["-p", "Reply with only: ok", "--model", "haiku", "--output-format", "stream-json", "--verbose"] }
+
+fn after(text: str, mark: str) -> Option<str> {
+    let at: Option<u64> = try text.find(mark)
+    let .Some(i) = at else { return .None }
+    .Some(text[i + mark.len()..text.len()].clone())
+}
+
+fn before(text: str, mark: str) -> Option<str> {
+    let at: Option<u64> = try text.find(mark)
+    let .Some(i) = at else { return .None }
+    .Some(text[0..i].clone())
+}
+
+/// Seconds after midnight of "6am" or "6:30pm".
+fn clock_seconds(text: str) -> Option<i64> {
+    let noon = if text.ends_with("pm") { 12 } else if text.ends_with("am") { 0 } else { return .None }
+    let digits = text[0..text.len() - 2].clone()
+    let parts = digits.split(":")
+    if parts.len() > 2 { return .None }
+    let hour: Option<u64> = try std.num.parse_u64(parts[0])
+    let minute: Option<u64> = if parts.len() == 2 { try std.num.parse_u64(parts[1]) } else { .Some(0) }
+    let .Some(h) = hour else { return .None }
+    let .Some(m) = minute else { return .None }
+    if h == 0 || h > 12 || m > 59 { return .None }
+    .Some(((h % 12 + noon) * 3600 + m * 60).to_i64())
+}
+
+fn two_digits(n: u64) -> str { if n < 10 { "0$n" } else { "$n" } }
+
+/// Midnight of "Dec 28" or "Jan 3, 2027". Claude leaves out the current year.
+fn day_seconds(text: str, now_s: i64) -> Option<i64> {
+    let words = text.replace(",", "").split(" ")
+    if words.len() < 2 || words.len() > 3 || words[0].len() != 3 { return .None }
+    let at: Option<u64> = try MONTHS.find(words[0])
+    let .Some(i) = at else { return .None }
+    if i % 3 != 0 { return .None }
+    let day: Option<u64> = try std.num.parse_u64(words[1])
+    let .Some(d) = day else { return .None }
+    let month = i / 3 + 1
+    let year = if words.len() == 3 { words[2].clone() } else { std.time.format_date(std.time.civil_from_days(now_s / DAY_S))[0..4].clone() }
+    let date: Option<std.time.Date> = try std.time.parse_date("$year-${two_digits(month)}-${two_digits(d)}")
+    let .Some(found) = date else { return .None }
+    let s = std.time.days_from_civil(found) * DAY_S
+    // Without a year, a day long gone is one in the next year.
+    if words.len() == 2 && s < now_s - 30 * DAY_S {
+        let next: Option<std.time.Date> = std.time.add_months_checked(found, 12)
+        let .Some(n) = next else { return .None }
+        return .Some(std.time.days_from_civil(n) * DAY_S)
+    }
+    .Some(s)
+}
+
+/// Unix seconds of a time on the usage screen, which is in UTC because Claude was started with TZ=UTC.
+fn parse_reset(text: str, now_s: i64) -> Option<i64> {
+    let .Some(plain) = before(text, " (UTC)") else { return .None }
+    if after(plain, " at ") is .Some(clock) {
+        let .Some(date) = before(plain, " at ") else { return .None }
+        let .Some(day) = day_seconds(date, now_s) else { return .None }
+        let .Some(s) = clock_seconds(clock) else { return .None }
+        return .Some(day + s)
+    }
+    let .Some(s) = clock_seconds(plain) else { return .None }
+    let today = now_s - now_s % DAY_S + s
+    .Some(if today > now_s { today } else { today + DAY_S })
+}
+
+/// One line of the usage screen, such as "4% used · 38m of 5h · resets Dec 28 at 6am (UTC)".
+fn usage_window(line: str, now_s: i64) -> Option<Window> {
+    let .Some(number) = before(line, "% used") else { return .None }
+    let used: Option<f64> = try std.num.parse_f64(number.trim())
+    let .Some(used_percentage) = used else { return .None }
+    let .Some(reset) = after(line, "resets ") else { return .None }
+    let .Some(resets_at) = parse_reset(reset, now_s) else { return .None }
+    window_of(.Some(LimitInput { used_percentage, resets_at }))
+}
+
+/// The quota on the usage screen; `.None` when it shows no limits.
+pub fn parse_usage(text: str, now_ms: i64) -> Option<Quota> {
+    let five_hour: Option<Window> = .None
+    let seven_day: Option<Window> = .None
+    for line in text.lines() {
+        if after(line, "Current session: ") is .Some(rest) { five_hour = usage_window(rest, now_ms / 1000) }
+        if after(line, "Current week (all models): ") is .Some(rest) { seven_day = usage_window(rest, now_ms / 1000) }
+    }
+    if five_hour.is_none() && seven_day.is_none() { return .None }
+    .Some(Quota { five_hour, seven_day, updated_ms: now_ms })
+}
+
+fn event_window(windows: std.json.Value, name: str) -> Option<Window> {
+    let found: Option<std.json.Value> = try windows.get(name)
+    let .Some(w) = found else { return .None }
+    let share: Option<std.json.Value> = try w.get("utilization")
+    let reset: Option<std.json.Value> = try w.get("resetsAt")
+    let .Some(u) = share else { return .None }
+    let .Some(r) = reset else { return .None }
+    let used: Option<f64> = try std.num.parse_f64(u.encode())
+    let .Some(part) = used else { return .None }
+    let .Some(resets_at) = r.as_i64() else { return .None }
+    window_of(.Some(LimitInput { used_percentage: part * 100.0, resets_at }))
+}
+
+/// The quota in the `rate_limit_event` that `claude -p --output-format stream-json` prints.
+pub fn parse_limit_event(out: str, now_ms: i64) -> Option<Quota> {
+    for line in out.lines() {
+        if !line.starts_with("{") || !line.contains("\"rate_limit_event\"") { continue }
+        let parsed: Option<std.json.Value> = try std.json.Value.parse(line)
+        let .Some(root) = parsed else { continue }
+        let info: Option<std.json.Value> = try root.get("rate_limit_info")
+        let .Some(i) = info else { continue }
+        let windows: Option<std.json.Value> = try i.get("unifiedWindows")
+        let .Some(w) = windows else { continue }
+        let five_hour = event_window(w, "five_hour")
+        let seven_day = event_window(w, "seven_day")
+        if five_hour.is_some() || seven_day.is_some() { return .Some(Quota { five_hour, seven_day, updated_ms: now_ms }) }
+    }
+    .None
+}

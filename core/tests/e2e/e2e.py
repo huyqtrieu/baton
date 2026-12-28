@@ -506,6 +506,35 @@ def an_untested_claude_pauses_auto(b):
     assert b.finish(t) == 0
 
 
+def quota_can_be_refreshed(b):
+    b.add("Work", "token", TOKEN)
+    b.add("Key", "api-key", KEY)
+
+    def left():
+        found = {}
+        for a in json.loads(b.call("status", "--json"))["accounts"]:
+            found[a["name"]] = a.get("quota", {}).get("five_hour", {}).get("left")
+        return found
+
+    asked_as = lambda: [l.split(" cred= ")[1].split()[0] for l in b.lines() if "args=-p" in l]
+    assert "1 account" in b.call("refresh")
+    assert asked_as() == ["none"], "a token without an open window was asked"
+    assert left() == {"Account chính": 70, "Work": None, "Key": None}, left()
+    assert "0 account" in b.call("refresh"), "a fresh number was asked for again"
+    b.call("account", "test", "Work")
+    assert left()["Work"] == 60, left()
+    assert "2 account" in b.call("refresh", "--now", env={"FAKE_USED": "95", "FAKE_SHARE": "0.5", "FAKE_ANSWER": "now"})
+    assert left() == {"Account chính": 5, "Work": 50, "Key": None}, left()
+    assert "ANTHROPIC_API_KEY" not in asked_as(), "an api key costs money"
+    assert len([l for l in asked(b) if "Account chính sắp hết quota" in l]) == 1, asked(b)
+    b.call("refresh", "--now", env={"FAKE_PROBE": "401"})
+    assert "cần kiểm tra" in b.call("account", "list")
+    assert json.loads(b.call("status", "--json"))["refresh_min"] == 5
+    b.call("refresh-every", "15")
+    assert json.loads(b.call("status", "--json"))["refresh_min"] == 15
+    b.call("refresh-every", "61", code=1)
+
+
 def the_connection_can_be_tested(b):
     b.add("Work", "token", TOKEN)
     b.add("Key", "api-key", KEY)
@@ -567,7 +596,7 @@ CASES = [token_account_and_exit_code, main_account_and_api_key, interrupt_reache
          hooks_never_fail, installed_hooks_survive_an_update, the_shell_function_routes_commands, doctor_reports,
          the_app_can_drive_the_core, low_quota_warns_once, silence_uses_the_api_key_for_new_sessions, cancel_keeps_the_account,
          a_choice_during_the_dialog_wins, an_api_session_is_reminded_after_reset, an_untested_claude_pauses_auto,
-         the_connection_can_be_tested, a_test_of_a_replaced_token_proves_nothing,
+         the_connection_can_be_tested, quota_can_be_refreshed, a_test_of_a_replaced_token_proves_nothing,
          a_missing_claude_is_named]
 
 failed = 0

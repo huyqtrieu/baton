@@ -10,6 +10,7 @@ Baton gồm một app SwiftUI và lệnh `baton` viết bằng [Blood](https://g
 
 - **Nhiều account:** account đã đăng nhập trong Claude Code, token dài hạn và API key.
 - **Quota còn lại** của khung 5 giờ và 7 ngày, trong cửa sổ chính và trên thanh menu.
+- **Tự cập nhật quota** mỗi 5 phút khi app đang mở. Chọn được từ 1 đến 60 phút, hoặc tắt.
 - **Đổi account bằng một cú bấm.** Chỉ áp dụng cho phiên mở sau đó, phiên đang chạy giữ nguyên.
 - **Cảnh báo** khi quota xuống dưới ngưỡng bạn đặt.
 - **API key dự phòng** cho phiên mới khi gần hết quota. Mặc định tắt vì tốn tiền. Baton không bao giờ tự chuyển sang subscription khác.
@@ -41,6 +42,8 @@ baton account test "Client A"           # thử xem token còn dùng được kh
 baton account list                      # quota còn lại của từng account
 baton use "Client A"                    # chọn account cho phiên mới
 baton run                               # mở Claude, nhận mọi tham số của claude
+baton refresh --now                     # hỏi quota mới ngay
+baton refresh-every 5                   # app tự hỏi mỗi 5 phút, 0 là tắt
 baton warn-at 10                        # cảnh báo khi còn 10%
 baton auto on --at 5                    # phiên mới dùng API key khi còn 5%, tốn tiền
 baton doctor                            # kiểm tra khi có gì không ổn
@@ -54,7 +57,8 @@ eval "$(baton shell-init)"
 
 ## Cần biết
 
-- Baton chỉ thấy phiên mở bằng `baton run`. Quota cập nhật sau câu trả lời đầu tiên của phiên.
+- Baton chỉ thấy phiên mở bằng `baton run`. Quota cập nhật sau mỗi câu trả lời của phiên đó, và theo lịch khi app đang mở.
+- Hỏi quota theo lịch miễn phí với account chính. Với token dài hạn, mỗi lần tốn một câu rất ngắn, và chỉ hỏi khi khung 5 giờ đang chạy để không tự mở khung mới. API key không bao giờ bị hỏi.
 - Chương trình chạy bằng quyền của bạn, kể cả lệnh do Claude chạy, vẫn đọc được token trong Keychain.
 - `baton run` không nhận `--settings` và từ chối mở khi có cài đặt hoặc biến môi trường ghi đè account.
 - Claude Code lên bản mới thì tự dùng API key tạm dừng, vì Baton chưa thử với bản đó. Muốn dùng tiếp: `baton auto accept`, hoặc bấm trong Cài đặt.
