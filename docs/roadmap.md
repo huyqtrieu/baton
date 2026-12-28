@@ -1,13 +1,24 @@
-# Baton: nên làm gì tiếp theo
+# Hướng phát triển
 
-Ngày tra cứu: 28/12/2026. Tôi chỉ đọc web, không chạy hay cài thử gì.
+## Đã có thiết kế, chưa xây
+
+| Việc | Trạng thái |
+|---|---|
+| Profile MCP theo project (Jira, GitHub, Slack, Notion, Gmail, tùy chỉnh) | [Thiết kế, mục 4.6](design/accounts.md). Phải thử với account thật trước (mục 6) |
+| Chuyển phiên đang chạy sang account khác | [Bản nháp](design/moving-sessions.md). Resume giữa account chính và token đã thử được |
+| Ước tính chi phí API | Chưa bắt đầu |
+| Lệnh quay lại bản trước và gỡ cài đặt | Hiện làm tay theo README |
+
+## Ý tưởng mới
+
+Tra cứu trên web ngày 28/12/2026, chưa chạy thử công cụ nào.
 
 Nhãn nguồn:
 - **[TL]**: có trong tài liệu chính thức của Anthropic.
 - **[ND]**: người dùng hoặc tác giả công cụ khác nói, chưa ai kiểm chứng.
-- **[SL]**: suy luận của tôi.
+- **[SL]**: suy luận của người viết.
 
-## Bảng ý tưởng, xếp theo giá trị
+### Bảng ý tưởng, xếp theo giá trị
 
 | # | Tính năng | Vấn đề giải quyết | Bằng chứng | Cách làm | Công sức | Rủi ro, điều khoản |
 |---|---|---|---|---|---|---|
@@ -20,15 +31,15 @@ Nhãn nguồn:
 | 7 | **Dọn worktree**: liệt kê, dung lượng, còn việc chưa commit không | Worktree cũ chiếm ổ đĩa | [ND] [#26725](https://github.com/anthropics/claude-code/issues/26725) (đang mở, 36 👍): có người đếm 287 worktree, 54 GB. [ND] [#63087](https://github.com/anthropics/claude-code/issues/63087): 27 worktree, 80 GB | [TL] Vị trí và quy tắc dọn ở [worktrees](https://code.claude.com/docs/en/worktrees). [SL] Dùng `git worktree list` và `git worktree remove`, không ép xoá | Vừa | Dễ mất việc: file bị git bỏ qua như `.env` không được tính là thay đổi. Bản mới đã tự dọn nhiều hơn |
 | 8 | **Bảng phiên đang chờ quota**: phiên nào dừng vì hết quota, khi nào chạy lại | Không biết phiên nào sẽ tự tiếp tục | [TL] Claude Code đã tự tiếp tục sau khi quota reset, tối đa 3 lần liên tiếp ([interactive-mode](https://code.claude.com/docs/en/interactive-mode)) | [TL] Hook `StopFailure` loại `rate_limit` và các loại `quota_auto_resume_*` ([hooks](https://code.claude.com/docs/en/hooks)). Baton chỉ hiển thị | Nhỏ | Không tự chạy lại, không gợi ý đổi tài khoản. Nên gộp vào ý 1 |
 
-## Top 3
+### Nên làm trước
 
 1. **Danh sách "Đang chờ bạn".** Dùng được mỗi ngày, hợp với menu bar, và có lệnh JSON chính thức. Phần khác biệt của Baton là gộp phiên của nhiều tài khoản: mỗi `CLAUDE_CONFIG_DIR` là một nhóm phiên nền riêng [TL].
 2. **Giữ lịch sử phiên.** Ít việc nhất trong ba ý và tránh mất dữ liệu không lấy lại được. Nhiều thư mục cấu hình thì phải chỉnh ở nhiều nơi, dễ sót [SL].
-3. **Sức khoẻ phiên.** Trả lời "vì sao quota tụt nhanh". Cũng cần cho việc chuyển phiên sang tài khoản khác: tôi cho rằng cache không đi theo tài khoản, nên lượt đầu sau khi chuyển sẽ đọc lại cả lịch sử [SL, cần đo].
+3. **Sức khoẻ phiên.** Trả lời "vì sao quota tụt nhanh". Cũng cần cho việc chuyển phiên sang tài khoản khác: có lẽ cache không đi theo tài khoản, nên lượt đầu sau khi chuyển sẽ đọc lại cả lịch sử [SL, cần đo].
 
 Ý 5 nhỏ và nên làm kèm hồ sơ MCP, dù không nằm trong top 3.
 
-## Ý tưởng đã loại
+### Ý tưởng đã loại
 
 - **Tự đổi subscription khi hết quota, gộp quota nhiều tài khoản:** trái giới hạn của Baton. CCS có chế độ chia vòng tài khoản ([CCS](https://github.com/kaitranntt/ccs)); không nên làm theo.
 - **Tự tiếp tục khi quota reset:** Claude Code đã có sẵn [TL].
@@ -40,13 +51,12 @@ Nhãn nguồn:
 
 ## Cần xem lại trong Baton hiện tại
 
-- **Điều khoản về token.** [Trang pháp lý](https://code.claude.com/docs/en/legal-and-compliance) viết: "developers may not collect, store, or intermediate Claude.ai credentials or session tokens". Baton đang giữ token từ `setup-token`. Tự dùng với tài khoản của chính mình có thể khác với phát hành cho người khác, nhưng tôi không kết luận được. Nên hỏi Anthropic trước khi phát hành. Hướng ít rủi ro hơn [SL]: để Claude Code tự đăng nhập và tự giữ thông tin trong từng `CLAUDE_CONFIG_DIR`.
+- **Điều khoản về token.** [Trang pháp lý](https://code.claude.com/docs/en/legal-and-compliance) viết: "developers may not collect, store, or intermediate Claude.ai credentials or session tokens". Baton đang giữ token từ `setup-token`. Tự dùng với tài khoản của chính mình có thể khác với phát hành cho người khác, nhưng chưa kết luận được. Nên hỏi Anthropic trước khi phát hành. Hướng ít rủi ro hơn [SL]: để Claude Code tự đăng nhập và tự giữ thông tin trong từng `CLAUDE_CONFIG_DIR`.
 - **Gói Ultra.** [TL] Tài khoản Ultra đã xác minh không có giới hạn 5 giờ; Max và Ultra có thêm giới hạn tuần riêng cho Fable ([Help Center](https://support.claude.com/en/articles/11145838-using-claude-code-with-your-pro-or-max-plan)). Baton phải chịu được trường hợp thiếu ô 5 giờ.
 
 ## Chưa kiểm chứng được
 
 - `claude agents --json` có liệt kê phiên tương tác ở terminal khác không. Tài liệu có giá trị `interactive`, nhưng cũng nói phiên đó không hiện trong agent view cho đến khi đưa vào nền. Cần thử trước khi làm ý 1; nếu không có thì dựa vào hook.
 - Các trường riêng của hook `Notification`, `StopFailure`, `SessionEnd` và nghĩa chính xác của `quota_auto_resume_*`: phần này của trang bị cắt khi tải.
-- `rate_limits` có xuất hiện khi dùng token `setup-token` không.
 - Changelog chỉ đọc được bản 2.1.347 đến 2.1.358.
 - Không đọc được thảo luận Reddit. Phần than phiền chủ yếu từ GitHub, nên nghiêng về người gặp lỗi. Trang issue của các công cụ chỉ đọc danh sách, trừ các issue có link riêng ở trên.

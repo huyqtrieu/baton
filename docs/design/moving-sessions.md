@@ -1,6 +1,6 @@
 # Chuyển phiên đang chạy (bản C): BẢN NHÁP, chưa được thực hiện
 
-Viết lại thành kế hoạch hoàn chỉnh sau khi có kết quả S3 trong `docs/spikes.md` và bản B đã chạy. Số task và số ca e2e bên dưới là của bản cũ.
+Phải viết lại trước khi làm. Kết quả S3 đã có trong [spikes.md](../spikes.md) và đạt mức *im lặng*. Bản B (cảnh báo, API key cho phiên mới) đã xây. Số task và số ca e2e bên dưới là của kế hoạch cũ; các file `.blood` nằm trong `src/`.
 
 ## Phải giải quyết khi viết lại (từ hai vòng soát)
 

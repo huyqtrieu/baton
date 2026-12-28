@@ -1,6 +1,6 @@
 # Kết quả bản thử
 
-Môi trường: macOS 27.2.1 arm64, Blood 0.0.25, Claude Code 2.1.358. Mã thử nằm ngoài repo và đã bỏ.
+Môi trường: macOS 27.2.1 arm64, Blood 0.0.25, Claude Code 2.1.358. Mã thử nằm ngoài repo và đã bỏ. "Kế hoạch" là thiết kế trong docs/design/accounts.md.
 
 | Mã | Câu hỏi | Kết quả | Quyết định |
 |---|---|---|---|
@@ -11,14 +11,13 @@ Môi trường: macOS 27.2.1 arm64, Blood 0.0.25, Claude Code 2.1.358. Mã thử
 | S2 | Tín hiệu bận và rảnh | `UserPromptSubmit` là bận. `Stop` khi xong lượt. Bấm Esc: chỉ có `Interrupt`, không có `Stop` | Theo kế hoạch |
 | S2 | `/clear` | `SessionEnd` (`reason: clear`) rồi `SessionStart` (`source: clear`), `session_id` mới | `on_start` cập nhật `claude_id` |
 | S2 | Phiên bản Claude | Trường `version` trong JSON status line | Dùng cho `claude_version` |
-| S2 | Chưa thử | `StopFailure`, `/compact`, từ chối quyền, hook `Stop` chặn dừng, tác vụ nền (`Stop` có trường `background_tasks`) | Kiểm tra ở Task 7 |
-| S3 | Resume sang account khác | **Im lặng, không hỏi gì**, Claude nhớ nội dung cũ. Token sang chính sau khi thoát thường và sau SIGTERM; chính sang token sau khi thoát thường | Kế hoạch 4 khả thi |
+| S2 | Chưa thử | `StopFailure`, `/compact`, từ chối quyền, hook `Stop` chặn dừng, tác vụ nền (`Stop` có trường `background_tasks`) | Chưa kiểm tra với Claude thật |
+| S3 | Resume sang account khác | **Im lặng, không hỏi gì**, Claude nhớ nội dung cũ. Token sang chính sau khi thoát thường và sau SIGTERM; chính sang token sau khi thoát thường | Chuyển phiên đang chạy khả thi |
 | S3 | Resume sau lượt đầu bị lỗi 401, và sau SIGTERM giữa lượt đầu | Đạt cả hai; câu hỏi cũ còn, phần trả lời dở bị mất | Báo người dùng gửi lại câu cuối |
-| S3 | Chưa thử | API key (chưa có key thử), token sang token | Thử API key trước Task 9 |
+| S3 | Chưa thử | API key (chưa có key thử), token sang token | Thử khi có key |
 | S4 | Blood chạy, dừng, mở lại Claude trong cùng terminal | Đạt: SIGTERM, mở lại bằng `--resume`, Claude vẫn nhớ nội dung cũ | Dùng `spawn_io`, không cần script sh |
 | S4 | Tín hiệu | Ctrl-C không làm chết tiến trình cha. SIGTERM cho cha: Claude dừng, mã thoát 143. Ctrl-Z rồi `fg`: cả hai dừng và chạy tiếp | Theo kế hoạch |
-| S4 | Chưa thử | Đóng cửa sổ (SIGHUP), SIGKILL Claude, đổi cỡ cửa sổ | Kiểm tra ở Task 6 |
-| S5 | Server web bằng `pkg/http` | Đạt: chỉ nghe ở `127.0.0.1`, trả JSON, file chạy khoảng 700 KB | Kế hoạch 2 khả thi |
+| S4 | Chưa thử | Đóng cửa sổ (SIGHUP), SIGKILL Claude, đổi cỡ cửa sổ | SIGHUP và SIGKILL có test đầu cuối với `claude` giả; đổi cỡ cửa sổ chưa thử |
 | S6 | Lệnh do Claude chạy có đọc được Keychain không? | **Có, không hỏi gì.** `security -i` qua stdin ghi được; mục không tồn tại trả mã 44 | Người dùng chấp nhận (2026-12-28) |
 | S6 | Lệnh do Claude chạy có thấy `CLAUDE_CODE_OAUTH_TOKEN` trong môi trường không? | Không, Claude Code đã ẩn biến này | Theo kế hoạch |
 

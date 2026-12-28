@@ -1,14 +1,6 @@
+.DS_Store
 .blood/
-*.exe
-*.dll
-*.pdb
-*.lib
-*.exp
-*.o
-*.obj
-/baton
-/bin/
 .superpowers/
 /app/.build/
+/bin/
 /dist/
-.DS_Store

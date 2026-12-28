@@ -1,17 +1,35 @@
-# Baton
+<p align="center"><img src="docs/images/icon.png" width="112" alt="Biểu tượng Baton"></p>
+<h1 align="center">Baton</h1>
+<p align="center">Quản lý nhiều Claude account trên macOS: xem quota, chọn account cho phiên mới, cảnh báo khi sắp hết.</p>
 
-Quản lý nhiều Claude account trên macOS: chọn account cho phiên mới và xem quota còn lại. Lõi viết bằng Blood, app viết bằng SwiftUI (trong `app/`).
+![Màn hình Tài khoản, dữ liệu mẫu](docs/images/accounts.png)
+
+Baton gồm một app SwiftUI và lệnh `baton` viết bằng [Blood](https://github.com/anomalyco/blood). Cả hai chạy trên máy bạn, không có server.
+
+## Tính năng
+
+- **Nhiều account:** account đã đăng nhập trong Claude Code, token dài hạn và API key.
+- **Quota còn lại** của khung 5 giờ và 7 ngày, trong cửa sổ chính và trên thanh menu.
+- **Đổi account bằng một cú bấm.** Chỉ áp dụng cho phiên mở sau đó, phiên đang chạy giữ nguyên.
+- **Cảnh báo** khi quota xuống dưới ngưỡng bạn đặt.
+- **API key dự phòng** cho phiên mới khi gần hết quota. Mặc định tắt vì tốn tiền. Baton không bao giờ tự chuyển sang subscription khác.
+- **Kiểm tra kết nối** của từng token hoặc API key.
+- **Bí mật nằm trong Keychain.** App chỉ hiện phần đầu và 3 ký tự cuối, và chặn chụp màn hình cửa sổ nhập.
 
 ## Cài
 
-Cần Blood 0.0.25 và Claude Code.
+Cần macOS 26, Xcode có Swift 6.2, [Claude Code](https://code.claude.com/docs) và Blood 0.0.25.
 
 ```sh
-blood build -o bin/baton
-sh tools/install.sh
+make app        # tạo dist/Baton.app
+open dist/Baton.app
+
+make install    # cài lệnh baton vào ~/.local/bin
 ```
 
-Mỗi phiên bản nằm trong thư mục riêng ở `~/.local/share/baton/versions`, nên cập nhật không làm hỏng phiên đang chạy. Muốn quay lại bản cũ, trỏ lại `~/.local/bin/baton` vào thư mục của bản đó.
+App được ký để chạy trên máy đã build, chưa dùng để phát cho người khác.
+
+Mỗi phiên bản của lệnh `baton` nằm riêng trong `~/.local/share/baton/versions`, nên cập nhật không làm hỏng phiên đang chạy. Muốn quay lại bản cũ, trỏ lại `~/.local/bin/baton` vào thư mục của bản đó.
 
 ## Dùng
 
@@ -23,6 +41,8 @@ baton account test "Client A"           # thử xem token còn dùng được kh
 baton account list                      # quota còn lại của từng account
 baton use "Client A"                    # chọn account cho phiên mới
 baton run                               # mở Claude, nhận mọi tham số của claude
+baton warn-at 10                        # cảnh báo khi còn 10%
+baton auto on --at 5                    # phiên mới dùng API key khi còn 5%, tốn tiền
 baton doctor                            # kiểm tra khi có gì không ổn
 ```
 
@@ -34,11 +54,32 @@ eval "$(baton shell-init)"
 
 ## Cần biết
 
-- Đổi account chỉ áp dụng cho phiên mở sau đó. Phiên đang chạy giữ account cũ.
-- Quota chỉ cập nhật khi account có phiên đang chạy, sau câu trả lời đầu tiên.
-- Token nằm trong Keychain. Chương trình chạy bằng quyền của bạn, kể cả lệnh do Claude chạy, vẫn đọc được.
+- Baton chỉ thấy phiên mở bằng `baton run`. Quota cập nhật sau câu trả lời đầu tiên của phiên.
+- Chương trình chạy bằng quyền của bạn, kể cả lệnh do Claude chạy, vẫn đọc được token trong Keychain.
 - `baton run` không nhận `--settings` và từ chối mở khi có cài đặt hoặc biến môi trường ghi đè account.
 - Token dài hạn không dùng được connector claude.ai và Remote Control.
+- Đây là dự án cá nhân, không phải sản phẩm của Anthropic. [Điều khoản của Anthropic](https://code.claude.com/docs/en/legal-and-compliance) giới hạn việc công cụ bên thứ ba giữ token Claude.ai. Hãy đọc trước khi dùng hoặc chia sẻ.
+
+## Phát triển
+
+```sh
+make check      # kiểm tra kiểu và lint mã Blood
+make test       # toàn bộ test: Blood, đầu cuối, Swift
+```
+
+| Thư mục | Nội dung |
+|---|---|
+| `src/` | Lõi và lệnh `baton`, viết bằng Blood. Test nằm cạnh mã, tên `*_tests.blood` |
+| `app/` | App SwiftUI: `BatonKit` gọi lõi, `Baton` là giao diện |
+| `tests/` | Test đầu cuối với `claude`, `security` và `osascript` giả, HOME tạm |
+| `tools/` | Script build app, cài đặt, vẽ icon |
+| `docs/` | Tài liệu bên dưới |
+
+- [Kiến trúc](docs/architecture.md): các phần, dữ liệu và những quy tắc phải giữ
+- [Hợp đồng giữa app và lõi](docs/app-contract.md)
+- [Kết quả thử với Claude Code](docs/spikes.md)
+- [Hướng phát triển](docs/roadmap.md)
+- Thiết kế: [account và MCP](docs/design/accounts.md), [chuyển phiên đang chạy](docs/design/moving-sessions.md) (bản nháp)
 
 ## Gỡ
 
@@ -49,11 +90,3 @@ rm -r ~/.local/share/baton ~/.config/baton ~/.local/state/baton
 ```
 
 Bỏ dòng `shell-init` trong `~/.zshrc` nếu đã thêm.
-
-## Phát triển
-
-```sh
-blood test && blood check && blood lint
-sh tests/e2e.sh              # chạy với claude và security giả, HOME tạm
-swift test --package-path app
-```

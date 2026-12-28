@@ -1,6 +1,6 @@
 # Claude Accounts: bản thiết kế
 
-Trạng thái: phần lõi đang xây; phần giao diện native (bản 10, 2026-12-28) chờ duyệt. Bản mẫu bấm được, dùng làm chuẩn bố cục: `2026-12-27-claude-accounts-mockup.html` (cùng thư mục).
+Trạng thái (2026-12-28): đã xây account, quota, cảnh báo, API key cho phiên mới và app native. Chưa xây: MCP theo profile (4.6), chuyển phiên đang chạy (một phần 4.4 và 4.5), ước tính chi phí API. Những gì đang chạy thật nằm ở [kiến trúc](../architecture.md); tài liệu này giữ lý do và phần còn lại.
 
 **[Bạn]**: người dùng đã nói hoặc đã chốt. **[Đề xuất]**: quyết định của người viết, có thể đổi.
 
@@ -28,8 +28,8 @@ Không được xảy ra:
 | Cách | Được | Mất |
 |---|---|---|
 | **1. Lõi Blood, app SwiftUI/AppKit** (chọn) | App macOS thật: Liquid Glass, thanh menu, thông báo và phím tắt của hệ thống; không cần server | Hai ngôn ngữ; cần Xcode để build |
-| 1b. Lõi Blood, giao diện web chạy trên máy | Giữ nguyên bản mẫu HTML | Mở trong trình duyệt, phải bảo vệ server; người dùng đã loại ngày 2026-12-28 |
-| 2. Lõi Blood, cửa sổ riêng bằng `pkg/ui` | Giống app thật | Chưa biết có vẽ được như bản mẫu không |
+| 1b. Lõi Blood, giao diện web chạy trên máy | Dựng nhanh bằng HTML | Mở trong trình duyệt, phải bảo vệ server; người dùng đã loại ngày 2026-12-28 |
+| 2. Lõi Blood, cửa sổ riêng bằng `pkg/ui` | Giống app thật | Chưa biết có đạt giao diện mong muốn không |
 | 3. Proxy tráo token theo từng request | Đổi ngầm, không mở lại phiên | Token đi qua lớp trung gian; đã loại |
 | 4. Mỗi account một `CLAUDE_CONFIG_DIR`, đăng nhập đầy đủ | Cách Anthropic có tài liệu, nhiều khả năng có quota | Cài đặt, lịch sử và MCP tách riêng từng account. Là phương án dự phòng nếu token không trả về quota |
 | 5. Dùng CCS cho account | Có sẵn: nhiều account, quota, dashboard | Không thấy có profile MCP theo project; tự đổi account đi qua proxy. Là phương án dự phòng nếu cách 4 cũng không được |
@@ -111,7 +111,7 @@ Không được xảy ra:
 - App ghi sẵn vào cấu hình của Claude Code (`~/.claude.json`) qua lệnh chính thức. Claude tự đọc theo thư mục lúc khởi động; không cần app đang mở, không cần viết hướng dẫn trong `CLAUDE.md`.
 - Agent con dùng MCP của phiên cha, trừ khi file agent đó tự giới hạn công cụ. Công cụ khác Claude Code (Codex, Cursor) không đọc cấu hình này.
 - Đã thử với Claude Code 2.1.358, cấu hình tạm: MCP cài ở gốc một repo git thấy được từ thư mục con và worktree của repo đó, không thấy từ thư mục khác.
-- Cũng đã thử: MCP cài ở thư mục cha **không phải repo** thì thư mục con và repo bên trong **không thấy**. Vì vậy khi project là thư mục cha chứa nhiều repo (như client-api), app tìm các repo bên trong và áp dụng profile cho từng repo.
+- Cũng đã thử: MCP cài ở thư mục cha **không phải repo** thì thư mục con và repo bên trong **không thấy**. Vì vậy khi project là thư mục cha chứa nhiều repo, app tìm các repo bên trong và áp dụng profile cho từng repo.
 - Repo mới clone: `baton run` kiểm tra và bổ sung MCP trước khi mở Claude; app cũng quét lại khi mở. Gõ thẳng `claude` trong repo chưa quét thì chưa có MCP của profile.
 - Đổi profile thì gỡ kết nối cũ khỏi mọi repo của project rồi thêm kết nối mới. Chỉ gỡ kết nối do app tạo.
 
@@ -130,12 +130,12 @@ Cách làm:
 - **Nhiều repo:** hiện danh sách repo tìm được để chọn, tiến độ, và lỗi từng repo kèm Thử lại. Gỡ hết kết nối cũ trước khi thêm mới; repo đổi dở thì `baton run` không mở. Nếu bản thử M7 đạt, dùng `--mcp-config` lúc mở thay cho cài từng repo.
 - Bí mật của MCP gắn với đúng địa chỉ hoặc lệnh đã xác nhận; sửa địa chỉ hoặc lệnh thì phải xác nhận lại.
 - Thứ tự làm: GitHub và Jira trước, rồi Slack, Notion, tùy chỉnh; Gmail cuối cùng.
-- MCP có sẵn trên máy (ví dụ `jira`, `notion`) hiện ở mục Dùng chung và được giữ nguyên. App chỉ chuyển vào profile khi người dùng đồng ý.
+- MCP có sẵn trên máy (ví dụ `notion`) hiện ở mục Dùng chung và được giữ nguyên. App chỉ chuyển vào profile khi người dùng đồng ý.
 - Ngắt kết nối hoặc xóa profile đang được dùng phải xác nhận, kèm tên các project bị ảnh hưởng.
 - Client chặn kết nối thì app hiện lỗi, không tìm cách vượt qua.
 
 ### 4.7 Giao diện
-**[Bạn]** App native bằng SwiftUI/AppKit, theo ngôn ngữ thiết kế mới nhất của Apple, dễ dùng. Bản mẫu là chuẩn về bố cục và nội dung, còn nút, danh sách, sidebar, bảng chọn dùng thành phần của hệ thống; trang `2026-12-27-claude-accounts-review.html` gom mọi màn hình để duyệt.
+**[Bạn]** App native bằng SwiftUI/AppKit, theo ngôn ngữ thiết kế mới nhất của Apple, dễ dùng. Nút, danh sách, sidebar, bảng chọn dùng thành phần của hệ thống.
 
 | Màn hình | Việc chính |
 |---|---|
@@ -157,7 +157,7 @@ Cách làm:
 - Đổi tên, thay token, xóa account. Không xóa được account đang dùng trước khi chọn account khác.
 - Chi phí API là ước tính từ các phiên chạy qua app.
 
-**Bản mẫu còn thiếu, app phải có:**
+**App phải có:**
 - Cảnh báo cho mọi account đang có phiên chạy, không chỉ account đang chọn, kèm tên phiên.
 - Phiên: đang chờ chuyển (có Hủy), kẹt giữa lượt (có Chuyển ngay), chuyển lỗi; hỏi xác nhận trước khi đổi account của một phiên; "Tạm dùng API key đến 15:40".
 - Account: Đổi tên, Thay token, Xóa; token sắp hết hạn được làm nổi bật; token bị từ chối.
@@ -202,7 +202,7 @@ Cách làm:
 | Blood có chạy được `claude` dùng chung terminal, dừng và mở lại không? | Dùng script shell nhỏ cho phần này |
 | App SwiftUI có gọi được `baton` nằm trong app, đọc JSON và gửi token qua stdin không? | Hỏi người dùng trước khi đổi cách nối |
 
-Bản thử dùng xong bỏ. Compiler Blood chưa có trong PATH; hỏi người dùng trước khi cài.
+Bản thử dùng xong bỏ. Câu nào đã thử thì kết quả nằm ở [spikes.md](../spikes.md).
 
 ## 7. Kiểm thử
 - Tự động với `claude` giả: chọn biến môi trường, không đụng phiên đang chạy khi đổi account, ngưỡng và báo một lần, chuyển tạm rồi trở lại, JSON thiếu trường, lệnh MCP được gọi đúng thư mục và đúng profile, token không lọt ra file, log hay JSON trả cho app.
