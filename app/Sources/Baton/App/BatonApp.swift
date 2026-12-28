@@ -29,7 +29,7 @@ struct BatonApp: App {
         .restorationBehavior(.disabled)
         .commands {
             CommandGroup(replacing: .appTermination) {
-                Button("Đóng Baton, vẫn chạy trên thanh menu") { NSApp.terminate(nil) }.keyboardShortcut("q")
+                Button("Đóng Baton, vẫn chạy trên thanh menu") { delegate.hideToMenuBar() }.keyboardShortcut("q")
                 Button("Thoát hẳn Baton") { delegate.quitForGood() }.keyboardShortcut("q", modifiers: [.command, .option])
             }
         }

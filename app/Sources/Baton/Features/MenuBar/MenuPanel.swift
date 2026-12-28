@@ -309,7 +309,7 @@ private struct PanelFooter: View {
                 openSettings()
                 NSApp.activate()
             }
-            icon("Thoát hẳn Baton", "power", key: "q", action: quit)
+            icon("Thoát hẳn Baton (⌥⌘Q)", "power", key: "q", modifiers: [.command, .option], action: quit)
         }
         .buttonStyle(PanelRowStyle())
         .foregroundStyle(.secondary)
@@ -322,9 +322,9 @@ private struct PanelFooter: View {
         return "Cập nhật \(TimeText().ago(updated, now: store.now))"
     }
 
-    private func icon(_ title: String, _ symbol: String, key: KeyEquivalent, action: @escaping () -> Void) -> some View {
+    private func icon(_ title: String, _ symbol: String, key: KeyEquivalent, modifiers: EventModifiers = .command, action: @escaping () -> Void) -> some View {
         Button(action: action) { Image(systemName: symbol).frame(width: 16, height: 28) }
-            .keyboardShortcut(key)
+            .keyboardShortcut(key, modifiers: modifiers)
             .help(title)
             .accessibilityLabel(title)
     }

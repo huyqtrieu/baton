@@ -7,6 +7,8 @@ final class FakeCore: Core {
     var current = Status(active: "main", accounts: [Account(id: "main", name: "Account chính", kind: .login)])
     var failure: (any Error)?
     var manual = false
+    /// How long a connection test takes.
+    var testTime = Duration.zero
     private(set) var calls: [String] = []
     private(set) var waiting: [CheckedContinuation<Status, any Error>] = []
     private nonisolated let feed = AsyncStream<Void>.makeStream()
@@ -38,7 +40,10 @@ final class FakeCore: Core {
     }
     func replaceSecret(of id: String, with secret: String) async throws { try act("replace \(id)") }
     func rename(_ id: String, to name: String) async throws { try act("rename \(id) \(name)") }
-    func test(_ id: String) async throws { try act("test \(id)") }
+    func test(_ id: String) async throws {
+        try act("test \(id)")
+        try await Task.sleep(for: testTime)
+    }
     func remove(_ id: String) async throws { try act("remove \(id)") }
     func setWarning(left: Int) async throws { try act("warn \(left)") }
     func acceptClaude(_ version: String) async throws { try act("accept \(version)") }

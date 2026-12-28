@@ -58,6 +58,11 @@ struct AccountsView: View {
                 .help("Thêm account (⌘N)")
                 .keyboardShortcut("n")
         }
+        .onReceive(NotificationCenter.default.publisher(for: AppDelegate.willHide)) { _ in
+            sheet = nil
+            paying = nil
+            removing = nil
+        }
         .sheet(item: $sheet) { AccountSheetView(sheet: $0) }
         .confirmationDialog(
             "Dùng \(paying?.name ?? "API key") cho phiên mới?",

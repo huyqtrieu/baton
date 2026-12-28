@@ -83,6 +83,7 @@ private struct SettingsForm: View {
             }
         }
         .formStyle(.grouped)
+        .onReceive(NotificationCenter.default.publisher(for: AppDelegate.willHide)) { _ in confirming = false }
         .confirmationDialog("Tự dùng API key và tốn tiền?", isPresented: $confirming) {
             Button("Bật") { set(on: true) }
             Button("Hủy", role: .cancel) {}

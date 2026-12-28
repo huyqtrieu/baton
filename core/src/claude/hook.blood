@@ -65,6 +65,12 @@ fn is_api_key(account: str) -> bool needs { std.sys.Fs, std.sys.Env } fails { St
     false
 }
 
+/// False for a session on the main account that started before another account signed in, or before
+/// the sign-out: what it reports is about the earlier one.
+fn speaks_for(s: Session) -> bool needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
+    s.account != "main" || is_signed_in(load_logins()?, s.login)
+}
+
 /// Answers the quota it stored, so that the caller can warn about it.
 pub fn on_statusline(h: HookFrom, input: str, now_ms: i64) -> Option<Quota>
 needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
@@ -83,11 +89,7 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
         judge(h.account, false, KEY_UNUSED)?
         return .None
     }
-    if known is .Some(s) && h.account == "main" && !s.login.is_empty() {
-        // After another account signed in, an older session may still report the earlier one.
-        let email = current_email(load_logins()?, TOOL_CLAUDE)
-        if !email.is_empty() && email != s.login { return .None }
-    }
+    if known is .Some(s) && !speaks_for(s)? { return .None }
     save_quota(h.account, q)?
     .Some(q)
 }
@@ -129,13 +131,15 @@ pub fn on_idle(h: HookFrom, _input: str, now_ms: i64)
 needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
     let .Some(s) = end_turn(h, now_ms)? else { return }
     if s.saw_limits && is_api_key(h.account)? { return }
+    if !speaks_for(s)? { return }
     judge(h.account, true, "")?
 }
 
 /// Only a refused sign-in or a billing problem speaks against the account itself.
 pub fn on_failed(h: HookFrom, input: str, now_ms: i64)
 needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
-    if end_turn(h, now_ms)?.is_none() { return }
+    let .Some(s) = end_turn(h, now_ms)? else { return }
+    if !speaks_for(s)? { return }
     let problem = account_problem(hook_input(input).error)
     if !problem.is_empty() { judge(h.account, false, problem)? }
 }

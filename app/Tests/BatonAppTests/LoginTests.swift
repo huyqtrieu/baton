@@ -47,6 +47,18 @@ struct LoginTests {
         #expect(!core.calls.contains("test other"))
     }
 
+    @Test func aSecretReplacedDuringATestIsTriedAfterIt() async {
+        let core = FakeCore()
+        core.testTime = .milliseconds(50)
+        let store = AppStore(core: core)
+        await store.refresh()
+        let first = Task { await store.test("main") }
+        #expect(await eventually { store.isRunning(.test("main")) })
+        #expect(await store.replaceSecret(of: "main", with: "x") == nil)
+        await first.value
+        #expect(await eventually { core.calls.filter { $0 == "test main" }.count == 2 })
+    }
+
     @Test func comingBackLooksAgainButNotTooOften() async {
         let core = FakeCore()
         core.current.refreshMin = 0

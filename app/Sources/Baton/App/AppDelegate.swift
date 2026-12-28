@@ -3,7 +3,10 @@ import AppKit
 /// Keeps Baton in the menu bar. The Dock icon is there only while a window is open.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    /// How the app starts and quits, without AppKit so that it can be tested.
+    /// Posted before the window closes. A sheet that is only taken off its window stays alive with what
+    /// was typed in it, so every view that shows one closes it itself.
+    static let willHide = Notification.Name("BatonWillHide")
+
     enum Quit { case now, toMenuBar }
 
     private var quitsForGood = false
@@ -13,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Without this, macOS slows the timers of an app that has no window.
     private var activity: (any NSObjectProtocol)?
 
+    /// Decided without AppKit, so that it can be tested.
     static func answer(forGood: Bool, bySystem: Bool, hasWindow: Bool) -> Quit {
         forGood || bySystem || !hasWindow ? .now : .toMenuBar
     }
@@ -22,6 +26,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for name in [NSWindow.didBecomeMainNotification, NSWindow.willCloseNotification] {
             center.addObserver(self, selector: #selector(windowsChanged), name: name, object: nil)
         }
+        center.addObserver(self, selector: #selector(letQuit), name: NSWindow.didBecomeKeyNotification, object: nil)
+        center.addObserver(self, selector: #selector(letQuit), name: NSWindow.willBeginSheetNotification, object: nil)
         activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Theo dõi quota")
     }
 
@@ -37,26 +43,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let event = NSAppleEventManager.shared().currentAppleEvent
         let bySystem = event?.eventID == kAEQuitApplication && event?.attributeDescriptor(forKeyword: kAEQuitReason) != nil
-        switch Self.answer(forGood: quitsForGood, bySystem: bySystem, hasWindow: !openWindows.isEmpty) {
+        switch Self.answer(forGood: quitsForGood, bySystem: bySystem, hasWindow: hasWindow) {
         case .now: return .terminateNow
         case .toMenuBar:
-            for window in openWindows {
+            hideToMenuBar()
+            return .terminateCancel
+        }
+    }
+
+    /// Closes the windows and leaves the menu bar item.
+    func hideToMenuBar() {
+        NotificationCenter.default.post(name: Self.willHide, object: nil)
+        Task {
+            // The sheets close with an animation; one that does not close is taken off.
+            for _ in 0..<20 where windows.contains(where: { $0.attachedSheet != nil }) { try? await Task.sleep(for: .milliseconds(50)) }
+            for window in windows {
                 if let sheet = window.attachedSheet { window.endSheet(sheet) }
                 window.close()
             }
-            return .terminateCancel
+            // Hidden with ⌘H, the app would keep its next window hidden too.
+            if NSApp.isHidden { NSApp.unhideWithoutActivation() }
+            NSApp.setActivationPolicy(.accessory)
         }
     }
 
     /// Opens the window at launch, except when macOS started the app at login.
     func ready(openMain: @escaping () -> Void) {
+        let isFirst = self.openMain == nil
         self.openMain = openMain
-        if !startedAtLogin { showMain() }
+        if isFirst, !startedAtLogin { showMain() }
     }
 
     /// The app was opened again from the Finder, Spotlight or the Dock.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        guard openWindows.isEmpty, openMain != nil else { return true }
+        guard !hasWindow, openMain != nil else { return true }
         showMain()
         return false
     }
@@ -73,14 +93,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.terminate(nil)
     }
 
-    private var openWindows: [NSWindow] {
-        NSApp.windows.filter { $0.styleMask.contains(.titled) && !($0 is NSPanel) && ($0.isVisible || $0.isMiniaturized) }
+    private var windows: [NSWindow] { NSApp.windows.filter { $0.styleMask.contains(.titled) && !($0 is NSPanel) } }
+
+    /// The windows of an app hidden with ⌘H are not visible, but its Dock icon says that there is one.
+    private var hasWindow: Bool {
+        if NSApp.isHidden { return NSApp.activationPolicy() == .regular }
+        return windows.contains { $0.isVisible || $0.isMiniaturized }
+    }
+
+    /// By default an open sheet or alert refuses every request to quit, also the one of a shutdown.
+    @objc private func letQuit(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow else { return }
+        window.preventsApplicationTerminationWhenModal = false
+        // The sheet is attached right after its window says that one is coming.
+        Task { window.attachedSheet?.preventsApplicationTerminationWhenModal = false }
     }
 
     @objc private func windowsChanged() {
         // A closing window still counts as open until the next turn.
         Task { @MainActor in
-            let wanted: NSApplication.ActivationPolicy = openWindows.isEmpty ? .accessory : .regular
+            let wanted: NSApplication.ActivationPolicy = hasWindow ? .regular : .accessory
             guard NSApp.activationPolicy() != wanted else { return }
             NSApp.setActivationPolicy(wanted)
             if wanted == .regular { NSApp.activate() }

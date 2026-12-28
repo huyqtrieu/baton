@@ -3,6 +3,7 @@ namespace baton
 const TOOL_CLAUDE: str = "claude"
 const TOOL_AGY: str = "antigravity"
 const TOOL_CODEX: str = "codex"
+const NO_ANSWER: str = "Không hỏi được. Hãy thử mở công cụ này trong Terminal"
 
 /// What is left of one window of a plan. `minutes` is its length, 0 when the tool did not say.
 /// `resets_at` is in Unix seconds, 0 for a window that has not started.
@@ -62,6 +63,16 @@ fn current_email(all: Vec<Login>, tool: str) -> str {
     ""
 }
 
+/// Whether a session that started as `login` still speaks for the account signed in to Claude now.
+/// Without an answer yet about who that is, there is nothing to compare with.
+fn is_signed_in(all: Vec<Login>, login: str) -> bool {
+    if login.is_empty() { return true }
+    for l in all {
+        if l.tool == TOOL_CLAUDE && l.current { return l.email == login || l.problem == NO_ANSWER }
+    }
+    true
+}
+
 /// Applies an answer about the sign-in of `tool`. An earlier account stays, as no longer signed in.
 fn after_sign_in(all: Vec<Login>, tool: str, answer: SignIn) -> Vec<Login> {
     let kept: Vec<Login> = []
@@ -82,7 +93,7 @@ fn after_sign_in(all: Vec<Login>, tool: str, answer: SignIn) -> Vec<Login> {
         .Plan { email } => kept.push(Login { tool: tool.clone(), email: email.clone(), current: true })
         .KeyOnly => kept.push(Login { tool: tool.clone(), email: "", current: true, problem: "Đang dùng API key, không có quota" })
         .Out => kept.push(Login { tool: tool.clone(), email: "", current: true, problem: "Chưa đăng nhập" })
-        .Broken => kept.push(Login { tool: tool.clone(), email: "", current: true, problem: "Không hỏi được. Hãy thử mở công cụ này trong Terminal" })
+        .Broken => kept.push(Login { tool: tool.clone(), email: "", current: true, problem: NO_ANSWER })
         .Missing => {}
     }
     kept

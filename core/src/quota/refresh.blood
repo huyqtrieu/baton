@@ -21,14 +21,29 @@ fn is_old(updated_ms: i64, minutes: u64, now_ms: i64, now: bool) -> bool {
 /// question, so that waits for a window the user has opened: it must never start one.
 fn is_refresh_due(a: Account, stored: Option<Quota>, minutes: u64, now_ms: i64, now: bool) -> bool {
     if a.kind == "api_key" { return false }
-    if !a.error.is_empty() && !now { return false }
+    if a.kind == "token" && !a.error.is_empty() && !now { return false }
     let .Some(q) = stored else { return a.kind == "login" }
-    if a.kind == "token" {
-        let live = Quota.live(q, now_ms / 1000)
-        if q.five_hour.is_some() && live.five_hour.is_none() { return false }
-        if live.five_hour.is_none() && live.seven_day.is_none() { return false }
-    }
+    if a.kind == "token" && Quota.live(q, now_ms / 1000).five_hour.is_none() { return false }
     is_old(q.updated_ms, minutes, now_ms, now)
+}
+
+/// Whether the numbers of the main account are surely those of `before`, asked again afterwards. An old
+/// Claude that never says who is signed in gives numbers too, as long as nobody was ever known.
+fn is_same_owner(before: SignIn, after: SignIn, known: str) -> bool {
+    if before != after { return false }
+    before is .Plan { .. } || (before == .Broken && known.is_empty())
+}
+
+/// An account whose quota was just read is not refused any more. Other problems stay.
+fn clear_refusal(id: str) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+    let refused = account_problem("authentication_failed")
+    let .Some(a) = account_with(load_config()?, id) else { return }
+    if a.error != refused { return }
+    update_config { mut c =>
+        for x in mut c.accounts {
+            if x.id == id && x.error == refused { x.error = "" }
+        }
+    }?
 }
 
 /// `baton refresh`: asks Claude for the quota of every account that is due. Answers how many were read.
@@ -36,8 +51,9 @@ pub fn refresh_quota(now: bool) -> u64
 needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, Vault, Notify }
 fails { StoreError, std.sys.IoError, std.Malformed } {
     let c = load_config()?
-    let who: Option<SignIn> = try ask_claude_sign_in()
-    if who is .Some(answer) { follow_claude_sign_in(answer, now_ms())? }
+    let asked: Option<SignIn> = try ask_claude_sign_in(TOOL_LIMIT_NS)
+    let who: SignIn = asked ?? .Broken
+    follow_claude_sign_in(who, now_ms())?
     let read: u64 = 0
     for a in c.accounts {
         if !is_refresh_due(a, load_quota(a.id)?, c.refresh_min, now_ms(), now) { continue }
@@ -46,10 +62,11 @@ fails { StoreError, std.sys.IoError, std.Malformed } {
         let .Some(.Some(q)) = found else { continue }
         if a.kind == "login" {
             // Another account may have signed in while Claude was answering.
-            let still: Option<SignIn> = try ask_claude_sign_in()
-            if still != who { continue }
+            let again: Option<SignIn> = try ask_claude_sign_in(TOOL_LIMIT_NS)
+            if !is_same_owner(who, again ?? .Broken, current_email(load_logins()?, TOOL_CLAUDE)) { continue }
         }
         save_quota(a.id, q)?
+        clear_refusal(a.id)?
         warn_low(a, q, now_ms())?
         read += 1
     }

@@ -13,6 +13,10 @@ pub enum StoreError {
     Io { path: str }
 }
 
+/// Claude's sources round a reset time differently, and some tools count it from now. No window is
+/// this short, so two times this close are the same reset.
+const SAME_RESET_S: i64 = 300
+
 /// Remembers that something was done for one account, window and reset time.
 @derive(std.Json, Eq)
 struct Mark {
@@ -209,12 +213,20 @@ pub fn clear_overrides() needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails 
     locked() { remove_file(state_path("overrides.json")?)? }?
 }
 
+fn has_mark(all: Vec<Mark>, m: Mark) -> bool {
+    for x in all {
+        let apart = x.resets_at - m.resets_at
+        if x.account == m.account && x.window == m.window && apart <= SAME_RESET_S && apart >= -SAME_RESET_S { return true }
+    }
+    false
+}
+
 /// Records `m` in `file`, replacing the older mark of its account and window. False when already there.
 fn mark_once(file: str, m: Mark) -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
     let path = state_path(file)?
     locked() {
         let all: Vec<Mark> = read_state<Vec<Mark>>(path) ?? []
-        if all.contains(m) { return false }
+        if has_mark(all, m) { return false }
         let kept = all.filter { x => x.account != m.account || x.window != m.window }
         kept.push(m.clone())
         save_text(path, std.json.encode(kept))?
@@ -230,7 +242,7 @@ pub fn decline(account: str, resets_at: i64) needs { std.sys.Fs, std.sys.Env, st
 pub fn is_declined(account: str, resets_at: i64) -> bool
 needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
     let all: Vec<Mark> = read_state<Vec<Mark>>(state_path("declined.json")?) ?? []
-    all.contains(Mark { account: account.clone(), window: "5h", resets_at })
+    has_mark(all, Mark { account: account.clone(), window: "5h", resets_at })
 }
 
 /// True exactly once for each account, window and reset time.
@@ -288,5 +300,5 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
 pub fn was_alerted(account: str, window: str, resets_at: i64) -> bool
 needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
     let all: Vec<Mark> = read_state<Vec<Mark>>(state_path("alerts.json")?) ?? []
-    all.contains(Mark { account: account.clone(), window: window.clone(), resets_at })
+    has_mark(all, Mark { account: account.clone(), window: window.clone(), resets_at })
 }

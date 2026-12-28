@@ -13,12 +13,12 @@ fn claude_sign_in(out: str) -> SignIn {
 }
 
 /// Who is signed in to Claude Code itself, which is what the main account stands for.
-fn ask_claude_sign_in() -> SignIn
+fn ask_claude_sign_in(limit_ns: u64) -> SignIn
 needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { StoreError, std.sys.IoError, std.Malformed } {
     let main = Account { id: "main", name: "main", kind: "login", created_ms: 0, tail: "" }
     let s = Session { id: "probe", pid: 0, cwd: "/", account: "main" }
     let env = std.sys.EnvMap.set(child_env(std.sys.Env.snapshot(), main, "", s)?, "PATH", wide_path()?)?
-    let asked = run_tool(["claude", "auth", "status"], env)?
+    let asked = run_tool(["claude", "auth", "status"], env, limit_ns)?
     if asked.missing { .Missing } else { claude_sign_in(asked.out) }
 }
 
@@ -28,13 +28,18 @@ fn follow_claude_sign_in(answer: SignIn, now_ms: i64)
 needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
     let email = if answer is .Plan { email: found } { found.clone() } else { "" }
     if answer == .Broken || answer == .Missing { return }
-    let old = current_email(load_logins()?, TOOL_CLAUDE)
-    if !old.is_empty() && old != email {
-        if load_quota("main")? is .Some(q) {
+    let all = load_logins()?
+    let old = current_email(all, TOOL_CLAUDE)
+    // Before the very first answer there is no row, and the numbers are most likely those of `email`.
+    let is_first = !all.any { l => l.tool == TOOL_CLAUDE && l.current }
+    if old != email && !is_first {
+        if !old.is_empty() && load_quota("main")? is .Some(q) {
             change_logins() { all => after_limits(all, TOOL_CLAUDE, old, limits_of(q), q.updated_ms) }?
         }
         remove_quota("main")?
+        // The new `choice_rev` voids an offer that is still open for the earlier account.
         update_config { mut c =>
+            c.choice_rev += 1
             for a in mut c.accounts {
                 if a.id == "main" { a.error = "" }
             }

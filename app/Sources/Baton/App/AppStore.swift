@@ -143,7 +143,13 @@ final class AppStore {
     func replaceSecret(of id: String, with secret: String) async -> String? {
         checks[id] = nil
         let problem = await run(.replace(id)) { try await $0.replaceSecret(of: id, with: secret) }
-        if problem == nil { Task { await test(id) } }
+        if problem == nil {
+            Task {
+                // A test that is still running is about the old secret.
+                while isRunning(.test(id)) { try? await Task.sleep(for: .milliseconds(100)) }
+                await test(id)
+            }
+        }
         return problem
     }
 

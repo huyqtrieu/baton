@@ -116,8 +116,8 @@ test "an alert fires once per reset" {
     provide { std.sys.MemFs, std.sys.Env.Fixed(home()?), std.sys.Clock.Test } {
         assert first_alert("a", "5h", 100)?
         assert !first_alert("a", "5h", 100)?
-        assert first_alert("a", "5h", 200)?
-        assert first_alert("b", "5h", 200)?
+        assert first_alert("a", "5h", 18_100)?
+        assert first_alert("b", "5h", 18_100)?
     }
 }
 
@@ -126,7 +126,17 @@ test "a declined switch is remembered until the next reset" {
         assert !is_declined("main", 100)?
         decline("main", 100)?
         assert is_declined("main", 100)?
-        assert !is_declined("main", 200)?
+        assert !is_declined("main", 18_100)?
+    }
+}
+
+test "two sources that differ a little about a reset mean the same one" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(home()?), std.sys.Clock.Test } {
+        assert first_alert("a", "5h", 1_000)?
+        for at in [970i64, 1_001, 1_060] { assert !first_alert("a", "5h", at)? }
+        assert was_alerted("a", "5h", 1_060)?
+        decline("a", 1_000)?
+        assert is_declined("a", 970)?
     }
 }
 

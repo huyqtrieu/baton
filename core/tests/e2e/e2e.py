@@ -575,6 +575,98 @@ def another_claude_sign_in_is_noticed(b):
     assert b.finish(t) == 0
 
 
+def main_left(b):
+    return json.loads(b.call("status", "--json"))["accounts"][0].get("quota", {}).get("five_hour", {}).get("left")
+
+
+def signed_in(b, who):
+    b.write(b.fake + "/claude_login", who)
+
+
+def a_sign_in_during_the_dialog_spends_nothing(b):
+    t, line = ready_for_auto(b)
+    b.call("refresh")
+    hook(b, line, "statusLine", low(4), env={"FAKE_ANSWER": "timeout", "FAKE_DELAY": "2"})
+    until(lambda: any("display dialog" in l for l in asked(b)), "the dialog")
+    signed_in(b, "b@x.io")
+    b.call("refresh", env={"FAKE_USED": "10"})
+    time.sleep(2.5)
+    assert overrides(b) == [], "the new account's sessions would cost money"
+    assert main_left(b) == 90
+    assert b.finish(t) == 0
+
+
+def numbers_never_mix_through_a_signed_out_state(b):
+    b.call("refresh")
+    t = b.term("run")
+    line = b.started(t, 2)
+    signed_in(b, "out")
+    b.call("refresh")
+    hook(b, line, "statusLine", low(4), env={"FAKE_ANSWER": "now"})
+    assert main_left(b) is None, "a number without an owner was kept"
+    signed_in(b, "b@x.io")
+    b.call("refresh", env={"FAKE_USED": "10"})
+    assert main_left(b) == 90
+    hook(b, line, "StopFailure", '{"session_id":"c1","error":"authentication_failed"}')
+    assert json.loads(b.call("status", "--json"))["accounts"][0]["error"] == "", "an older session spoke for the new account"
+    assert b.finish(t) == 0
+
+
+def an_unreadable_sign_in_saves_no_number(b):
+    b.call("refresh")
+    signed_in(b, "broken")
+    b.call("refresh", "--now", env={"FAKE_USED": "10"})
+    assert main_left(b) == 70, "a number of an unknown account was saved"
+
+
+def a_claude_that_never_tells_who_is_signed_in_still_has_quota(b):
+    signed_in(b, "broken")
+    b.call("refresh")
+    assert main_left(b) == 70
+
+
+def a_refused_sign_in_recovers_by_itself(b):
+    error = lambda: json.loads(b.call("status", "--json"))["accounts"][0]["error"]
+    t = b.term("run")
+    line = b.started(t)
+    hook(b, line, "StopFailure", '{"session_id":"c1","error":"authentication_failed"}')
+    assert error() != ""
+    b.call("refresh")
+    assert main_left(b) == 70 and error() == "", error()
+    assert b.finish(t) == 0
+
+
+def a_slow_sign_in_answer_does_not_hold_up_claude(b):
+    signed_in(b, "hang")
+    begin = time.time()
+    t = b.term("run")
+    b.started(t)
+    assert time.time() - begin < 6, "claude waited for the sign-in"
+    assert b.finish(t) == 0
+
+
+def a_tool_only_the_shell_knows_is_found_and_stays(b):
+    if not os.path.exists("/bin/zsh") or any(os.path.exists(p + "/codex") for p in ("/opt/homebrew/bin", "/usr/local/bin")):
+        return
+    fakes = ROOT + "/core/tests/e2e/fakes/"
+    os.makedirs(b.fake + "/bin")
+    os.makedirs(b.home + "/nvm")
+    for name in ("claude", "security", "osascript", "agy"):
+        os.symlink(fakes + name, b.fake + "/bin/" + name)
+    os.symlink(fakes + "codex", b.home + "/nvm/codex")
+    b.write(b.home + "/.zshrc", 'export PATH="$HOME/nvm:$PATH"\n')
+    b.write(b.fake + "/codex", "c@x.io")
+    env = {"PATH": b.fake + "/bin:/usr/bin:/bin", "SHELL": "/bin/zsh"}
+    codex = lambda: [(l["email"], l["current"]) for l in json.load(open(b.home + "/.local/state/baton/logins.json")) if l["tool"] == "codex"]
+    # In a terminal, where an interactive shell would fight for control of it.
+    b.term("refresh", env=env).wait(9)
+    assert codex() == [("c@x.io", True)], codex()
+    t = b.term("refresh", "--now", env=env)
+    while t.poll() is None:
+        t.pump(0.005)
+        assert codex() == [("c@x.io", True)], "codex vanished during a refresh"
+
+
 def the_connection_can_be_tested(b):
     b.add("Work", "token", TOKEN)
     b.add("Key", "api-key", KEY)
@@ -636,7 +728,10 @@ CASES = [token_account_and_exit_code, main_account_and_api_key, interrupt_reache
          hooks_never_fail, installed_hooks_survive_an_update, the_shell_function_routes_commands, doctor_reports,
          the_app_can_drive_the_core, low_quota_warns_once, silence_uses_the_api_key_for_new_sessions, cancel_keeps_the_account,
          a_choice_during_the_dialog_wins, an_api_session_is_reminded_after_reset, an_untested_claude_pauses_auto,
-         the_connection_can_be_tested, quota_can_be_refreshed, other_tools_are_watched, another_claude_sign_in_is_noticed, a_test_of_a_replaced_token_proves_nothing,
+         the_connection_can_be_tested, quota_can_be_refreshed, other_tools_are_watched, another_claude_sign_in_is_noticed,
+         a_sign_in_during_the_dialog_spends_nothing, numbers_never_mix_through_a_signed_out_state, an_unreadable_sign_in_saves_no_number,
+         a_claude_that_never_tells_who_is_signed_in_still_has_quota, a_refused_sign_in_recovers_by_itself,
+         a_slow_sign_in_answer_does_not_hold_up_claude, a_tool_only_the_shell_knows_is_found_and_stays, a_test_of_a_replaced_token_proves_nothing,
          a_missing_claude_is_named]
 
 failed = 0

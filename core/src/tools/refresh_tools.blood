@@ -45,16 +45,19 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock, Notify } fails { StoreError } {
     }
 }
 
-fn refresh_agy(env: std.sys.EnvMap, minutes: u64, now: bool) -> bool
+/// True when agy was not found. That is only written down at the `last` place to look, so that a tool
+/// known to the user's shell does not vanish from the app in between.
+fn refresh_agy(env: std.sys.EnvMap, minutes: u64, now: bool, last: bool) -> bool
 needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, Notify } fails { StoreError, std.sys.IoError } {
-    let asked = run_tool(["agy", "login", "--status"], env)?
+    let asked = run_tool(["agy", "login", "--status"], env, TOOL_LIMIT_NS)?
+    if asked.missing && !last { return true }
     let who: SignIn = if asked.missing { .Missing } else { agy_sign_in(asked.out) }
     change_logins() { all => after_sign_in(all, TOOL_AGY, who) }?
     let .Plan { email } = who else { return asked.missing }
     if !is_tool_due(load_logins()?, TOOL_AGY, email, minutes, now_ms(), now) { return false }
-    let answer = agy_limits(run_tool(["agy", "-p", "/usage", "--output-format", "json"], env)?.out)
+    let answer = agy_limits(run_tool(["agy", "-p", "/usage", "--output-format", "json"], env, TOOL_LIMIT_NS)?.out)
     // Asked again, so that numbers never land on an account that signed in meanwhile.
-    if agy_sign_in(run_tool(["agy", "login", "--status"], env)?.out) != who { return false }
+    if agy_sign_in(run_tool(["agy", "login", "--status"], env, TOOL_LIMIT_NS)?.out) != who { return false }
     let .Some(limits) = answer else {
         change_logins() { all => after_sign_in(all, TOOL_AGY, .Broken) }?
         return false
@@ -63,9 +66,11 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, Notify } fails 
     false
 }
 
-fn refresh_codex(env: std.sys.EnvMap) -> bool
+/// Answers like `refresh_agy`.
+fn refresh_codex(env: std.sys.EnvMap, last: bool) -> bool
 needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, Notify } fails { StoreError, std.sys.IoError } {
     let asked = ask_codex(env)?
+    if asked.missing && !last { return true }
     let who: SignIn = if asked.missing { .Missing } else { codex_sign_in(asked.out) }
     change_logins() { all => after_sign_in(all, TOOL_CODEX, who) }?
     let .Plan { email } = who else { return asked.missing }
@@ -78,12 +83,12 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, Notify } fails 
 fn refresh_tools(minutes: u64, now: bool)
 needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, Notify } fails { StoreError, std.Malformed } {
     let env = std.sys.EnvMap.set(std.sys.Env.snapshot(), "PATH", wide_path()?)?
-    let no_agy: Option<bool> = try refresh_agy(env, minutes, now)
-    let no_codex: Option<bool> = try refresh_codex(env)
+    let no_agy: Option<bool> = try refresh_agy(env, minutes, now, false)
+    let no_codex: Option<bool> = try refresh_codex(env, false)
     if no_agy != .Some(true) && no_codex != .Some(true) { return }
     let path = shell_path()?
-    if path.is_empty() { return }
-    let wider = std.sys.EnvMap.set(move env, "PATH", "${wide_path()?}:$path")?
-    if no_agy == .Some(true) { let _: Option<bool> = try refresh_agy(wider, minutes, now) }
-    if no_codex == .Some(true) { let _: Option<bool> = try refresh_codex(wider) }
+    // An empty part of PATH would mean the current directory.
+    let wider = if path.is_empty() { env.clone() } else { std.sys.EnvMap.set(env.clone(), "PATH", "${wide_path()?}:$path")? }
+    if no_agy == .Some(true) { let _: Option<bool> = try refresh_agy(wider, minutes, now, true) }
+    if no_codex == .Some(true) { let _: Option<bool> = try refresh_codex(wider, true) }
 }

@@ -27,7 +27,12 @@ test "a token is asked only while its window is open, so no new window starts" {
         assert !is_refresh_due(token, .None, 5, 10 * MINUTE_MS, now)
     }
     let weekly: Option<Quota> = .Some(Quota { five_hour: .None, seven_day: .Some(Window { left: 50, resets_at: 9_000 }), updated_ms: 0 })
-    assert is_refresh_due(token, weekly, 5, 10 * MINUTE_MS, false)
+    assert !is_refresh_due(token, weekly, 5, 10 * MINUTE_MS, false)
+}
+
+test "a refused main account is still looked at, because that is free and shows when it works again" {
+    let refused = Account { error: "401", ..refresh_account("login") }
+    assert is_refresh_due(refused, stored_quota(9_000), 5, 10 * MINUTE_MS, false)
 }
 
 test "without an interval only a missing number is asked for" {

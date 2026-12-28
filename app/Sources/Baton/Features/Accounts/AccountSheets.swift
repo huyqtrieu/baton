@@ -68,6 +68,7 @@ struct AccountSheetView: View {
             }
         }
         .onDisappear { form.secret = "" }
+        .onReceive(NotificationCenter.default.publisher(for: AppDelegate.willHide)) { _ in form.secret = "" }
     }
 
     @ViewBuilder private var addFields: some View {

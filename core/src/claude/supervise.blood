@@ -4,6 +4,8 @@ const POLL_NS: u64 = 200_000_000
 const STOP_NS: u64 = 5_000_000_000
 const SIGKILL: i32 = 9
 const NOT_FOUND: u8 = 127
+/// Knowing who is signed in is not worth a longer wait for Claude.
+const SIGN_IN_WAIT_NS: u64 = 3_000_000_000
 
 fn start_claude(args: Vec<str>, env: std.sys.EnvMap) -> std.sys.IoChild needs { std.sys.Process } fails { std.sys.IoError } {
     let cmd = std.sys.command("claude")
@@ -114,7 +116,7 @@ fails { StoreError, AccountError, VaultError, std.sys.IoError, std.Malformed, st
     }
     let s = Session { id: new_id()?, pid: std.sys.Process.pid().to_u64(), cwd, account: a.id.clone() }
     if a.kind == "login" {
-        let who: Option<SignIn> = try ask_claude_sign_in()
+        let who: Option<SignIn> = try ask_claude_sign_in(SIGN_IN_WAIT_NS)
         if who is .Some(.Plan { email }) { s.login = email.clone() }
     }
     let temporary = active_override(c, load_overrides()?, now_ms() / 1000)

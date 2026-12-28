@@ -17,7 +17,8 @@ pub struct Account {
     pub error: str = ""
 }
 
-/// `choice_rev` grows each time the user picks an account, toggles automatic switching or stops a fallback.
+/// `choice_rev` grows each time the user picks an account, toggles automatic switching or stops a
+/// fallback, and when another account signs in. An offer made before that is void.
 @derive(std.Json, Eq)
 pub struct Config {
     pub version: u64 = 1
