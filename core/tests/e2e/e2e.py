@@ -766,6 +766,103 @@ def a_tool_only_the_shell_knows_is_found_and_stays(b):
     assert codex() == [("c@x.io", True)], "a slow shell signed codex out"
 
 
+def started_with(b, cwd, *args):
+    """Starts a session in a folder and answers its arguments, what Baton said, and the parsed flags."""
+    count = len([l for l in b.lines() if l.startswith("pid=")]) + 1
+    t = b.term("run", *args, cwd=cwd)
+    line = b.started(t, count).split(" args=", 1)[1]
+    assert b.finish(t) == 0
+    servers = re.search(r"--mcp-config (\{.*?\}\}\}?) --settings ", line)
+    settings = json.JSONDecoder().raw_decode(line.split("--settings ", 1)[1])[0]
+    return line, t.text(), json.loads(servers.group(1))["mcpServers"] if servers else {}, settings
+
+
+def each_client_gets_its_own_servers(b):
+    mcp = lambda: json.loads(b.call("status", "--json"))["mcp"]
+    b.write(b.home + "/.claude.json", '{"mcpServers":{"notion":{"type":"http","url":"https://n"},"atlassian":{"type":"http","url":"https://a"}}}')
+    for d in ("a/deep", "b", "free"):
+        os.makedirs(b.work + "/" + d)
+    b.call("mcp", "profile-add", "Client A")
+    b.call("mcp", "profile-add", "Client B")
+    b.call("mcp", "profile-add", "Client A", code=1)
+    b.call("mcp", "add", "Client A", "jira")
+    b.call("mcp", "add", "Client B", "jira")
+    b.call("mcp", "add", "Client B", "custom", "--name", "My Tool", "--url", "https://t.io/mcp")
+    b.call("mcp", "add", "Client B", "custom", "--name", "x", "--url", "http://t.io/mcp", code=1)
+    b.call("project", "set", b.work + "/a", "Client A")
+    b.call("project", "set", b.work + "/b", "Client B")
+    b.call("project", "set", b.work + "/none", "Client B", code=1)
+    b.call("mcp", "share", "notion")
+
+    line, text, servers, settings = started_with(b, b.work + "/a/deep", "fix it")
+    assert servers == {"jira-client-a": {"type": "http", "url": "https://mcp.atlassian.com/v2/mcp"}}, servers
+    assert settings["deniedMcpServers"] == [{"serverName": "atlassian"}] and settings["disableClaudeAiConnectors"] and settings["hooks"], settings
+    assert line.endswith(" fix it") and "MCP: Client A (jira-client-a). Đang ẩn: atlassian" in text, text
+    _, _, servers, _ = started_with(b, b.work + "/b")
+    assert sorted(servers) == ["jira-client-b", "my-tool-client-b"], servers
+    line, text, servers, settings = started_with(b, b.work + "/free")
+    assert servers == {} and "deniedMcpServers" not in settings and "MCP" not in text, line
+
+    subprocess.run("git init -q a && cd a && git -c user.name=x -c user.email=x@x commit -q --allow-empty -m x && git worktree add -q ../../tree", shell=True, cwd=b.work, check=True, env=b.env)
+    _, _, servers, _ = started_with(b, b.dir + "/tree")
+    assert list(servers) == ["jira-client-a"], "a worktree lost its project"
+
+    b.write(b.home + "/.claude.json", "{")
+    count = len(b.lines())
+    assert "không tách riêng được" in b.call("run", code=1, cwd=b.work + "/a")
+    assert len(b.lines()) == count, "claude started although nothing could be hidden"
+    b.write(b.home + "/.claude.json", "{}")
+    b.call("project", "clear", b.work + "/a")
+    assert [p["path"] for p in mcp()["projects"]] == [b.work + "/b"]
+
+
+def servers_are_signed_in_to_and_removed(b):
+    state = lambda: {s["name"]: s["state"] for p in json.loads(b.call("status", "--json"))["mcp"]["profiles"] for s in p["servers"]}
+    log = lambda: open(b.fake + "/mcp.log").read()
+    b.call("mcp", "profile-add", "A")
+    b.call("mcp", "add", "A", "jira")
+    assert state() == {"jira-a": ""}
+    # As the app calls it, without a terminal.
+    call = lambda *a: subprocess.run([BATON, *a], stdin=subprocess.DEVNULL, capture_output=True, text=True, env=b.env, timeout=20)
+    r = call("mcp", "login", "jira-a")
+    assert r.returncode == 0 and state() == {"jira-a": "ok"}, r
+    assert b.home + "/.local/state/baton/mcp" in log(), log()
+    assert json.load(open(b.fake + "/mcp/jira-a")) == {"type": "http", "url": "https://mcp.atlassian.com/v2/mcp"}
+    os.remove(b.fake + "/mcp/jira-a.in")
+    b.call("mcp", "check", "jira-a")
+    assert state() == {"jira-a": "sign_in"}
+    b.write(b.fake + "/mcp_refuse", "")
+    r = call("mcp", "login", "jira-a")
+    assert r.returncode == 1 and "Chưa đăng nhập được jira-a" in r.stderr, r
+    os.remove(b.fake + "/mcp_refuse")
+    b.write(b.fake + "/mcp_hang", "")
+    p = subprocess.Popen([BATON, "mcp", "login", "jira-a"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=b.env)
+    until(lambda: log().count("mcp login") == 3, "the sign-in to start")
+    p.terminate()
+    assert p.wait(5) == 1
+    until(lambda: "hup" in log(), "claude to stop when the sign-in is cancelled")
+    os.remove(b.fake + "/mcp_hang")
+    b.call("project", "set", b.work, "A")
+    b.call("mcp", "profile-remove", "A")
+    assert os.listdir(b.fake + "/mcp") == [], "a sign-in was left behind"
+    mcp = json.loads(b.call("status", "--json"))["mcp"]
+    assert mcp["profiles"] == [] and mcp["projects"] == [], mcp
+
+
+def github_uses_the_chosen_gh_account(b):
+    b.call("mcp", "profile-add", "A")
+    b.call("mcp", "add", "A", "github", "--account", "example.com/me", code=1)
+    b.call("mcp", "add", "A", "github", "--account", "github.com/me")
+    b.call("project", "set", b.work, "A")
+    assert json.loads(b.call("mcp", "gh-accounts")) == ["github.com/me"]
+    _, _, servers, _ = started_with(b, b.work)
+    helper = servers["github-a"]["headersHelper"]
+    r = subprocess.run(["sh", "-c", helper], capture_output=True, text=True, env=dict(b.env, GH_TOKEN="other"))
+    assert json.loads(r.stdout) == {"Authorization": "Bearer gho_CANARYtoken"}, r
+    b.call("mcp", "check", "github-a")
+    assert "đã kết nối" in b.call("mcp", "list")
+
+
 def the_connection_can_be_tested(b):
     b.add("Work", "token", TOKEN)
     b.add("Key", "api-key", KEY)
@@ -831,6 +928,7 @@ CASES = [token_account_and_exit_code, main_account_and_api_key, interrupt_reache
          a_sign_in_during_the_dialog_spends_nothing, numbers_never_mix_through_a_signed_out_state, an_unreadable_sign_in_saves_no_number,
          a_sign_in_during_the_dialog_is_noticed_without_a_refresh, a_fallback_ends_when_another_account_signs_in,
          a_session_of_an_unknown_account_writes_no_number, sessions_alone_keep_two_accounts_apart,
+         each_client_gets_its_own_servers, servers_are_signed_in_to_and_removed, github_uses_the_chosen_gh_account,
          a_test_of_the_main_account_knows_whose_number_it_is, a_switch_wins_over_status_lines_in_flight, a_replaced_token_starts_without_numbers,
          a_claude_that_never_tells_who_is_signed_in_still_has_quota, a_refused_sign_in_recovers_by_itself,
          a_slow_sign_in_answer_does_not_hold_up_claude, a_tool_only_the_shell_knows_is_found_and_stays, a_test_of_a_replaced_token_proves_nothing,

@@ -1,0 +1,140 @@
+namespace baton
+
+const LOGIN_WAIT_MS: i64 = 300_000
+const LOGIN_POLL_NS: u64 = 200_000_000
+
+/// Claude keeps a server "local" to the folder it was added in. This folder belongs to Baton, so the
+/// servers of every profile can be signed in to here without showing up in any project.
+fn mcp_home() -> str needs { std.sys.Fs, std.sys.Env } fails { StoreError, std.sys.IoError } {
+    let dir = home_path(".local/state/baton/mcp")?
+    ensure_dir(dir)?
+    dir
+}
+
+/// Claude's environment without any credential, because signing in to a server needs no account.
+fn plain_env() -> std.sys.EnvMap needs { std.sys.Env } fails { StoreError, std.Malformed } {
+    let main = Account { id: "main", name: "main", kind: "login", created_ms: 0, tail: "" }
+    let s = Session { id: "mcp", pid: 0, cwd: "/", account: "main" }
+    std.sys.EnvMap.set(child_env(std.sys.Env.snapshot(), main, "", s)?, "PATH", wide_path()?)?
+}
+
+fn claude_mcp(words: Vec<str>) -> ToolOutput
+needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { StoreError, McpError, std.sys.IoError, std.Malformed } {
+    let all: Vec<str> = ["claude", "mcp"]
+    for w in words { all.push(w.clone()) }
+    let done = run_tool_in(mcp_home()?, all, plain_env()?, TOOL_LIMIT_NS)?
+    if done.missing { fail McpError.Refused { text: "Không tìm thấy lệnh claude" } }
+    done
+}
+
+/// Opens the sign-in page and waits until it is done. `claude mcp login` insists on a terminal, also
+/// when it only opens the browser, so `script` gives it one.
+pub fn login_server(name: str)
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, std.sys.Signals }
+fails { StoreError, McpError, std.sys.IoError, std.Malformed } {
+    let s = find_server(load_mcp()?, name)?
+    if s.service == "github" { return check_server(name)? }
+    // Fails when it is there already, which is just as good.
+    let _ = claude_mcp(["add-json", "--scope", "local", s.name.clone(), server_json(s, "")])?
+    let cmd = std.sys.command("/usr/bin/script")
+    let words: Vec<str> = ["-q", "/dev/null", "claude", "mcp", "login", s.name.clone()]
+    for w in words { std.sys.arg(mut cmd, w) }
+    cmd.env = .Some(env_list(plain_env()?))
+    std.sys.in_dir(mut cmd, mcp_home()?)
+    let signals = std.sys.Signals.open([.Int, .Term, .Hup])?
+    defer std.sys.SignalWatcher.close(move signals) ?? ()
+    let opts = std.sys.SpawnOptions { stdin: .Null, stdout: .Capture, stderr: .Null, own_group: true, reset_sigpipe: true }
+    let child = std.sys.spawn_io(cmd, opts)?
+    let out: Option<str> = try wait_for_login(mut child, signals)
+    std.sys.IoChild.abort(move child)
+    if !(out ?? "").contains("Authenticated with") {
+        note_mcp_state(s.name, "sign_in")?
+        fail McpError.Refused { text: "Chưa đăng nhập được ${s.name}. Hãy thử lại" }
+    }
+    note_mcp_state(s.name, "ok")?
+}
+
+/// Everything it printed until it ended, was cancelled or took too long.
+fn wait_for_login(mut child: std.sys.IoChild, signals: std.sys.SignalWatcher) -> str
+needs { std.sys.Clock, std.sys.Process, std.sys.Signals } fails { std.sys.IoError } {
+    let out = std.bytes.Bytes.new()
+    let end = now_ms() + LOGIN_WAIT_MS
+    let text = ""
+    while now_ms() < end {
+        if std.sys.Signals.try_recv(signals)?.is_some() { return "" }
+        let got: Option<u64> = try child.read_stdout_within(mut out, LOGIN_POLL_NS)
+        let whole: Option<str> = try out.to_str()
+        if whole is .Some(t) { text = t.clone() }
+        if text.contains("Authenticated with") { return text }
+        if got == .Some(0) { return text }
+    }
+    text
+}
+
+fn state_in(out: str) -> str {
+    if out.contains("Connected") { return "ok" }
+    if out.contains("Needs authentication") || out.contains("No MCP server") { return "sign_in" }
+    "failed"
+}
+
+/// Asks once whether the connection works and remembers the answer.
+pub fn check_server(name: str)
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process } fails { StoreError, McpError, std.sys.IoError, std.Malformed } {
+    let s = find_server(load_mcp()?, name)?
+    let state = if s.service == "github" { if gh_token(s.account)?.is_some() { "ok" } else { "sign_in" } } else { state_in(claude_mcp(["get", s.name.clone()])?.out) }
+    note_mcp_state(s.name, state)?
+}
+
+/// Signs out and forgets the connection. Removing it makes Claude delete the sign-in from the Keychain.
+pub fn remove_server(name: str)
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process } fails { StoreError, McpError, std.sys.IoError, std.Malformed } {
+    let s = find_server(load_mcp()?, name)?
+    if s.service != "github" {
+        let _ = claude_mcp(["logout", s.name.clone()])?
+        let done = claude_mcp(["remove", "--scope", "local", s.name.clone()])?
+        if claude_mcp(["get", s.name.clone()])?.out.contains("URL:") { fail McpError.Refused { text: "Claude chưa xóa được đăng nhập của ${s.name}: ${done.out.trim()}" } }
+    }
+    drop_server(s.name)?
+}
+
+pub fn remove_profile(key: str)
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process } fails { StoreError, McpError, std.sys.IoError, std.Malformed } {
+    let p = find_profile(load_mcp()?, key)?
+    for s in p.servers { remove_server(s.name)? }
+    drop_profile(p.id)?
+}
+
+/// The token `gh` holds for "host/login", asked at the moment it is needed and kept nowhere.
+fn gh_token(account: str) -> Option<str>
+needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { StoreError, std.sys.IoError, std.Malformed } {
+    let parts = account.split("/")
+    if parts.len() != 2 { return .None }
+    // These would win over the account that was chosen.
+    let env = plain_env()?
+    for name in ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"] { env = std.sys.EnvMap.unset(move env, name) }
+    let words: Vec<str> = ["gh", "auth", "token", "--hostname", parts[0].clone(), "--user", parts[1].clone()]
+    let token = run_tool_in(mcp_home()?, words, env, TOOL_LIMIT_NS)?.out.trim().clone()
+    if token.is_empty() || !is_account_part(token) { .None } else { .Some(token) }
+}
+
+/// What Claude reads when it connects to GitHub.
+pub fn header_json(name: str) -> str
+needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { StoreError, McpError, std.sys.IoError, std.Malformed } {
+    let s = find_server(load_mcp()?, name)?
+    let .Some(token) = gh_token(s.account)? else { fail McpError.Refused { text: "gh chưa đăng nhập ${s.account}. Chạy: gh auth login --web" } }
+    "{\"Authorization\":${std.json.encode("Bearer $token")}}"
+}
+
+/// "host/login" of every account signed in to `gh`.
+pub fn gh_accounts() -> Vec<str>
+needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { StoreError, std.sys.IoError, std.Malformed } {
+    let found: Vec<str> = []
+    let parsed: Option<std.json.Value> = try std.json.Value.parse(run_tool_in(mcp_home()?, ["gh", "auth", "status", "--json", "hosts"], plain_env()?, TOOL_LIMIT_NS)?.out)
+    let .Some(root) = parsed else { return found }
+    let .Some(.Object { keys, values }) = json_field(root, "hosts") else { return found }
+    for i in 0..keys.len() {
+        let .List { items } = values[i].clone() else { continue }
+        for j in 0..items.len() { found.push("${keys[i]}/${json_text(items[j], "login")}") }
+    }
+    found
+}

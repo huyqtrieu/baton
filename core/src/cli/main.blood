@@ -45,6 +45,10 @@ pub enum Baton {
     }
     /// Tự dùng API key cho phiên mới khi gần hết quota
     Auto(AutoCommand)
+    /// Bộ kết nối MCP của từng client
+    Mcp(McpCommand)
+    /// Chọn profile MCP cho một thư mục
+    Project(ProjectCommand)
     /// In hàm zsh để lệnh `claude` đi qua baton
     ShellInit
     /// Kiểm tra Claude, hook và Keychain
@@ -72,6 +76,95 @@ pub enum AutoCommand {
         /// Mặc định là bản đang cài
         @cli.Command(positional: true)
         version: Option<str>
+    }
+}
+
+@derive(cli.Command)
+pub enum ProjectCommand {
+    /// Dùng một profile cho thư mục này và mọi thư mục con
+    Set {
+        @cli.Command(positional: true)
+        folder: str
+        @cli.Command(positional: true)
+        profile: str
+    }
+    /// Bỏ profile của thư mục
+    Clear {
+        @cli.Command(positional: true)
+        folder: str
+    }
+}
+
+@derive(cli.Command)
+pub enum McpCommand {
+    /// Liệt kê profile, kết nối và project
+    List
+    /// Tạo profile
+    ProfileAdd {
+        @cli.Command(positional: true)
+        name: str
+    }
+    /// Đổi tên profile
+    ProfileRename {
+        @cli.Command(positional: true)
+        name: str
+        @cli.Command(positional: true)
+        new_name: str
+    }
+    /// Xóa profile và mọi đăng nhập của nó
+    ProfileRemove {
+        @cli.Command(positional: true)
+        name: str
+    }
+    /// Thêm kết nối vào profile
+    Add {
+        @cli.Command(positional: true)
+        profile: str
+        /// jira, github, notion hoặc custom
+        @cli.Command(positional: true)
+        service: str
+        /// Tên của kết nối tùy chỉnh
+        name: Option<str>
+        /// Địa chỉ của kết nối tùy chỉnh
+        url: Option<str>
+        /// Account của gh, dạng github.com/tên
+        account: Option<str>
+    }
+    /// Đăng nhập trong trình duyệt
+    Login {
+        @cli.Command(positional: true)
+        name: str
+    }
+    /// Kiểm tra kết nối còn đăng nhập không
+    Check {
+        @cli.Command(positional: true)
+        name: str
+    }
+    /// Đăng xuất và xóa kết nối
+    Remove {
+        @cli.Command(positional: true)
+        name: str
+    }
+    /// Cho một MCP có sẵn của Claude Code hiện trong mọi project có profile
+    Share {
+        @cli.Command(positional: true)
+        name: str
+        /// Ẩn lại
+        off: bool
+    }
+    /// Cho connector của claude.ai hiện trong project có profile
+    Connectors {
+        /// Ẩn lại
+        off: bool
+    }
+    /// In các account của gh cho Baton.app
+    @cli.Command(hidden: true)
+    GhAccounts
+    /// Claude gọi khi kết nối GitHub
+    @cli.Command(hidden: true)
+    Header {
+        @cli.Command(positional: true)
+        name: str
     }
 }
 
@@ -227,11 +320,99 @@ fails { StoreError, AccountError, VaultError, std.sys.IoError, std.Malformed, st
     0
 }
 
+fn state_text(state: str) -> str {
+    match state {
+        "ok" => "đã kết nối"
+        "sign_in" => "cần đăng nhập"
+        "failed" => "lỗi kết nối"
+        _ => "chưa kiểm tra"
+    }
+}
+
+fn state_of(all: Vec<McpState>, name: str) -> str {
+    for x in all {
+        if x.name == name { return x.state.clone() }
+    }
+    ""
+}
+
+fn list_mcp() needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { StoreError, std.sys.IoError } {
+    let c = load_mcp()?
+    let states = load_mcp_states()?
+    if c.profiles.is_empty() { say("Chưa có profile. Tạo: baton mcp profile-add \"Client A\"")? }
+    for p in c.profiles {
+        say(p.name)?
+        for s in p.servers {
+            let who = if s.account.is_empty() { s.url.clone() } else { s.account.clone() }
+            say("  ${s.name}  $who  ${state_text(state_of(states, s.name))}")?
+        }
+        for x in c.projects {
+            if x.profile == p.id { say("  thư mục ${x.path}")? }
+        }
+    }
+}
+
+fn run_mcp(cmd: McpCommand) -> u8
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.Process, std.sys.Signals }
+fails { StoreError, McpError, std.sys.IoError, std.Malformed, std.os.Errno } {
+    match cmd {
+        .List => list_mcp()?
+        .ProfileAdd { name } => say("Đã tạo profile ${add_profile(name)?.name}")?
+        .ProfileRename { name, new_name } => {
+            rename_profile(name, new_name)?
+            say("Đã đổi tên thành ${new_name.trim()}")?
+        }
+        .ProfileRemove { name } => {
+            remove_profile(name)?
+            say("Đã xóa profile $name")?
+        }
+        .Add { profile, service, name, url, account } => {
+            let s = add_server(profile, service, name ?? "", url ?? "", account ?? "")?
+            say(if s.service == "github" { "Đã thêm ${s.name}" } else { "Đã thêm ${s.name}. Đăng nhập: baton mcp login ${s.name}" })?
+        }
+        .Login { name } => {
+            std.sys.Stdio.eprintln("Đang mở trang đăng nhập trong trình duyệt. Hãy chọn đúng tài khoản của client này.")
+            login_server(name)?
+            say("Đã kết nối $name")?
+        }
+        .Check { name } => {
+            check_server(name)?
+            say("$name: ${state_text(state_of(load_mcp_states()?, name))}")?
+        }
+        .Remove { name } => {
+            remove_server(name)?
+            say("Đã xóa $name")?
+        }
+        .Share { name, off } => {
+            share_server(name, !off)?
+            say(if off { "Project có profile sẽ không thấy $name" } else { "Project có profile sẽ thấy $name" })?
+        }
+        .Connectors { off } => {
+            update_mcp { mut c => c.connectors = !off }?
+            say(if off { "Project có profile sẽ không thấy connector của claude.ai" } else { "Project có profile sẽ thấy connector của claude.ai" })?
+        }
+        .GhAccounts => say(std.json.encode(gh_accounts()?))?
+        .Header { name } => say(header_json(name)?)?
+    }
+    0
+}
+
 fn run_command(cmd: Baton) -> u8
 needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.Tty, std.sys.Process, std.sys.Signals, Vault, Notify }
-fails { StoreError, AccountError, VaultError, AutoError, std.sys.IoError, std.Malformed, std.os.Errno } {
+fails { StoreError, AccountError, VaultError, AutoError, McpError, std.sys.IoError, std.Malformed, std.os.Errno } {
     match cmd {
         .Account(sub) => run_account(sub)?
+        .Mcp(sub) => run_mcp(sub)?
+        .Project(.Set { folder, profile }) => {
+            set_project(folder, profile)?
+            say("Phiên mới trong thư mục này sẽ dùng profile $profile")?
+            0
+        }
+        .Project(.Clear { folder }) => {
+            set_project(folder, "")?
+            say("Đã bỏ profile của thư mục")?
+            0
+        }
         .Run { args } => run(args)?
         .WarnAt { n } => {
             set_warning(n)?
@@ -323,6 +504,16 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Random, std.sys.Stdio, s
         AutoError.NotProven { name } => "Mở Claude bằng $name một lần trước: baton use $name && baton run"
         AutoError.AboveWarning => "Ngưỡng tự chuyển không được lớn hơn ngưỡng cảnh báo"
         AutoError.OutOfRange => "Ngưỡng phải từ 1 đến 50"
+        McpError.NoProfile => "Không có profile này. Xem: baton mcp list"
+        McpError.NoServer => "Không có kết nối này. Xem: baton mcp list"
+        McpError.NameTaken => "Tên này đã có"
+        McpError.BadName => "Tên không hợp lệ"
+        McpError.BadService => "Loại kết nối phải là jira, github, notion hoặc custom"
+        McpError.BadUrl => "Địa chỉ phải bắt đầu bằng https:// và không chứa tài khoản hay mật khẩu"
+        McpError.BadAccount => "Account GitHub phải có dạng github.com/tên. Xem: gh auth status"
+        McpError.BadFolder => "Không có thư mục này"
+        McpError.Unreadable => "Không đọc được danh sách MCP của Claude Code nên không tách riêng được. Hãy kiểm tra ~/.claude.json"
+        McpError.Refused { text } => text.clone()
         std.sys.IoError { .. } => "Không nhập được. Hãy chạy lệnh này trong Terminal"
         std.Malformed { .. } => "Dữ liệu nhập không hợp lệ. Ngày phải có dạng YYYY-MM-DD"
         std.os.Errno { .. } => "macOS không tạo được mã ngẫu nhiên"

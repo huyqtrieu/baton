@@ -14,13 +14,18 @@ struct ToolOutput { missing: bool, out: str }
 /// Runs one of a tool's own commands and answers everything it printed.
 fn run_tool(words: Vec<str>, env: std.sys.EnvMap, limit_ns: u64) -> ToolOutput
 needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { StoreError, std.sys.IoError } {
+    let dir = home_path(".local/state/baton")?
+    ensure_dir(dir)?
+    run_tool_in(dir, words, env, limit_ns)?
+}
+
+fn run_tool_in(dir: str, words: Vec<str>, env: std.sys.EnvMap, limit_ns: u64) -> ToolOutput
+needs { std.sys.Process } fails { std.sys.IoError } {
     let cmd = std.sys.command("sh")
     let fixed: Vec<str> = ["-c", "exec \"$$@\" </dev/null 2>&1", "sh"]
     for a in fixed { std.sys.arg(mut cmd, a) }
     for a in words { std.sys.arg(mut cmd, a) }
     cmd.env = .Some(env_list(env))
-    let dir = home_path(".local/state/baton")?
-    ensure_dir(dir)?
     std.sys.in_dir(mut cmd, dir)
     std.sys.timeout(mut cmd, limit_ns)
     let ended: Option<std.sys.Output> = try std.sys.Process.run_status(cmd)

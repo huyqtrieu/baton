@@ -1,0 +1,151 @@
+namespace baton
+
+fn mcp_path() -> str needs { std.sys.Env } fails { StoreError } { home_path(".config/baton/mcp.json")? }
+
+pub fn load_mcp() -> McpConfig needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
+    let path = mcp_path()?
+    let .Some(text) = read_optional(path)? else { return McpConfig {} }
+    try { std.json.decode<McpConfig>(text)? } catch { std.json.Bad { .. } => fail StoreError.Corrupt { path } }
+}
+
+fn update_mcp(f: (mut McpConfig) -> () from { f } fails E)
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError, E } {
+    locked() {
+        let c = load_mcp()?
+        let path = mcp_path()?
+        if c.version > MCP_VERSION { fail StoreError.TooNew { path, found: c.version } }
+        f(mut c)?
+        save_text(path, std.json.encode(c))?
+    }?
+}
+
+/// What the last check or sign-in showed: "ok", "sign_in" or "failed".
+@derive(std.Json, Eq)
+struct McpState { name: str, state: str, at_ms: i64 }
+
+fn load_mcp_states() -> Vec<McpState> needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
+    read_state<Vec<McpState>>(state_path("mcp_state.json")?) ?? []
+}
+
+/// An empty `state` forgets the server.
+fn note_mcp_state(name: str, state: str) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+    locked() {
+        let all = load_mcp_states()?.filter { x => x.name != name }
+        if !state.is_empty() { all.push(McpState { name: name.clone(), state: state.clone(), at_ms: now_ms() }) }
+        save_text(state_path("mcp_state.json")?, std.json.encode(all))?
+    }?
+}
+
+/// The servers Claude Code itself shows in every project. A missing file means none; one that can not
+/// be understood is an error, because hiding nothing could show one client's data to another.
+fn user_servers() -> Vec<str> needs { std.sys.Fs, std.sys.Env } fails { StoreError, McpError } {
+    let own = std.sys.Env.var_non_empty("CLAUDE_CONFIG_DIR")
+    let path = if own is .Some(dir) { std.path.join(dir, ".claude.json") } else { home_path(".claude.json")? }
+    let .Some(text) = read_optional(path)? else { return [] }
+    let parsed: Option<std.json.Value> = try std.json.Value.parse(text)
+    let .Some(root) = parsed else { fail McpError.Unreadable }
+    let found: Option<std.json.Value> = try root.get("mcpServers")
+    let .Some(servers) = found else { return [] }
+    let .Object { keys, .. } = servers else { fail McpError.Unreadable }
+    let names: Vec<str> = []
+    for i in 0..keys.len() { names.push(keys[i].clone()) }
+    names
+}
+
+fn clean_profile_name(c: McpConfig, name: str, own_id: str) -> str fails { McpError } {
+    let clean = name.trim()
+    if clean.is_empty() || clean.contains("\n") || clean.contains("\t") { fail McpError.BadName }
+    for p in c.profiles {
+        if p.id != own_id && (p.id == clean || p.name == clean) { fail McpError.NameTaken }
+    }
+    clean
+}
+
+fn find_profile(c: McpConfig, key: str) -> McpProfile fails { McpError } {
+    for p in c.profiles {
+        if p.id == key || p.name == key { return p.clone() }
+    }
+    fail McpError.NoProfile
+}
+
+fn find_server(c: McpConfig, name: str) -> McpServer fails { McpError } {
+    for s in all_servers(c) {
+        if s.name == name { return s.clone() }
+    }
+    fail McpError.NoServer
+}
+
+pub fn add_profile(name: str) -> McpProfile
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Random } fails { StoreError, McpError, std.os.Errno } {
+    let made = McpProfile { id: new_id()?, name: name.trim() }
+    update_mcp { mut c =>
+        made.name = clean_profile_name(c, name, "")?
+        c.profiles.push(made.clone())
+    }?
+    made
+}
+
+pub fn rename_profile(key: str, name: str) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError, McpError } {
+    update_mcp { mut c =>
+        let id = find_profile(c, key)?.id
+        let clean = clean_profile_name(c, name, id)?
+        for p in mut c.profiles {
+            if p.id == id { p.name = clean.clone() }
+        }
+    }?
+}
+
+/// Takes an empty profile away, and its projects with it.
+fn drop_profile(id: str) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError, McpError } {
+    update_mcp { mut c =>
+        c.profiles = c.profiles.filter { p => p.id != id }
+        c.projects = c.projects.filter { p => p.profile != id }
+    }?
+}
+
+pub fn add_server(profile: str, service: str, title: str, url: str, account: str) -> McpServer
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError, McpError } {
+    let made = new_server(service, title, url, account)?
+    let taken = user_servers()?
+    update_mcp { mut c =>
+        let p = find_profile(c, profile)?
+        let tail = slug(p.name)
+        if tail.is_empty() { tail = p.id.clone() }
+        made.name = free_server_name("${made.name}-$tail", c, taken)
+        for x in mut c.profiles {
+            if x.id == p.id { x.servers.push(made.clone()) }
+        }
+    }?
+    made
+}
+
+fn drop_server(name: str) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError, McpError } {
+    update_mcp { mut c =>
+        let kept: Vec<McpProfile> = []
+        for p in c.profiles { kept.push(McpProfile { servers: p.servers.filter { s => s.name != name }, ..p.clone() }) }
+        c.profiles = kept
+    }?
+    note_mcp_state(name, "")?
+}
+
+/// Gives the folder a profile; an empty `profile` takes it away again.
+pub fn set_project(folder: str, profile: str)
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError, McpError } {
+    let real: Option<str> = try std.sys.Fs.resolve(folder)
+    let path = real ?? folder.clone()
+    // A folder that is gone can still be taken off the list.
+    let is_there = std.sys.Fs.exists(path) ?? false
+    if path == "/" || (!is_there && !profile.is_empty()) { fail McpError.BadFolder }
+    update_mcp { mut c =>
+        let kept = c.projects.filter { p => p.path != path && p.path != folder }
+        if !profile.is_empty() { kept.push(McpProject { path: path.clone(), profile: find_profile(c, profile)?.id }) }
+        c.projects = kept
+    }?
+}
+
+pub fn share_server(name: str, on: bool) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError, McpError } {
+    update_mcp { mut c =>
+        c.shared = c.shared.filter { x => x != name }
+        if on { c.shared.push(name.clone()) }
+    }?
+}

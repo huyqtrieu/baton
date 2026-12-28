@@ -1,0 +1,148 @@
+namespace baton
+
+pub const MCP_VERSION: u64 = 1
+
+/// One connection of a profile. `name` is unique on this Mac, because Claude keeps sign-ins by name.
+/// `service` is "jira", "github", "notion" or "custom"; `account` is "host/login" of `gh`, for GitHub only.
+@derive(std.Json, Eq)
+pub struct McpServer {
+    pub name: str
+    pub service: str
+    pub url: str
+    pub account: str = ""
+}
+
+@derive(std.Json, Eq)
+pub struct McpProfile {
+    pub id: str
+    pub name: str
+    pub servers: Vec<McpServer> = []
+}
+
+/// A folder and the profile that sessions inside it get.
+@derive(std.Json, Eq)
+pub struct McpProject {
+    pub path: str
+    pub profile: str
+}
+
+/// `shared` names the servers of Claude Code that stay visible in a project with a profile.
+@derive(std.Json, Eq)
+pub struct McpConfig {
+    pub version: u64 = 1
+    pub shared: Vec<str> = []
+    /// Whether the connectors of claude.ai stay visible there too.
+    pub connectors: bool = false
+    pub profiles: Vec<McpProfile> = []
+    pub projects: Vec<McpProject> = []
+}
+
+@derive(Eq, Show)
+pub enum McpError {
+    NoProfile
+    NoServer
+    NameTaken
+    BadName
+    BadService
+    BadUrl
+    BadAccount
+    BadFolder
+    /// Claude Code's own list of servers can not be read, so nothing can be kept apart.
+    Unreadable
+    /// Claude or gh refused; the text is a whole sentence.
+    Refused { text: str }
+}
+
+/// Lower case letters, digits and single dashes, as Claude accepts them in a server name.
+fn slug(text: str) -> str {
+    let out = ""
+    for b in std.bytes.of_str(std.text.ascii_lower_str(text)) {
+        let keeps = (b >= 97 && b <= 122) || (b >= 48 && b <= 57)
+        if keeps { out.push(std.text.from_utf8([b]) ?? "") } else if !out.is_empty() && !out.ends_with("-") { out.push("-") }
+    }
+    if out.ends_with("-") { out[0..out.len() - 1].clone() } else { out }
+}
+
+fn all_servers(c: McpConfig) -> Vec<McpServer> {
+    let all: Vec<McpServer> = []
+    for p in c.profiles {
+        for s in p.servers { all.push(s.clone()) }
+    }
+    all
+}
+
+/// A name that neither Baton nor Claude Code uses yet.
+fn free_server_name(wanted: str, c: McpConfig, taken: Vec<str>) -> str {
+    let used = taken.clone()
+    for s in all_servers(c) { used.push(s.name.clone()) }
+    let name = wanted.clone()
+    let n: u64 = 2
+    while used.contains(name) {
+        name = "$wanted-$n"
+        n += 1
+    }
+    name
+}
+
+/// A host or login name that can not be read as an option or as anything but itself.
+fn is_account_part(text: str) -> bool {
+    if text.is_empty() { return false }
+    for b in std.bytes.of_str(text) {
+        let ok = (b >= 97 && b <= 122) || (b >= 65 && b <= 90) || (b >= 48 && b <= 57) || b == 45 || b == 46 || b == 95
+        if !ok { return false }
+    }
+    true
+}
+
+/// The address of GitHub's MCP server for "host/login".
+fn github_url(account: str) -> str fails { McpError } {
+    let parts = account.split("/")
+    if parts.len() != 2 || !is_account_part(parts[0]) || !is_account_part(parts[1]) || parts[0].starts_with("-") || parts[1].starts_with("-") { fail McpError.BadAccount }
+    if parts[0] == "github.com" { return "https://api.githubcopilot.com/mcp" }
+    if parts[0].ends_with(".ghe.com") { return "https://copilot-api.${parts[0]}/mcp" }
+    fail McpError.BadAccount
+}
+
+/// Only encrypted addresses, or this Mac itself. A name or password in the address would end up in a file.
+fn check_url(url: str) -> str fails { McpError } {
+    let clean = url.trim()
+    let local = clean.starts_with("http://127.0.0.1:") || clean.starts_with("http://localhost:")
+    if !clean.starts_with("https://") && !local { fail McpError.BadUrl }
+    if clean.contains("@") || clean.contains(" ") || clean.contains("\n") || clean.contains("\"") || clean.ends_with("//") { fail McpError.BadUrl }
+    clean
+}
+
+/// Checks what the user asked for and answers the connection without its final name.
+fn new_server(service: str, title: str, url: str, account: str) -> McpServer fails { McpError } {
+    match service {
+        "jira" => McpServer { name: "jira", service: "jira", url: "https://mcp.atlassian.com/v2/mcp" }
+        "notion" => McpServer { name: "notion", service: "notion", url: "https://mcp.notion.com/mcp" }
+        "github" => McpServer { name: "github", service: "github", url: github_url(account)?, account: account.clone() }
+        "custom" => {
+            let name = slug(title)
+            if name.is_empty() { fail McpError.BadName }
+            McpServer { name, service: "custom", url: check_url(url)? }
+        }
+        _ => fail McpError.BadService
+    }
+}
+
+fn is_inside(path: str, dir: str) -> bool { path == dir || path.starts_with(if dir.ends_with("/") { dir.clone() } else { "$dir/" }) }
+
+/// The profile of the closest project around one of `dirs`, tried in that order.
+fn profile_for(c: McpConfig, dirs: Vec<str>) -> Option<McpProfile> {
+    for dir in dirs {
+        let best = ""
+        let id = ""
+        for p in c.projects {
+            if is_inside(dir, p.path) && p.path.len() > best.len() {
+                best = p.path.clone()
+                id = p.profile.clone()
+            }
+        }
+        for p in c.profiles {
+            if p.id == id { return .Some(p.clone()) }
+        }
+    }
+    .None
+}

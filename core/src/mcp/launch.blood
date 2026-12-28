@@ -1,0 +1,65 @@
+namespace baton
+
+/// What a session gets because of the project it starts in.
+struct McpLaunch {
+    args: Vec<str>
+    /// More fields for the JSON of `--settings`, or empty.
+    fields: str
+    note: str
+}
+
+/// The definition Claude gets. It holds an address, never a secret. Claude ties a sign-in to this very
+/// definition, so signing in and running must use the same one.
+fn server_json(s: McpServer, self_path: str) -> str {
+    let url = std.json.encode(s.url)
+    if s.service != "github" { return "{\"type\":\"http\",\"url\":$url}" }
+    let helper = std.json.encode("${shell_quoted(self_path)} mcp header ${s.name}")
+    "{\"type\":\"http\",\"url\":$url,\"headersHelper\":$helper}"
+}
+
+fn mcp_launch(c: McpConfig, p: McpProfile, everywhere: Vec<str>, self_path: str) -> McpLaunch {
+    let servers: Vec<str> = []
+    let names: Vec<str> = []
+    for s in p.servers {
+        servers.push("${std.json.encode(s.name)}:${server_json(s, self_path)}")
+        names.push(s.name.clone())
+    }
+    let denied: Vec<str> = []
+    let hidden: Vec<str> = []
+    for name in everywhere {
+        if c.shared.contains(name) || names.contains(name) { continue }
+        denied.push("{\"serverName\":${std.json.encode(name)}}")
+        hidden.push(name.clone())
+    }
+    let fields = "\"deniedMcpServers\":[${std.text.join(denied, ",")}]"
+    if !c.connectors { fields.push(",\"disableClaudeAiConnectors\":true") }
+    let note = "MCP: ${p.name}"
+    if !names.is_empty() { note.push(" (${std.text.join(names, ", ")})") }
+    if !hidden.is_empty() { note.push(". Đang ẩn: ${std.text.join(hidden, ", ")}") }
+    let args: Vec<str> = if servers.is_empty() { [] } else { ["--mcp-config", "{\"mcpServers\":{${std.text.join(servers, ",")}}}"] }
+    McpLaunch { args, fields, note }
+}
+
+/// The repo a linked worktree belongs to; worktrees often live outside the project's folder.
+fn main_repo(cwd: str) -> Option<str> needs { std.sys.Fs } {
+    let .Some(root) = repo_root(cwd) else { return .None }
+    let text: Option<str> = try std.sys.Fs.read_text(std.path.join(root, ".git"))
+    let .Some(link) = text else { return .None }
+    let .Some(target) = after(link, "gitdir: ") else { return .None }
+    before(target, "/.git/worktrees/")
+}
+
+/// `.None` in a folder without a profile, where nothing changes.
+fn mcp_for(cwd: str, self_path: str) -> Option<McpLaunch>
+needs { std.sys.Fs, std.sys.Env } fails { StoreError, McpError } {
+    let c = load_mcp()?
+    let dirs: Vec<str> = [cwd.clone()]
+    if main_repo(cwd) is .Some(repo) { dirs.push(repo) }
+    let .Some(p) = profile_for(c, dirs) else { return .None }
+    .Some(mcp_launch(c, p, user_servers()?, self_path))
+}
+
+/// Puts more fields into a JSON object that already has some.
+fn with_fields(object: str, fields: str) -> str {
+    if fields.is_empty() { object.clone() } else { "${object[0..object.len() - 1]},$fields}" }
+}

@@ -1,0 +1,81 @@
+namespace baton
+
+fn mcp_sample() -> McpConfig {
+    let a = McpProfile { id: "p1", name: "Client A", servers: [McpServer { name: "jira-client-a", service: "jira", url: "https://j/mcp" }] }
+    let b = McpProfile { id: "p2", name: "Client B" }
+    McpConfig { profiles: [a, b], projects: [McpProject { path: "/w/a", profile: "p1" }, McpProject { path: "/w/a/sub", profile: "p2" }, McpProject { path: "/w/gone", profile: "p9" }] }
+}
+
+test "names become what claude accepts" {
+    assert slug("Client A") == "client-a"
+    assert slug("  Khách / 2 ") == "kh-ch-2"
+    assert slug("--") == ""
+    assert free_server_name("jira-client-a", mcp_sample(), []) == "jira-client-a-2"
+    assert free_server_name("notion", mcp_sample(), ["notion", "notion-2"]) == "notion-3"
+}
+
+fn profile_at(c: McpConfig, dirs: Vec<str>) -> str {
+    let .Some(p) = profile_for(c, dirs) else { return "" }
+    p.id.clone()
+}
+
+test "the closest project wins and similar names do not match" {
+    let c = mcp_sample()
+    assert profile_at(c, ["/w/a"]) == "p1"
+    assert profile_at(c, ["/w/a/x/y"]) == "p1"
+    assert profile_at(c, ["/w/a/sub/z"]) == "p2"
+    assert profile_at(c, ["/w/ab"]) == ""
+    assert profile_at(c, ["/w/gone"]) == ""
+    assert profile_at(c, ["/elsewhere/tree", "/w/a"]) == "p1"
+}
+
+fn refused_url(url: str) -> bool { try { let _ = check_url(url)?; false } catch { _ => true } }
+
+test "only encrypted addresses without a password are taken" {
+    assert check_url(" https://x.io/mcp ")? == "https://x.io/mcp"
+    assert check_url("http://127.0.0.1:80/mcp")? == "http://127.0.0.1:80/mcp"
+    for bad in ["http://x.io/mcp", "https://me:secret@x.io/mcp", "https://x.io/a b", "x.io", "http://localhost.evil.io/", "https://"] { assert refused_url(bad) }
+}
+
+fn refused_account(a: str) -> bool { try { let _ = github_url(a)?; false } catch { _ => true } }
+
+test "github is addressed by the host of the account" {
+    assert github_url("github.com/me")? == "https://api.githubcopilot.com/mcp"
+    assert github_url("acme.ghe.com/me")? == "https://copilot-api.acme.ghe.com/mcp"
+    for bad in ["me", "example.com/me", "github.com/", "github.com/-x", "github.com/a;b", "x/y.ghe.com/z"] { assert refused_account(bad) }
+}
+
+test "a session gets its profile, and the rest is denied by name" {
+    let c = McpConfig { shared: ["notion"], ..mcp_sample() }
+    let l = mcp_launch(c, c.profiles[0], ["notion", "atlassian", "jira-client-a"], "/b")
+    assert l.args == ["--mcp-config", r#"{"mcpServers":{"jira-client-a":{"type":"http","url":"https://j/mcp"}}}"#]
+    assert with_fields("{\"a\":1}", l.fields) == r#"{"a":1,"deniedMcpServers":[{"serverName":"atlassian"}],"disableClaudeAiConnectors":true}"#
+    assert l.note == "MCP: Client A (jira-client-a). Đang ẩn: atlassian"
+    let open = McpConfig { connectors: true, ..mcp_sample() }
+    let empty = mcp_launch(open, open.profiles[1], [], "/b")
+    assert empty.args.is_empty()
+    assert empty.fields == r#""deniedMcpServers":[]"#
+}
+
+test "github gets a helper instead of a token" {
+    let s = McpServer { name: "github-a", service: "github", url: "https://g/mcp", account: "github.com/me" }
+    let v = std.json.Value.parse(server_json(s, "/it's/baton"))?
+    assert v.get("headersHelper")?.as_str() == .Some("'/it'\\''s/baton' mcp header github-a")
+}
+
+test "a linked worktree belongs to its repo" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/trees/x/src")?
+        std.sys.write_text("/trees/x/.git", "gitdir: /w/a/repo/.git/worktrees/x\n")?
+        std.sys.Fs.make_dir_all("/w/a/repo/.git")?
+        assert main_repo("/trees/x/src") == .Some("/w/a/repo")
+        assert main_repo("/w/a/repo").is_none()
+        assert main_repo("/nowhere").is_none()
+    }
+}
+
+test "claude's answer becomes a state" {
+    assert state_in("  Status: ✔ Connected") == "ok"
+    assert state_in("  Status: ! Needs authentication") == "sign_in"
+    assert state_in("  Status: ✘ Failed to connect") == "failed"
+}

@@ -35,6 +35,34 @@ struct FallbackView { to: str, until: i64 }
 struct LoginView { tool: str, email: str, current: bool, problem: str, limits: Vec<Limit>, updated_ms: i64 }
 
 @derive(std.Json)
+struct McpServerView { name: str, service: str, url: str, account: str, state: str }
+
+@derive(std.Json)
+struct McpProfileView { id: str, name: str, servers: Vec<McpServerView> }
+
+/// A server Claude Code shows everywhere, and whether projects with a profile see it too.
+@derive(std.Json)
+struct McpEverywhereView { name: str, shared: bool }
+
+@derive(std.Json)
+struct McpView { connectors: bool, profiles: Vec<McpProfileView>, projects: Vec<McpProject>, everywhere: Vec<McpEverywhereView> }
+
+fn mcp_view() -> McpView needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
+    let c = load_mcp()?
+    let states = load_mcp_states()?
+    let profiles: Vec<McpProfileView> = []
+    for p in c.profiles {
+        let servers: Vec<McpServerView> = []
+        for s in p.servers { servers.push(McpServerView { name: s.name.clone(), service: s.service.clone(), url: s.url.clone(), account: s.account.clone(), state: state_of(states, s.name) }) }
+        profiles.push(McpProfileView { id: p.id.clone(), name: p.name.clone(), servers })
+    }
+    let everywhere: Vec<McpEverywhereView> = []
+    let known: Option<Vec<str>> = try user_servers()
+    for name in known ?? [] { everywhere.push(McpEverywhereView { name: name.clone(), shared: c.shared.contains(name) }) }
+    McpView { connectors: c.connectors, profiles, projects: c.projects.clone(), everywhere }
+}
+
+@derive(std.Json)
 struct StatusView {
     version: u64
     active: str
@@ -50,6 +78,7 @@ struct StatusView {
     accounts: Vec<AccountView>
     sessions: Vec<SessionView>
     logins: Vec<LoginView>
+    mcp: McpView
     events: Vec<Event>
     state_dir: str
 }
@@ -85,6 +114,6 @@ pub fn status_json(now_ms: i64) -> str needs { std.sys.Fs, std.sys.Env } fails {
     if active_override(c, load_overrides()?, now_ms / 1000) is .Some(o) { fallback = .Some(FallbackView { to: o.to.clone(), until: o.until }) }
     std.json.encode(StatusView {
         version: 1, active: c.active.clone(), backup_key: c.backup_key.clone(), threshold_left: c.threshold_left, auto_left: c.auto_left,
-        auto_switch: c.auto_switch, refresh_min: c.refresh_min, fallback, paused_claude, accounts, sessions, logins, events: events(STATUS_EVENTS)?, state_dir: home_path(".local/state/baton")?
+        auto_switch: c.auto_switch, refresh_min: c.refresh_min, fallback, paused_claude, accounts, sessions, logins, mcp: mcp_view()?, events: events(STATUS_EVENTS)?, state_dir: home_path(".local/state/baton")?
     })
 }

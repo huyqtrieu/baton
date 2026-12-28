@@ -144,6 +144,6 @@ test "a settings flag is detected" {
 test "the user's arguments come last and unchanged" {
     let plain = LaunchPlan { user: ["-c", "fix it"], injected: [], settings: "{}" }
     assert first_args(plain) == ["--settings", "{}", "-c", "fix it"]
-    let mcp = LaunchPlan { user: ["fix it"], injected: ["--mcp-config", "x", "--strict-mcp-config"], settings: "{}" }
-    assert first_args(mcp) == ["--settings", "{}", "--mcp-config", "x", "--strict-mcp-config", "fix it"]
+    let mcp = LaunchPlan { user: ["fix it"], injected: ["--mcp-config", "x"], settings: "{}" }
+    assert first_args(mcp) == ["--mcp-config", "x", "--settings", "{}", "fix it"]
 }

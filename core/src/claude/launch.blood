@@ -1,7 +1,6 @@
 namespace baton
 
-/// `injected` must be empty or end with a flag that takes no value, so that the user's prompt
-/// is never read as that flag's value.
+/// `injected` may end with a flag that takes any number of values, so `--settings` comes after it.
 pub struct LaunchPlan {
     pub user: Vec<str>
     pub injected: Vec<str>
@@ -9,8 +8,10 @@ pub struct LaunchPlan {
 }
 
 pub fn first_args(l: LaunchPlan) -> Vec<str> {
-    let args: Vec<str> = ["--settings", l.settings.clone()]
+    let args: Vec<str> = []
     for a in l.injected { args.push(a.clone()) }
+    args.push("--settings")
+    args.push(l.settings.clone())
     for a in l.user { args.push(a.clone()) }
     args
 }

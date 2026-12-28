@@ -11,6 +11,26 @@ if [ "$1 $2" = "auth status" ]; then
     echo "{\"loggedIn\":true,\"email\":\"${who:-main@x.io}\"}"
     exit 0
 fi
+if [ "$1" = mcp ] && [ "$2" != list ]; then
+    dir="$BATON_FAKE_DIR/mcp"; mkdir -p "$dir"
+    printf 'mcp %s in %s\n' "$*" "$PWD" >> "$BATON_FAKE_DIR/mcp.log"
+    case $2 in
+    add-json) [ ! -f "$dir/$5" ] || { echo "MCP server $5 already exists" >&2; exit 1; }; echo "$6" > "$dir/$5" ;;
+    login)
+        [ -t 0 ] || { echo "this isn't an interactive terminal"; exit 1; }
+        [ -f "$dir/$3" ] || { echo "No MCP server named $3"; exit 1; }
+        [ ! -f "$BATON_FAKE_DIR/mcp_hang" ] || { trap 'echo hup >> "$BATON_FAKE_DIR/mcp.log"; exit 1' HUP TERM; while :; do sleep 0.05; done; }
+        [ ! -f "$BATON_FAKE_DIR/mcp_refuse" ] || { echo "Couldn't complete authentication"; exit 1; }
+        : > "$dir/$3.in"; echo "Authenticated with \"$3\"." ;;
+    get)
+        [ -f "$dir/$3" ] || { echo "No MCP server found with name: $3"; exit 1; }
+        [ -f "$dir/$3.in" ] && echo "  Status: ✔ Connected" || echo "  Status: ! Needs authentication"
+        echo "  URL: x" ;;
+    logout) rm -f "$dir/$3.in" ;;
+    remove) rm -f "$dir/$5" "$dir/$5.in" ;;
+    esac
+    exit 0
+fi
 cred=
 [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] && cred="$cred CLAUDE_CODE_OAUTH_TOKEN"
 [ -n "$ANTHROPIC_API_KEY" ] && cred="$cred ANTHROPIC_API_KEY"
