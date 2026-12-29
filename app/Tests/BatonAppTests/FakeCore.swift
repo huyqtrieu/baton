@@ -6,8 +6,9 @@ import Foundation
 final class FakeCore: Core {
     var current = Status(active: "main", accounts: [Account(id: "main", name: "Account chính", kind: .login)])
     var failure: (any Error)?
+    var shellFailure: CoreError?
+    var githubFailure: CoreError?
     var manual = false
-    /// How long a connection test takes.
     var testTime = Duration.zero
     private(set) var calls: [String] = []
     private(set) var waiting: [CheckedContinuation<Status, any Error>] = []
@@ -52,10 +53,15 @@ final class FakeCore: Core {
     func setRefresh(minutes: Int) async throws { try act("every \(minutes)") }
     func setShell(on: Bool) async throws {
         try act("shell \(on)")
+        if let shellFailure { throw shellFailure }
         current.shell = on ? "on" : "off"
+        current.shellChosen = true
     }
     func syncShell() async throws { try act("sync") }
-    func githubAccounts() async throws -> [String] { [] }
+    func githubAccounts() async throws -> [String] {
+        if let githubFailure { throw githubFailure }
+        return ["github.com/me"]
+    }
     func changeMcp(_ change: McpChange) async throws {
         try act("mcp \(change)")
         if case .signIn = change { try await Task.sleep(for: testTime) }

@@ -62,7 +62,7 @@ Test của Blood nằm cạnh file nó kiểm tra, tên `*_tests.blood`.
 |---|---|---|
 | `cli` | `main` | Đọc lệnh, in kết quả, đổi lỗi thành câu dễ hiểu |
 | | `status` | Dữ liệu cho `baton status --json` |
-| | `shell`, `doctor` | Hàm zsh, tự kiểm tra |
+| | `shell`, `shell_setup`, `doctor` | Hàm zsh; cài lệnh và sửa `.zshrc`; tự kiểm tra |
 | `accounts` | `account` | Thêm, đổi tên, thay bí mật, xóa, chọn account |
 | | `vault` | Keychain, qua service `Vault` |
 | | `probe` | Thử một account bằng một câu ngắn |
@@ -75,6 +75,9 @@ Test của Blood nằm cạnh file nó kiểm tra, tên `*_tests.blood`.
 | | `usage` | Đọc quota từ `/usage` và từ câu trả lời của `claude -p` |
 | | `hook` | Xử lý status line và hook |
 | | `identity` | Ai đang đăng nhập Claude Code; tách số khi đổi account |
+| `mcp` | `model`, `store` | Profile, project; đọc và ghi `mcp.json` |
+| | `launch` | Phiên trong một thư mục được thấy MCP nào |
+| | `login` | Đăng nhập, kiểm tra, xóa kết nối; token của `gh` |
 | `tools` | `login` | Danh sách các gói đang hoặc từng đăng nhập |
 | | `agy`, `codex` | Đọc câu trả lời của từng công cụ |
 | | `ask`, `refresh_tools` | Chạy lệnh của công cụ, lưu số và cảnh báo |
@@ -86,7 +89,9 @@ Test của Blood nằm cạnh file nó kiểm tra, tên `*_tests.blood`.
 | Nơi | Nội dung |
 |---|---|
 | `~/.config/baton/config.json` | Account (id, tên, loại, ngày tạo, 3 ký tự cuối), account đang chọn, ngưỡng |
-| `~/.local/state/baton/` | Quota, phiên đang chạy, lịch sử, email của các gói (`logins.json`) |
+| `~/.config/baton/mcp.json` | Profile MCP, project, MCP dùng chung |
+| `~/.local/share/baton/` | Các bản của lệnh `baton`, và lệnh `claude` đứng trước Claude Code trong PATH |
+| `~/.local/state/baton/` | Quota, phiên đang chạy, lịch sử, email của các gói (`logins.json`), kết quả kiểm tra MCP, file `.zshrc` đang dùng, `--settings` của phiên do chương trình khác mở |
 | Keychain | Token và API key |
 
 File ghi qua file tạm rồi đổi tên, quyền `0600`. `config.json` hỏng hoặc của phiên bản mới hơn thì báo lỗi, không ghi đè. File trạng thái hỏng thì coi như chưa có số liệu.

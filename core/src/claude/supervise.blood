@@ -3,9 +3,26 @@ namespace baton
 const POLL_NS: u64 = 200_000_000
 const STOP_NS: u64 = 5_000_000_000
 const SIGKILL: i32 = 9
+const SIGINT: i32 = 2
 const NOT_FOUND: u8 = 127
 /// Knowing who is signed in is not worth a longer wait for Claude.
 const SIGN_IN_WAIT_NS: u64 = 3_000_000_000
+
+extern service Terminal {
+    fn tcgetpgrp(fd: i32) -> i32 = "tcgetpgrp"
+    fn getpgrp() -> i32 = "getpgrp"
+}
+
+/// Whether Baton is the job the terminal is talking to. Elsewhere a Ctrl-C never arrives, and touching
+/// the terminal's settings would suspend Baton.
+fn is_foreground() -> bool needs { std.sys.Fs, Terminal } {
+    let opened: Option<std.os.Fd> = try std.sys.Fs.open("/dev/tty", .Read)
+    let .Some(tty) = move opened else { return false }
+    let raw = std.os.into_raw(move tty)
+    let group = Terminal.tcgetpgrp(raw)
+    std.sys.Fs.close_quiet(std.os.from_raw(raw))
+    group == Terminal.getpgrp()
+}
 
 fn start_claude(program: str, args: Vec<str>, env: std.sys.EnvMap) -> std.sys.IoChild needs { std.sys.Process } fails { std.sys.IoError } {
     let cmd = std.sys.command(program)
@@ -31,9 +48,10 @@ fn stop_claude(mut child: std.sys.IoChild, sig: std.sys.Signal) -> u8 needs { st
     (128 + std.sys.Signal.number(sig)).to_u8()
 }
 
-/// Waits for Claude. Ctrl-C reaches Claude through the terminal, so Baton only ignores it.
+/// Waits for Claude. In the foreground Ctrl-C reaches Claude through the terminal, so Baton passes it
+/// on only elsewhere.
 /// A session that started on the API key is reminded once when the account's quota is back.
-fn watch(mut child: std.sys.IoChild, signals: std.sys.SignalWatcher, s: Session) -> u8
+fn watch(mut child: std.sys.IoChild, signals: std.sys.SignalWatcher, s: Session, foreground: bool) -> u8
 needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, std.sys.Signals, Notify } fails { std.sys.IoError } {
     let code: Option<u8> = .None
     let waiting = s.return_at > 0
@@ -42,21 +60,24 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, std.sys.Signals
             waiting = false
             remind_return(s.id, now_ms() / 1000) ?? ()
         }
-        if std.sys.Signals.try_recv(signals)? is .Some(sig) && sig != .Int {
-            code = .Some(stop_claude(mut child, sig)?)
-            continue
+        if std.sys.Signals.try_recv(signals)? is .Some(sig) {
+            if sig != .Int {
+                code = .Some(stop_claude(mut child, sig)?)
+                continue
+            }
+            if !foreground { std.sys.Process.kill(child.pid().to_u64(), SIGINT) ?? () }
         }
         if child.wait_within(POLL_NS)? is .Some(exit) { code = .Some(exit_code(exit)) }
     }
     code ?? 1
 }
 
-fn supervise(program: str, args: Vec<str>, env: std.sys.EnvMap, s: Session) -> u8
+fn supervise(program: str, args: Vec<str>, env: std.sys.EnvMap, s: Session, foreground: bool) -> u8
 needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, std.sys.Signals, Notify } fails { std.sys.IoError } {
     let signals = std.sys.Signals.open([.Int, .Term, .Hup, .Quit])?
     defer std.sys.SignalWatcher.close(move signals) ?? ()
     let child = start_claude(program, args, env)?
-    let code: Option<u8> = try watch(mut child, signals, s)
+    let code: Option<u8> = try watch(mut child, signals, s, foreground)
     let _ = std.sys.IoChild.close_exit(move child)?
     code ?? 1
 }
@@ -91,18 +112,16 @@ fn secret_of(a: Account) -> str needs { Vault } fails { VaultError } {
     if a.kind == "login" { "" } else { Vault.read(a.id)? }
 }
 
-/// Runs Claude in this terminal under the chosen account and answers its exit code.
 pub fn run(args: Vec<str>) -> u8
-needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.Tty, std.sys.Process, std.sys.Signals, Vault, Notify }
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.Tty, std.sys.Process, std.sys.Signals, Terminal, Vault, Notify }
 fails { StoreError, AccountError, VaultError, McpError, std.sys.IoError, std.Malformed, std.os.Errno } {
     let base = std.sys.Env.snapshot()
     if refused_env(base) is .Some(name) {
         return refuse("Không mở Claude: biến $name đang được đặt và có thể gửi token đi nơi khác. Hãy bỏ biến này rồi thử lại")
     }
     if sends_settings_later(args) { return refuse("Không mở Claude: chương trình này truyền cài đặt theo cách mới mà Baton chưa hỗ trợ. Trong Orca, hãy để trống ô Command của Claude Code") }
-    let taken = take_settings(args)
     let theirs: Option<str> = .None
-    for value in taken.values {
+    for value in take_settings(args, "").values {
         // Claude reads the last one, so only that one counts here too.
         theirs = settings_text(value)
         if theirs.is_none() { return refuse("Không mở Claude: không đọc được nội dung của --settings") }
@@ -125,7 +144,8 @@ fails { StoreError, AccountError, VaultError, McpError, std.sys.IoError, std.Mal
         _ => ?
     }
     let s = Session { id: new_id()?, pid: std.sys.Process.pid().to_u64(), cwd: cwd.clone(), account: a.id.clone() }
-    let mode = terminal_mode()
+    let foreground = is_foreground()
+    let mode: Option<std.sys.TtyMode> = if foreground { terminal_mode() } else { .None }
     s.headless = mode.is_none() || is_print(args)
     if a.kind == "login" && who is .Plan { email } { s.login = email.clone() }
     let temporary = active_override(c, load_overrides()?, now_ms() / 1000)
@@ -136,7 +156,7 @@ fails { StoreError, AccountError, VaultError, McpError, std.sys.IoError, std.Mal
     let env = child_env(base, a, secret, s)?
     let self_path = std.sys.Fs.resolve(std.sys.Process.self_path()?)?
     let mcp: Option<McpLaunch> = if is_strict_mcp(args) { .None } else { mcp_for(cwd, self_path)? }
-    let plan = LaunchPlan { user: taken.rest.clone(), injected: [], settings: settings_json(self_path) }
+    let plan = LaunchPlan { user: args.clone(), injected: [], settings: settings_json(self_path) }
     if mcp is .Some(m) {
         plan.injected = m.args.clone()
         plan.settings = with_fields(plan.settings, m.fields)
@@ -156,13 +176,20 @@ fails { StoreError, AccountError, VaultError, McpError, std.sys.IoError, std.Mal
     let program = real_claude()?
     put_session(s)?
     defer remove_session(s.id) ?? ()
-    let code = try { supervise(program, first_args(plan), env, s)? } catch {
+    if theirs.is_some() {
+        // Theirs may hold a password, and everyone on this Mac can read the arguments of a program.
+        let path = entry_path("settings", s.id)?
+        save_text(path, plan.settings)?
+        plan.settings = path.clone()
+        plan.user = take_settings(args, path).rest.clone()
+    }
+    let code = try { supervise(program, first_args(plan), env, s, foreground)? } catch {
         std.sys.IoError { kind: .NotFound, .. } => {
             std.sys.Stdio.eprintln("Không tìm thấy lệnh claude")
             NOT_FOUND
         }
         _ => ?
     }
-    restore_terminal(mode)
+    if foreground && is_foreground() { restore_terminal(mode) }
     code
 }

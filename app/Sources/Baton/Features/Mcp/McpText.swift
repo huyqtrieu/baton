@@ -1,7 +1,6 @@
 import BatonKit
 import SwiftUI
 
-/// What the app says about MCP servers and projects.
 enum McpText {
     enum Service: String, CaseIterable, Identifiable {
         case jira, github, notion, custom
@@ -38,22 +37,24 @@ enum McpText {
 
     static func service(_ server: Mcp.Server) -> Service { Service(rawValue: server.service) ?? .custom }
 
-    /// The service, or the name the user gave without the part Baton added.
-    static func title(_ server: Mcp.Server) -> String {
+    /// The service, or the name of the connection where the service does not tell it from another one.
+    static func title(_ server: Mcp.Server, in profile: Mcp.Profile) -> String {
         let service = service(server)
-        return service == .custom ? URL(string: server.url)?.host() ?? server.name : service.title
+        let isAlone = profile.servers.filter { $0.service == server.service }.count == 1
+        return service != .custom && isAlone ? service.title : server.name
     }
 
-    static func detail(_ server: Mcp.Server) -> String {
-        switch server.state {
-        case "ok": server.account.isEmpty ? "Đã kết nối" : server.account
+    /// For GitHub only the sign-in of `gh` is known, not whether GitHub's MCP server takes it.
+    static func detail(_ server: Mcp.Server, now: Date) -> String {
+        let age = server.checkedMs > 0 ? ", kiểm tra \(TimeText().ago(server.checked, now: now))" : ""
+        return switch server.state {
+        case "ok": (server.service == "github" ? "gh đã đăng nhập \(server.account)" : "Đã kết nối") + age
         case "sign_in": server.service == "github" ? "gh chưa đăng nhập \(server.account)" : "Chưa đăng nhập"
-        case "failed": "Lỗi kết nối"
+        case "failed": "Không kết nối được. Xem lại mạng và địa chỉ" + age
         default: server.account.isEmpty ? "Chưa kết nối" : server.account
         }
     }
 
-    /// The names of the projects that use the profile, for a card and for the question before deleting.
     static func projects(of profile: Mcp.Profile, in mcp: Mcp) -> [String] {
         mcp.projects.filter { $0.profile == profile.id }.map { URL(filePath: $0.path).lastPathComponent }
     }
@@ -63,7 +64,6 @@ enum McpText {
         return names.isEmpty ? "Chưa có project nào dùng" : "Dùng ở \(names.joined(separator: ", "))"
     }
 
-    /// One steady color for each profile.
     static func color(_ profile: Mcp.Profile, in mcp: Mcp) -> Color {
         let colors: [Color] = [.blue, .orange, .green, .purple, .pink, .teal]
         return colors[(mcp.profiles.firstIndex { $0.id == profile.id } ?? 0) % colors.count]
@@ -75,7 +75,10 @@ enum McpText {
     }
 }
 
-/// The letter of a profile on its color.
+extension Mcp.Server {
+    var checked: Date { Date(timeIntervalSince1970: TimeInterval(checkedMs) / 1000) }
+}
+
 struct ProfileMark: View {
     var profile: Mcp.Profile
     var color: Color

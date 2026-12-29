@@ -51,5 +51,5 @@ test "the shell function sends only claude's own commands past baton" {
     assert text.contains("mcp|")
     assert text.contains("command claude \"$@\"")
     assert text.contains("baton run \"$@\"")
-    assert text.contains("Chưa có baton. Dùng tạm: command claude")
+    assert text.contains("Không thấy baton nên mở thẳng Claude")
 }

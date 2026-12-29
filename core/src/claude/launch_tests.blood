@@ -134,11 +134,11 @@ test "print mode is detected" {
     assert !is_print(["-c"])
 }
 
-test "the caller's settings are taken out of the arguments" {
-    let split = take_settings(["-p", "--settings", "x", "hi", "--settings=y", "--", "--settings", "z"])
+test "the caller's settings are replaced where they are" {
+    let split = take_settings(["-p", "--settings", "x", "hi", "--settings=y", "--", "--settings", "z"], "o")
     assert split.values == ["x", "y"]
-    assert split.rest == ["-p", "hi", "--", "--settings", "z"]
-    let none = take_settings(["--setting-sources", "user"])
+    assert split.rest == ["-p", "--settings", "o", "hi", "--settings=o", "--", "--settings", "z"]
+    let none = take_settings(["--setting-sources", "user"], "o")
     assert none.values.is_empty()
     assert none.rest == ["--setting-sources", "user"]
 }

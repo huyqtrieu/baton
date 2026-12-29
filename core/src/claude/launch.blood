@@ -25,6 +25,8 @@ pub fn child_env(base: std.sys.EnvMap, a: Account, secret: str, s: Session) -> s
     }
     if a.kind == "token" { e = std.sys.EnvMap.set(move e, TOKEN_VAR, secret)? }
     if a.kind == "api_key" { e = std.sys.EnvMap.set(move e, KEY_VAR, secret)? }
+    // One from a session around this one would show the wrong status line.
+    e = std.sys.EnvMap.unset(move e, STATUS_LINE_VAR)
     e = std.sys.EnvMap.set(move e, "BATON_SESSION", s.id)?
     std.sys.EnvMap.set(move e, "BATON_ACCOUNT", a.id)?
 }
@@ -140,7 +142,6 @@ pub fn settings_paths(config_dir: str, cwd: str) -> Vec<str> needs { std.sys.Fs 
     paths
 }
 
-/// The user's options, up to `--`.
 fn options(user: Vec<str>) -> Vec<str> {
     let all: Vec<str> = []
     for a in user {
@@ -159,27 +160,26 @@ pub fn is_print(user: Vec<str>) -> bool {
 
 struct TakenSettings { values: Vec<str>, rest: Vec<str> }
 
-/// Takes every `--settings` of the caller out of its arguments, because Claude reads only one.
-fn take_settings(user: Vec<str>) -> TakenSettings {
+/// Finds every `--settings` of the caller and puts `ours` in its place. Taking the option out instead
+/// could make the next word a value of an option before it, such as `--mcp-config`.
+fn take_settings(user: Vec<str>, ours: str) -> TakenSettings {
     let values: Vec<str> = []
     let rest: Vec<str> = []
-    let i: u64 = 0
-    while i < user.len() {
-        let a = user[i].clone()
-        if a == "--" {
-            while i < user.len() {
-                rest.push(user[i].clone())
-                i += 1
-            }
-            break
+    let is_value = false
+    let is_over = false
+    for a in user {
+        if is_value {
+            values.push(a.clone())
+            rest.push(ours.clone())
+            is_value = false
+        } else if !is_over && a.starts_with("--settings=") {
+            values.push(a["--settings=".len()..a.len()].clone())
+            rest.push("--settings=$ours")
+        } else {
+            is_over = is_over || a == "--"
+            is_value = !is_over && a == "--settings"
+            rest.push(a.clone())
         }
-        if a == "--settings" && i + 1 < user.len() {
-            values.push(user[i + 1].clone())
-            i += 2
-            continue
-        }
-        if a.starts_with("--settings=") { values.push(a["--settings=".len()..a.len()].clone()) } else { rest.push(a) }
-        i += 1
     }
     TakenSettings { values, rest }
 }
@@ -239,5 +239,8 @@ fn status_line_in(text: str) -> Option<str> {
     let .Some(root) = parsed else { return .None }
     let .Some(line) = json_field(root, "statusLine") else { return .None }
     let command = json_text(line, "command")
-    if command.is_empty() { .None } else { .Some(command) }
+    if command.is_empty() || is_own_line(command) { .None } else { .Some(command) }
 }
+
+/// Baton's own status line, which another Baton around this one may have passed on.
+fn is_own_line(command: str) -> bool { command.contains("baton") && command.ends_with(" hook statusline") }

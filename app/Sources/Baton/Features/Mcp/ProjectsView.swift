@@ -1,7 +1,6 @@
 import BatonKit
 import SwiftUI
 
-/// Which profile each folder uses.
 struct ProjectsView: View {
     @Environment(AppStore.self) private var store
     var mcp: Mcp
@@ -82,11 +81,13 @@ private struct ProjectRow: View {
             }
             .labelsHidden()
             .fixedSize()
+            .disabled(store.isMoving(project))
             Button("Bỏ khỏi danh sách", systemImage: "minus.circle") { Task { await store.changeShowingError(.clearProject(project.path)) } }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
                 .help("Bỏ khỏi danh sách. Thư mục không bị xóa.")
-                .disabled(store.isRunning(.mcp(.clearProject(project.path))))
+                .accessibilityLabel("Bỏ \(URL(filePath: project.path).lastPathComponent) khỏi danh sách")
+                .disabled(store.isMoving(project))
         }
         .padding(.vertical, 4)
     }

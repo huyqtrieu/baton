@@ -21,10 +21,19 @@ struct McpTests {
 
     @Test func aServerSaysWhatToDo() {
         var server = Mcp.Server(name: "github-a", service: "github", url: "https://x/mcp", account: "github.com/me", state: "sign_in")
-        #expect(McpText.detail(server) == "gh chưa đăng nhập github.com/me")
+        let now = Date(timeIntervalSince1970: 7200)
+        #expect(McpText.detail(server, now: now) == "gh chưa đăng nhập github.com/me")
         server.state = "ok"
-        #expect(McpText.detail(server) == "github.com/me")
-        #expect(McpText.title(.init(name: "t-a", service: "custom", url: "https://t.io/mcp")) == "t.io")
+        server.checkedMs = 3_600_000
+        #expect(McpText.detail(server, now: now) == "gh đã đăng nhập github.com/me, kiểm tra 1 giờ trước")
+    }
+
+    @Test func connectionsThatLookAlikeShowTheirNames() {
+        let jira = Mcp.Server(name: "jira-a", service: "jira", url: "https://j"), custom = Mcp.Server(name: "figma-a", service: "custom", url: "https://t.io/mcp")
+        #expect(McpText.title(jira, in: .init(id: "p", name: "A", servers: [jira, custom])) == "Jira")
+        #expect(McpText.title(custom, in: .init(id: "p", name: "A", servers: [jira, custom])) == "figma-a")
+        let second = Mcp.Server(name: "jira-a-2", service: "jira", url: "https://j")
+        #expect(McpText.title(jira, in: .init(id: "p", name: "A", servers: [jira, second])) == "jira-a")
     }
 
     @Test func aNewServerGoesOnToItsSignIn() async {
@@ -37,30 +46,77 @@ struct McpTests {
         #expect(core.calls.contains { $0.contains("signIn") })
     }
 
-    @Test func theShellCanBeTurnedOnAndOff() async {
+    @Test func gitHubIsCheckedInsteadOfSignedInTo() async {
         let core = FakeCore()
+        core.current.mcp = mcp
         let store = AppStore(core: core)
         await store.refresh()
-        await store.setShell(on: true)
-        #expect(store.status?.shell == "on" && core.calls.contains("shell true"))
+        #expect(await store.addServer(profile: "p1", service: "github", name: "", url: "", account: "github.com/me") == nil)
+        #expect(await eventually { core.calls.contains { $0.contains("check") } })
+        #expect(!core.calls.contains { $0.contains("signIn") })
     }
 
-    @Test func theFirstLaunchSetsUpTheShellOnceAndSaysSo() async throws {
+    @Test func aProblemWithGhIsTold() async {
+        let core = FakeCore()
+        core.githubFailure = CoreError("Chưa có lệnh gh")
+        #expect(await AppStore(core: core).githubAccounts() == .failure(CoreError("Chưa có lệnh gh")))
+    }
+
+    @Test func onlyOldAnswersAreCheckedAgain() async {
+        let core = FakeCore()
+        let now = Date(timeIntervalSince1970: 100_000)
+        core.current.mcp = Mcp(profiles: [.init(id: "p", name: "A", servers: [
+            .init(name: "old", service: "jira", url: "", state: "ok", checkedMs: 90_000_000),
+            .init(name: "fresh", service: "jira", url: "", state: "ok", checkedMs: 99_000_000), .init(name: "never", service: "jira", url: ""),
+        ])])
+        let store = AppStore(core: core)
+        await store.refresh()
+        await store.recheckServers(at: now)
+        #expect(core.calls.filter { $0.contains("check") } == ["mcp check(\"old\")"])
+    }
+
+    private func withDefaults(_ body: @MainActor (UserDefaults) async -> Void) async throws {
         let name = "baton-test-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
-        let core = FakeCore()
-        core.failure = CoreError("bận")
-        await AppStore(core: core).setUpShell(remembering: defaults)
-        core.failure = nil
-        let first = AppStore(core: core)
-        await first.setUpShell(remembering: defaults)
-        #expect(first.hasSetUpShell && first.status?.shell == "on")
-        await first.setShell(on: false)
-        let second = AppStore(core: core)
-        await second.setUpShell(remembering: defaults)
-        #expect(!second.hasSetUpShell && second.status?.shell == "off")
-        #expect(core.calls.contains("sync"))
+        await body(defaults)
+        defaults.removePersistentDomain(forName: name)
+    }
+
+    @Test func theFirstLaunchSetsUpTheShellAndSaysSoUntilAnswered() async throws {
+        try await withDefaults { defaults in
+            let core = FakeCore()
+            core.shellFailure = CoreError("bận")
+            let failed = AppStore(core: core)
+            await failed.setUpShell(remembering: defaults)
+            #expect(!failed.hasSetUpShell && core.calls.contains("shell true"))
+            core.shellFailure = nil
+            let first = AppStore(core: core)
+            await first.setUpShell(remembering: defaults)
+            #expect(first.hasSetUpShell && first.status?.shell == "on")
+            let second = AppStore(core: core)
+            await second.setUpShell(remembering: defaults)
+            #expect(second.hasSetUpShell && core.calls.contains("sync"), "the notice was lost with the app")
+            #expect(await second.setShell(on: false) == nil)
+            #expect(!second.hasSetUpShell)
+            let third = AppStore(core: core)
+            await third.setUpShell(remembering: defaults)
+            #expect(!third.hasSetUpShell && third.status?.shell == "off")
+        }
+    }
+
+    @Test func turningTheShellOffAfterAFailedStartIsFinal() async throws {
+        try await withDefaults { defaults in
+            let core = FakeCore()
+            core.shellFailure = CoreError("bận")
+            let store = AppStore(core: core)
+            await store.setUpShell(remembering: defaults)
+            #expect(await store.setShell(on: true) == "bận")
+            core.shellFailure = nil
+            _ = await store.setShell(on: true)
+            _ = await store.setShell(on: false)
+            await AppStore(core: core).setUpShell(remembering: defaults)
+            #expect(core.current.shell == "off")
+        }
     }
 
     @Test func aCancelledSignInIsNotAFailure() async {

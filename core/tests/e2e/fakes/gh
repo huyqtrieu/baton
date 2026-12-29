@@ -1,6 +1,9 @@
 #!/bin/sh
 # Fake GitHub CLI with one account, me on github.com.
 [ -z "$GH_TOKEN$GITHUB_TOKEN" ] || { echo "a token from the environment was used"; exit 0; }
+mode=$(cat "$BATON_FAKE_DIR/gh_mode" 2>/dev/null)
+[ "$mode" != old ] || { echo "unknown flag: --json" >&2; exit 1; }
+[ "$mode" != hosts ] || { echo '{"hosts":{"github.com":[{"login":"me"}],"github.acme.com":[{"login":"me"}]}}'; exit 0; }
 case "$*" in
 "auth token --hostname github.com --user me") echo "gho_CANARYtoken" ;;
 "auth status --json hosts") echo '{"hosts":{"github.com":[{"login":"me","state":"success"}]}}' ;;

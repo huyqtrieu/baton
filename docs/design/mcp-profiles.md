@@ -44,7 +44,7 @@ Dựa trên mã nguồn [stablyai/orca](https://github.com/stablyai/orca) ở co
 
 `~/.local/share/baton/bin/claude` là một script nhỏ do `baton shell on` tạo. Phiên thì chuyển cho `baton run`; `claude auth`, `mcp`, `--version` và các lệnh quản lý khác chuyển thẳng cho Claude Code. Thư mục của nó đứng đầu `PATH`. Baton và script này bỏ thư mục đó ra khi tìm Claude Code thật, để không gọi lại chính mình.
 
-- `--settings` của người gọi được gộp với của Baton: danh sách nối lại, còn trùng thì phần của Baton thắng. Có `apiKeyHelper` hoặc biến đăng nhập thì từ chối.
+- `--settings` của người gọi được gộp với của Baton: danh sách nối lại, còn trùng thì phần của Baton thắng. Bản gộp nằm trong file `0600` và bị xóa khi phiên kết thúc, vì tham số dòng lệnh ai cũng xem được. Có `apiKeyHelper` hoặc biến đăng nhập thì từ chối.
 - Người gọi truyền `--strict-mcp-config` thì Baton không thêm MCP của profile.
 - Phiên không có terminal không in dòng nào của Baton, và không được tính là đã chứng minh API key dùng được, vì khi đó Claude không hỏi trước khi dùng key.
 - Claude không chạy status line khi không có terminal, nên quota của phiên chat chỉ cập nhật theo lịch.

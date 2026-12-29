@@ -22,6 +22,9 @@ const INSTALL_SCRIPT: str = """
 set -e
 self=$$1; dir=$$HOME/.local/share/baton/versions/$$2; bin=$$HOME/.local/bin
 mkdir -p "$$dir" "$$bin"
+# An older copy of the app must not take a newer command away.
+now=$$(readlink "$$bin/baton" || :); now=$${now%/baton}; now=$${now##*/}
+case $$now in [0-9]*) [ "$$(printf '%s\n' "$$now" "$$2" | sort -V | tail -1)" = "$$2" ] || exit 0 ;; esac
 if ! cmp -s "$$self" "$$dir/baton"; then
   cp "$$self" "$$dir/baton.new.$$$$"; chmod 755 "$$dir/baton.new.$$$$"; mv -f "$$dir/baton.new.$$$$" "$$dir/baton"
 fi
@@ -45,26 +48,61 @@ pub enum ShellError {
     /// Something that is not Baton's is at ~/.local/bin/baton.
     Taken
     NotInstalled
+    /// One of the lines around Baton's block is gone, so nobody knows which lines are the user's.
+    Damaged
+    /// A new shell does not run the block, for example because the file returns before it.
+    NotSeen
+}
+
+/// `rc` is the file the user's zsh reads, which an app started from Finder can not tell by itself.
+/// `chosen` is true once the user or the app turned this on or off.
+@derive(std.Json, Eq)
+struct ShellMemory { rc: str = "", chosen: bool = false }
+
+/// Whether every start of a block has its own end, in that order.
+fn is_whole(text: str) -> bool {
+    let inside = false
+    for line in text.split("\n") {
+        let mark = line.trim()
+        if mark == BLOCK_START {
+            if inside { return false }
+            inside = true
+        }
+        if mark == BLOCK_END {
+            if !inside { return false }
+            inside = false
+        }
+    }
+    !inside
 }
 
 /// "on" when Baton's own block is there, "manual" for a line the user wrote, otherwise "off".
 fn shell_state_in(text: str) -> str {
-    if text.contains(BLOCK_START) && text.contains(BLOCK_END) { return "on" }
+    if text.contains(BLOCK_START) { return if is_whole(text) { "on" } else { "off" } }
     for line in text.lines() {
         if line.contains("baton shell-init") && !line.trim().starts_with("#") { return "manual" }
     }
     "off"
 }
 
-/// The text without Baton's block; everything else stays as it was.
-fn without_block(text: str) -> str {
-    let .Some(head) = before(text, BLOCK_START) else { return text.clone() }
-    let .Some(rest) = after(text, BLOCK_START) else { return text.clone() }
-    let .Some(tail) = after(rest, BLOCK_END) else { return text.clone() }
+fn without_first_block(text: str) -> Option<str> {
+    let .Some(head) = before(text, BLOCK_START) else { return .None }
+    let .Some(rest) = after(text, BLOCK_START) else { return .None }
+    let .Some(tail) = after(rest, BLOCK_END) else { return .None }
     let next = if tail.starts_with("\n") { tail[1..tail.len()].clone() } else { tail }
     // The empty line that was put before the block goes with it.
     let kept = if head.ends_with("\n\n") { head[0..head.len() - 1].clone() } else { head }
-    "$kept$next"
+    .Some("$kept$next")
+}
+
+/// The text without Baton's blocks; everything else stays as it was.
+fn without_block(text: str) -> str {
+    let left = text.clone()
+    while is_whole(left) {
+        let .Some(next) = without_first_block(left) else { return left }
+        left = next
+    }
+    left
 }
 
 /// Last in the file, so that it wins over an alias of the same name.
@@ -74,16 +112,42 @@ fn with_block(text: str) -> str {
     "$clean$gap${BLOCK.trim()}\n"
 }
 
-/// The real file, because ~/.zshrc is often a link into a folder of dotfiles.
-fn zshrc_path() -> str needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
-    let path = if std.sys.Env.var_non_empty("ZDOTDIR") is .Some(dir) { std.path.join(dir, ".zshrc") } else { home_path(".zshrc")? }
+fn shell_memory() -> ShellMemory needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
+    read_state<ShellMemory>(state_path("shell.json")?) ?? ShellMemory {}
+}
+
+fn remember_shell(m: ShellMemory) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+    locked() { if shell_memory()? != m { save_text(state_path("shell.json")?, std.json.encode(m))? } }?
+}
+
+/// The file itself, because ~/.zshrc is often a link into a folder of dotfiles.
+fn real_path(path: str) -> str needs { std.sys.Fs } {
     let real: Option<str> = try std.sys.Fs.resolve(path)
-    real ?? path
+    real ?? path.clone()
+}
+
+fn user_shell() -> str needs { std.sys.Env } { std.sys.Env.var_non_empty("SHELL") ?? "/bin/zsh" }
+
+/// Asks zsh where its files are, because ZDOTDIR is usually set in a file only zsh reads.
+fn find_zshrc() -> str needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } fails { StoreError } {
+    let asked: Option<str> = try ask_shell(user_shell(), "-lc", "printf 'BATON_DIR=%s\\n' \"$$ZDOTDIR\"", "BATON_DIR=")
+    let dir = asked ?? (std.sys.Env.var("ZDOTDIR") ?? "")
+    if dir.is_empty() { home_path(".zshrc")? } else { std.path.join(dir, ".zshrc") }
 }
 
 pub fn shell_state() -> str needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
-    let text: Option<Option<str>> = try read_optional(zshrc_path()?)
+    let known = shell_memory()?.rc
+    let path = if known.is_empty() { home_path(".zshrc")? } else { known }
+    let text: Option<Option<str>> = try read_optional(real_path(path))
     shell_state_in((text ?? .None) ?? "")
+}
+
+/// Whether a new interactive shell sends `claude` through Baton. No answer counts as yes, because a
+/// slow shell says nothing about the setup.
+fn is_seen() -> bool needs { std.sys.Process, std.sys.Clock, std.sys.Env } {
+    let question = "[[ \"$$(whence -f claude)\" == *'baton run'* ]] && printf 'BATON_SEEN=yes\\n' || printf 'BATON_SEEN=no\\n'"
+    let seen: Option<str> = try ask_shell(user_shell(), "-ic", question, "BATON_SEEN=")
+    seen != .Some("no")
 }
 
 fn write_zshrc(path: str, text: str) needs { std.sys.Fs } fails { ShellError } {
@@ -102,21 +166,43 @@ fn write_zshrc(path: str, text: str) needs { std.sys.Fs } fails { ShellError } {
     if !wrote { fail ShellError.Unwritable }
 }
 
+/// Tells the stand-in from Claude Code, wherever it is and however PATH spells its folder.
+const STAND_IN: str = "baton-stand-in"
+
 /// Stands in for `claude`: sessions go through Baton, Claude's own commands go to Claude.
 fn claude_wrapper() -> str {
     let text = """
 #!/bin/sh
-# Đứng trước lệnh claude trong PATH để phiên nào cũng đi qua Baton. Baton tự tạo lại file này.
-own="$$HOME/.local/share/baton/bin"
-rest=$$(printf '%s' "$$PATH" | /usr/bin/tr ':' '\n' | /usr/bin/grep -vxF "$$own" | /usr/bin/paste -sd: -)
-PATH="$$rest:$$HOME/.local/bin:$$HOME/.claude/local:/opt/homebrew/bin:/usr/local/bin"; export PATH
+# baton-stand-in: đứng trước lệnh claude trong PATH để phiên nào cũng đi qua Baton. Baton tự tạo lại file này.
+rest=
+set -f
+IFS=:
+for dir in $$PATH "$$HOME/.local/bin" "$$HOME/.claude/local" /opt/homebrew/bin /usr/local/bin; do
+  [ -n "$$dir" ] || continue
+  if [ -f "$$dir/claude" ] && /usr/bin/head -c 200 "$$dir/claude" | /usr/bin/grep -q baton-stand-in; then continue; fi
+  rest="$$rest$${rest:+:}$$dir"
+done
+unset IFS
+set +f
+PATH=$$rest; export PATH
 case "$$1" in
   OWN|-v|--version|-h|--help) exec claude "$$@" ;;
 esac
-[ -x "$$HOME/.local/bin/baton" ] || { echo "Chưa có baton. Bật lại trong app Baton" >&2; exit 1; }
-exec "$$HOME/.local/bin/baton" run "$$@"
+[ ! -x "$$HOME/.local/bin/baton" ] || exec "$$HOME/.local/bin/baton" run "$$@"
+# With another HOME, as in a sandbox, Baton was never set up there and has nothing to say.
+case "$$0" in "$$HOME"/*) echo "Không thấy baton nên mở thẳng Claude, không tách MCP. Mở app Baton để cài lại" >&2 ;; esac
+exec claude "$$@"
 """
     text.replace("OWN", std.text.join(subcommands(), "|")).trim().clone()
+}
+
+/// Whether `path` is the stand-in and not Claude Code itself.
+fn is_stand_in(path: str) -> bool needs { std.sys.Fs } {
+    let found: Option<std.sys.Stat> = try std.sys.Fs.stat(real_path(path))
+    let .Some(st) = found else { return false }
+    if st.kind != .File || st.len > 8192 { return false }
+    let text: Option<str> = try std.sys.Fs.read_text(path)
+    (text ?? "").contains(STAND_IN)
 }
 
 fn install_command() needs { std.sys.Process } fails { ShellError, std.sys.IoError } {
@@ -130,32 +216,64 @@ fn install_command() needs { std.sys.Process } fails { ShellError, std.sys.IoErr
     if code != 0 { fail ShellError.NotInstalled }
 }
 
+fn read_zshrc(path: str) -> str needs { std.sys.Fs } fails { StoreError, ShellError } {
+    let text = try { read_optional(path)? ?? "" } catch { StoreError.Corrupt { .. } | StoreError.Io { .. } => fail ShellError.Unwritable, e => fail e }
+    if !is_whole(text) { fail ShellError.Damaged }
+    text
+}
+
 /// Installs the command and makes `claude` in new terminals go through it.
-pub fn shell_on() needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { StoreError, ShellError, std.sys.IoError } {
-    let shell = std.sys.Env.var_non_empty("SHELL") ?? "/bin/zsh"
-    if !shell.ends_with("/zsh") { fail ShellError.NotZsh }
-    let path = zshrc_path()?
-    let text = try { read_optional(path)? ?? "" } catch { StoreError.Corrupt { .. } | StoreError.Io { .. } => fail ShellError.Unwritable, e => fail e }
+pub fn shell_on() needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } fails { StoreError, ShellError, std.sys.IoError } {
+    if !user_shell().ends_with("/zsh") { fail ShellError.NotZsh }
+    let rc = find_zshrc()?
+    let path = real_path(rc)
+    let text = read_zshrc(path)?
     install_command()?
-    if shell_state_in(text) == "manual" { return }
-    let new = with_block(text)
-    if new != text { write_zshrc(path, new)? }
+    if shell_state_in(text) != "manual" {
+        let new = with_block(text)
+        if new != text { write_zshrc(path, new)? }
+        if !is_seen() {
+            write_zshrc(path, without_block(text))?
+            fail ShellError.NotSeen
+        }
+    }
+    remember_shell(ShellMemory { rc, chosen: true })?
 }
 
-pub fn shell_off() needs { std.sys.Fs, std.sys.Env } fails { StoreError, ShellError } {
-    let path = zshrc_path()?
-    let text = try { read_optional(path)? ?? "" } catch { StoreError.Corrupt { .. } | StoreError.Io { .. } => fail ShellError.Unwritable, e => fail e }
-    if shell_state_in(text) == "manual" { fail ShellError.Manual }
-    let new = without_block(text)
-    if new != text { write_zshrc(path, new)? }
+pub fn shell_off() needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } fails { StoreError, ShellError } {
+    let rc = find_zshrc()?
+    let paths: Vec<str> = [real_path(rc)]
+    // An earlier setup may have used the file in the home folder although zsh reads another one.
+    let usual = real_path(home_path(".zshrc")?)
+    if !paths.contains(usual) { paths.push(usual) }
+    if shell_state_in(read_zshrc(paths[0])?) == "manual" { fail ShellError.Manual }
+    for path in paths {
+        let text = read_zshrc(path)?
+        let new = without_block(text)
+        if new != text { write_zshrc(path, new)? }
+    }
+    remember_shell(ShellMemory { rc, chosen: true })?
 }
 
-/// After an update of the app: brings the command up to date, only for a user who turned this on.
-pub fn shell_sync() needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { StoreError, ShellError, std.sys.IoError } {
-    if shell_state()? == "off" { return }
+/// Whether ~/.local/bin/baton is a command this app installed.
+fn is_installed() -> bool needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
+    let command = real_path(home_path(".local/bin/baton")?)
+    let versions = real_path(home_path(".local/share/baton/versions")?)
+    command.starts_with("$versions/")
+}
+
+/// After an update of the app: brings the command and the block up to date, but installs nothing for
+/// a user who never had them.
+pub fn shell_sync() needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } fails { StoreError, ShellError, std.sys.IoError } {
+    let state = shell_state()?
+    if state == "off" && !is_installed()? { return }
     install_command()?
-    // The block may have changed with the version too.
-    let path = zshrc_path()?
-    let text = (read_optional(path)?) ?? ""
-    if shell_state_in(text) == "on" && !text.contains(BLOCK.trim()) { write_zshrc(path, with_block(text))? }
+    if state != "on" { return }
+    let rc = find_zshrc()?
+    let path = real_path(rc)
+    let text = read_zshrc(path)?
+    if shell_state_in(text) == "on" {
+        if !text.contains(BLOCK.trim()) { write_zshrc(path, with_block(text))? }
+        remember_shell(ShellMemory { rc, chosen: true })?
+    }
 }

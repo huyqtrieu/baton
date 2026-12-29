@@ -15,7 +15,7 @@ test "names become what claude accepts" {
 }
 
 fn profile_at(c: McpConfig, dirs: Vec<str>) -> str {
-    let .Some(p) = profile_for(c, dirs) else { return "" }
+    let .Some(p) = provide { std.sys.MemFs } { profile_for(c, dirs) } else { return "" }
     p.id.clone()
 }
 
@@ -68,9 +68,11 @@ test "a linked worktree belongs to its repo" {
         std.sys.Fs.make_dir_all("/trees/x/src")?
         std.sys.write_text("/trees/x/.git", "gitdir: /w/a/repo/.git/worktrees/x\n")?
         std.sys.Fs.make_dir_all("/w/a/repo/.git")?
-        assert main_repo("/trees/x/src") == .Some("/w/a/repo")
-        assert main_repo("/w/a/repo").is_none()
-        assert main_repo("/nowhere").is_none()
+        assert main_repo_folder("/trees/x/src") == .Some("/w/a/repo/src")
+        std.sys.write_text("/trees/x/.git", "gitdir: ../../w/a/repo/.git/worktrees/x\n")?
+        assert main_repo_folder("/trees/x") == .Some("/w/a/repo")
+        assert main_repo_folder("/w/a/repo").is_none()
+        assert main_repo_folder("/nowhere").is_none()
     }
 }
 

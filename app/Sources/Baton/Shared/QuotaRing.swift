@@ -60,7 +60,6 @@ private struct Arc: View {
     }
 }
 
-/// The ring, or a symbol when there is no quota to draw.
 struct AccountMark: View {
     var account: Account
     var quota: Quota?

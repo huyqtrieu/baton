@@ -21,12 +21,14 @@ public struct Status: Codable, Equatable, Sendable {
     public var mcp: Mcp
     /// Whether `claude` in a terminal goes through Baton: "on", "manual" or "off".
     public var shell: String
+    /// Whether anyone has ever turned that on or off; until then the app does it at its first start.
+    public var shellChosen: Bool
     public var events: [Event]
     public var stateDir: String
 
     public init(
         version: Int = 1, active: String, backupKey: String = "", thresholdLeft: Int = 10, autoLeft: Int = 5,
-        autoSwitch: Bool = false, refreshMin: Int = 5, fallback: Fallback? = nil, pausedClaude: String? = nil, accounts: [Account], sessions: [Session] = [], logins: [Login] = [], mcp: Mcp = Mcp(), shell: String = "off", events: [Event] = [], stateDir: String = ""
+        autoSwitch: Bool = false, refreshMin: Int = 5, fallback: Fallback? = nil, pausedClaude: String? = nil, accounts: [Account], sessions: [Session] = [], logins: [Login] = [], mcp: Mcp = Mcp(), shell: String = "off", shellChosen: Bool = false, events: [Event] = [], stateDir: String = ""
     ) {
         self.version = version
         self.active = active
@@ -42,6 +44,7 @@ public struct Status: Codable, Equatable, Sendable {
         self.logins = logins
         self.mcp = mcp
         self.shell = shell
+        self.shellChosen = shellChosen
         self.events = events
         self.stateDir = stateDir
     }
@@ -54,6 +57,7 @@ public struct Status: Codable, Equatable, Sendable {
         case autoSwitch = "auto_switch"
         case refreshMin = "refresh_min"
         case pausedClaude = "paused_claude"
+        case shellChosen = "shell_chosen"
         case stateDir = "state_dir"
     }
 }

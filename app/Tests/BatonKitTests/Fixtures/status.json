@@ -90,12 +90,13 @@
   "mcp": {
     "connectors": false,
     "profiles": [
-      { "id": "p1", "name": "Client A", "servers": [{ "name": "jira-client-a", "service": "jira", "url": "https://mcp.atlassian.com/v2/mcp", "account": "", "state": "sign_in" }] }
+      { "id": "p1", "name": "Client A", "servers": [{ "name": "jira-client-a", "service": "jira", "url": "https://mcp.atlassian.com/v2/mcp", "account": "", "state": "sign_in", "checked_ms": 1798394400000 }] }
     ],
     "projects": [{ "path": "/Users/me/work/api", "profile": "p1" }],
     "everywhere": [{ "name": "notion", "shared": false }]
   },
   "shell": "off",
+  "shell_chosen": false,
   "events": [
     {
       "at_ms": 1798394300000,

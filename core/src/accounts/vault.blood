@@ -12,7 +12,6 @@ pub enum VaultError {
     BadCharacters
 }
 
-/// Where secrets are kept, by account id.
 pub service Vault {
     fn write(id: str, secret: str) fails { VaultError }
     fn read(id: str) -> str fails { VaultError }
@@ -79,7 +78,6 @@ fn keychain_read(id: str) -> str needs { std.sys.Process } fails { VaultError } 
     }
 }
 
-/// The macOS login keychain.
 pub layer Vault.Keychain: Vault needs { std.sys.Process } {
     fn write(id: str, secret: str) fails { VaultError } {
         if !is_plain(id) || !is_plain(secret) { fail VaultError.BadCharacters }

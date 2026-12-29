@@ -1,7 +1,6 @@
 import BatonKit
 import Foundation
 
-/// What the app says about a plan signed in to a tool.
 enum LoginText {
     static func tool(_ login: Login) -> String {
         switch login.tool {

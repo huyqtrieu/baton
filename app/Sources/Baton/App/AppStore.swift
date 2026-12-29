@@ -31,7 +31,6 @@ final class AppStore {
     /// When the app last asked for new quota numbers on its own.
     @ObservationIgnored private var lookedAt: Date?
     @ObservationIgnored private var asked = 0
-    /// The sign-in that waits for the browser, one at a time.
     @ObservationIgnored private var signingIn: Task<Void, any Error>?
     @ObservationIgnored private var answered = 0
 
@@ -120,7 +119,6 @@ final class AppStore {
 
     func refreshQuotaNow() async { _ = await runShowingError(.quota) { try await $0.refreshQuota(now: true) } }
 
-    /// Sends one tiny question through the account; the result is shown next to it.
     func test(_ id: String) async {
         guard !isRunning(.test(id)) else { return }
         checks[id] = nil
@@ -163,31 +161,39 @@ final class AppStore {
     func setAuto(on: Bool, left: Int?) async -> String? { await run(.auto) { try await $0.setAuto(on: on, left: left) } }
     func acceptClaude(_ version: String) async -> String? { await run(.auto) { try await $0.acceptClaude(version) } }
 
-    func setShell(on: Bool) async { _ = await runShowingError(.shell) { try await $0.setShell(on: on) } }
-
-    /// Whether the app has just set up the shell by itself, so that it can say so.
-    private(set) var hasSetUpShell = false
-    func dismissShellNotice() { hasSetUpShell = false }
-
-    /// At launch: the first time ever this turns Baton on for `claude`, later it only brings the
-    /// installed command up to date. Someone who turned it off is never asked again. A failure stays
-    /// silent and is tried again at the next launch.
-    func setUpShell(remembering defaults: UserDefaults) async {
-        if status == nil { await refresh() }
-        guard let status else { return }
-        if status.shell == "off", !defaults.bool(forKey: Self.shellKey) {
-            guard (try? await core.setShell(on: true)) != nil else { return }
-            hasSetUpShell = true
-            await refresh()
-        } else {
-            try? await core.syncShell()
-        }
-        defaults.set(true, forKey: Self.shellKey)
+    func setShell(on: Bool) async -> String? {
+        let problem = await run(.shell) { try await $0.setShell(on: on) }
+        if problem == nil { dismissShellNotice() }
+        return problem
     }
 
-    private static let shellKey = "hasSetUpShell"
+    /// Whether the app has set up the shell by itself and the user has not answered yet.
+    private(set) var hasSetUpShell = false
+    @ObservationIgnored private var defaults: UserDefaults?
 
-    /// Returns the sentence to show, or nil when done.
+    func dismissShellNotice() {
+        hasSetUpShell = false
+        defaults?.removeObject(forKey: Self.noticeKey)
+    }
+
+    /// At launch: turns Baton on for `claude` when nobody has chosen yet, otherwise only brings the
+    /// installed command up to date. A failure stays silent and is tried again at the next launch.
+    func setUpShell(remembering defaults: UserDefaults) async {
+        self.defaults = defaults
+        hasSetUpShell = defaults.bool(forKey: Self.noticeKey)
+        if status == nil { await refresh() }
+        guard let status else { return }
+        guard status.shell == "off", !status.shellChosen else {
+            try? await core.syncShell()
+            return
+        }
+        guard await setShell(on: true) == nil else { return }
+        hasSetUpShell = true
+        defaults.set(true, forKey: Self.noticeKey)
+    }
+
+    private static let noticeKey = "showsShellNotice"
+
     func change(_ change: McpChange) async -> String? { await run(.mcp(change)) { try await $0.changeMcp(change) } }
 
     /// The same, for a control without a place of its own for the sentence.
@@ -214,9 +220,30 @@ final class AppStore {
         signingIn = nil
     }
 
-    func cancelSignIn() { signingIn?.cancel() }
+    /// False when there was none.
+    @discardableResult
+    func cancelSignIn() -> Bool {
+        signingIn?.cancel()
+        return signingIn != nil
+    }
 
-    func githubAccounts() async -> [String] { (try? await core.githubAccounts()) ?? [] }
+    func githubAccounts() async -> Result<[String], CoreError> {
+        do { return .success(try await core.githubAccounts()) } catch { return .failure(CoreError(Self.sentence(error))) }
+    }
+
+    /// Checks again what was last checked long ago, one after the other. A failure stays silent: the
+    /// row still says how old its answer is.
+    func recheckServers(at date: Date) async {
+        for server in status?.mcp.profiles.flatMap(\.servers) ?? [] where server.checkedMs > 0 && date.timeIntervalSince(server.checked) > 3600 {
+            if Task.isCancelled { return }
+            guard !isSigningIn, !isRunning(.mcp(.check(server.name))) else { continue }
+            _ = await change(.check(server.name))
+        }
+    }
+
+    func isMoving(_ project: Mcp.Project) -> Bool {
+        running.contains { if case .mcp(.setProject(project.path, _)) = $0 { true } else { $0 == .mcp(.clearProject(project.path)) } }
+    }
 
     /// Does nothing unless automatic use is on, so a late change can not turn spending back on.
     func setAutoThreshold(left: Int) async -> String? {

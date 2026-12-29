@@ -27,7 +27,6 @@ pub struct Login {
     pub updated_ms: i64 = 0
 }
 
-/// What a tool says about its sign-in.
 @derive(Eq, Show)
 enum SignIn {
     Plan { email: str }
@@ -54,7 +53,6 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
     }?
 }
 
-/// The email signed in to `tool` now, or empty.
 fn current_email(all: Vec<Login>, tool: str) -> str {
     for l in all {
         if l.tool == tool && l.current { return l.email.clone() }
@@ -160,5 +158,4 @@ fn json_number(v: std.json.Value, key: str) -> Option<f64> {
     n
 }
 
-/// The percentage left as a whole number from 0 to 100.
 fn whole_percent(left: f64) -> u64 { std.f64.round(std.f64.clamp(left, 0.0, 100.0)).to_u64() }

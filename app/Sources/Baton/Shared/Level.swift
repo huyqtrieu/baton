@@ -1,7 +1,6 @@
 import BatonKit
 import SwiftUI
 
-/// How worried to be about a percentage that is left.
 enum Level: Equatable {
     case good, medium, low
 

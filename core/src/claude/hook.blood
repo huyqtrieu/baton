@@ -181,12 +181,12 @@ needs { std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
     out
 }
 
-/// Runs the user's status line with Claude's input and answers what it printed.
 fn run_user_line(command: str, input: str) -> std.bytes.Bytes
-needs { std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
+needs { std.sys.Env, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
     let cmd = std.sys.command("sh")
     std.sys.arg(mut cmd, "-c")
     std.sys.arg(mut cmd, command)
+    cmd.env = .Some(env_list(std.sys.EnvMap.unset(std.sys.Env.snapshot(), STATUS_LINE_VAR)))
     let opts = std.sys.SpawnOptions { stdin: .Pipe, stdout: .Capture, stderr: .Null, own_group: true, reset_sigpipe: true }
     let child = std.sys.spawn_io(cmd, opts)?
     let out: Option<std.bytes.Bytes> = try read_line_output(mut child, input)
@@ -203,11 +203,10 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, std.sys.Stdio }
     let paths = settings_paths(config_dir()?, std.sys.Fs.resolve(".")?)
     // The one that was passed with `--settings` comes before those in files.
     let passed = std.sys.Env.var_non_empty(STATUS_LINE_VAR)
-    let found = if passed.is_some() { passed } else { user_status_line(paths) }
-    if found is .Some(command) { std.sys.Stdio.write_out(run_user_line(command, input)?)? }
+    let found = if passed is .Some(line) && !is_own_line(line) { passed } else { user_status_line(paths) }
+    if found is .Some(command) && !is_own_line(command) { std.sys.Stdio.write_out(run_user_line(command, input)?)? }
 }
 
-/// Starts `baton hook offer` on its own, because a dialog must not hold up Claude.
 fn spawn_offer() needs { std.sys.Process } fails { std.sys.IoError } {
     let cmd = std.sys.command(std.sys.Process.self_path()?)
     std.sys.arg(mut cmd, "hook")
@@ -246,7 +245,6 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process } fails { StoreE
     true
 }
 
-/// `baton hook offer`: checks again, then asks.
 fn offer(h: HookFrom, now_ms: i64)
 needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, Notify } fails { StoreError } {
     let version = ""

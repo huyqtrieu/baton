@@ -47,6 +47,7 @@ struct BatonApp: App {
                 .environment(\.locale, Locale(identifier: "vi_VN"))
         } label: {
             MenuBarLabel(ready: delegate.ready).environment(store)
+                .onAppear { delegate.willQuit = store.cancelSignIn }
         }
         .menuBarExtraStyle(.window)
     }

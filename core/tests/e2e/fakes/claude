@@ -14,6 +14,7 @@ fi
 if [ "$1" = mcp ] && [ "$2" != list ]; then
     dir="$BATON_FAKE_DIR/mcp"; mkdir -p "$dir"
     printf 'mcp %s in %s\n' "$*" "$PWD" >> "$BATON_FAKE_DIR/mcp.log"
+    [ ! -f "$BATON_FAKE_DIR/mcp_fail" ] || { echo "Something went wrong" >&2; exit 1; }
     case $2 in
     add-json) [ ! -f "$dir/$5" ] || { echo "MCP server $5 already exists" >&2; exit 1; }; echo "$6" > "$dir/$5" ;;
     login)
@@ -27,7 +28,7 @@ if [ "$1" = mcp ] && [ "$2" != list ]; then
         [ -f "$dir/$3.in" ] && echo "  Status: ✔ Connected" || echo "  Status: ! Needs authentication"
         echo "  URL: x" ;;
     logout) rm -f "$dir/$3.in" ;;
-    remove) rm -f "$dir/$5" "$dir/$5.in" ;;
+    remove) [ -f "$dir/$5" ] || { echo "No project-local MCP server found with name: $5" >&2; exit 1; }; rm -f "$dir/$5" "$dir/$5.in" ;;
     esac
     exit 0
 fi
@@ -40,6 +41,9 @@ trap 'echo int >> "$FAKE_LOG"' INT
 trap 'echo term >> "$FAKE_LOG"; exit 143' TERM
 trap 'echo hup >> "$FAKE_LOG"; exit 129' HUP
 printf 'pid=%s cred=%s account=%s session=%s args=%s\n' "$$" "${cred:- none}" "$BATON_ACCOUNT" "$BATON_SESSION" "$*" >> "$FAKE_LOG"
+if [ -f "$BATON_FAKE_DIR/keep_settings" ]; then
+    for arg; do [ "$previous" != --settings ] || [ ! -f "$arg" ] || cp "$arg" "$BATON_FAKE_DIR/settings.json"; previous=$arg; done
+fi
 if [ "$1 $2" = "-p /usage" ]; then
     reset=$(date -u -v+2H '+%b %-d, %Y at %-I:%M%p' | sed 's/AM$/am/; s/PM$/pm/')
     echo "{\"is_error\":false,\"result\":\"Current session: ${FAKE_USED:-30}% used · resets $reset ($TZ)\"}"

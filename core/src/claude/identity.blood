@@ -1,6 +1,5 @@
 namespace baton
 
-/// Reads what `claude auth status` printed.
 fn claude_sign_in(out: str) -> SignIn {
     let at: Option<u64> = try out.find("{")
     let .Some(i) = at else { return .Broken }

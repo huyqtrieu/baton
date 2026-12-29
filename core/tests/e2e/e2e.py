@@ -338,7 +338,7 @@ def the_shell_function_routes_commands(b):
         assert last.endswith(words.strip('"')), (words, last)
     env["PATH"] = ROOT + "/core/tests/e2e/fakes:/usr/bin:/bin"
     r = subprocess.run(["/bin/zsh", "-f", "-c", "source %s/init.zsh; claude hi" % b.fake], env=env, capture_output=True, text=True)
-    assert r.returncode == 1 and "Chưa có baton. Dùng tạm: command claude" in r.stderr, r
+    assert r.returncode == 0 and "Không thấy baton" in r.stderr and b.lines()[-1].endswith("args=hi"), r
 
 
 def doctor_reports(b):
@@ -912,6 +912,7 @@ def another_program_can_start_claude_through_baton(b):
     b.call("project", "set", b.work, "A")
     b.write(b.exit, "0")
     settings = {"fastMode": True, "statusLine": {"type": "command", "command": "printf THEIRS"}, "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "true"}]}]}}
+    b.write(b.fake + "/keep_settings", "")
     base = ["--output-format", "stream-json", "--input-format", "stream-json"]
 
     def orca(*args):
@@ -921,13 +922,14 @@ def another_program_can_start_claude_through_baton(b):
         return r, b.lines()[-1].split(" args=", 1)[1] if b.lines() else ""
     r, line = orca(*base, "--settings", json.dumps(settings), "--mcp-config", '{"mcpServers":{"orca":{}}}')
     assert (r.returncode, r.stdout, r.stderr) == (0, "", ""), r
-    got = json.JSONDecoder().raw_decode(line.split("--settings ", 1)[1])[0]
+    got = json.load(open(b.fake + "/settings.json"))
     assert got["fastMode"] and len(got["hooks"]["Stop"]) == 2 and "hook statusline" in got["statusLine"]["command"], got
     assert got["deniedMcpServers"] == [{"serverName": "atlassian"}], got
-    assert "jira-a" in line and '"orca"' in line and line.count("--settings") == 1, line
+    assert "jira-a" in line and '"orca"' in line and "fastMode" not in line, line
     b.write(b.dir + "/s.json", '{"fastMode":true}')
-    _, line = orca(*base, "--settings=" + b.dir + "/s.json")
-    assert '"fastMode":true' in line, line
+    os.remove(b.fake + "/settings.json")
+    orca(*base, "--settings=" + b.dir + "/s.json")
+    assert json.load(open(b.fake + "/settings.json"))["fastMode"]
     _, line = orca("-p", "x", "--strict-mcp-config")
     assert "jira-a" not in line, line
     r, _ = orca("--version")
@@ -937,6 +939,199 @@ def another_program_can_start_claude_through_baton(b):
     r = subprocess.run([BATON, "hook", "statusline"], input=STATUS, capture_output=True, text=True, env=dict(b.env, BATON_STATUS_LINE="printf THEIRS"), cwd=b.work)
     assert r.stdout == "THEIRS", r
     os.remove(b.exit)
+
+
+def a_damaged_block_never_costs_the_users_lines(b):
+    if not os.path.exists("/bin/zsh"):
+        return
+    env, rc = {"SHELL": "/bin/zsh"}, b.home + "/.zshrc"
+    b.write(rc, "A=1\n")
+    b.call("shell", "on", env=env)
+    block = open(rc).read()[len("A=1\n"):]
+    broken = "A=1\n" + block.replace("# <<< baton <<<\n", "") + "export PRECIOUS=1\n"
+    b.write(rc, broken)
+    for word in ("on", "off"):
+        assert "bị hỏng" in b.call("shell", word, env=env, code=1)
+        assert open(rc).read() == broken, "a damaged file was changed"
+    b.write(rc, "A=1\n" + block + "B=2\n" + block)
+    b.call("shell", "off", env=env)
+    assert open(rc).read() == "A=1\nB=2\n", open(rc).read()
+
+
+def the_folder_zsh_really_reads_is_used(b):
+    if not os.path.exists("/bin/zsh"):
+        return
+    status = lambda: json.loads(b.call("status", "--json"))
+    env = {"SHELL": "/bin/zsh"}
+    b.write(b.home + "/.zshenv", 'export ZDOTDIR="$HOME/zsh"\n')
+    b.write(b.home + "/zsh/.zshrc", "A=1\n")
+    assert status()["shell"] == "off" and not status()["shell_chosen"]
+    b.call("shell", "on", env=env)
+    assert not os.path.exists(b.home + "/.zshrc") and ">>> baton >>>" in open(b.home + "/zsh/.zshrc").read()
+    assert status()["shell"] == "on" and status()["shell_chosen"]
+    b.call("shell", "off", env=env)
+    assert open(b.home + "/zsh/.zshrc").read() == "A=1\n"
+    assert status()["shell"] == "off" and status()["shell_chosen"], "the choice was forgotten"
+    b.write(b.home + "/zsh/.zshrc", "A=1\nreturn\n")
+    assert "không thấy" in b.call("shell", "on", env=env, code=1)
+    assert open(b.home + "/zsh/.zshrc").read() == "A=1\nreturn\n", "a setup without effect was left behind"
+
+
+def the_command_is_kept_up_to_date_but_never_older(b):
+    env, link = {"SHELL": "/bin/zsh"}, b.home + "/.local/bin/baton"
+    b.call("shell", "on", env=env)
+    b.call("shell", "off", env=env)
+    with open(os.path.realpath(link), "w") as f:
+        f.write("old")
+    b.call("shell", "sync", env=env)
+    assert subprocess.run([link, "--version"], capture_output=True, env=b.env).returncode == 0, "the command stayed old"
+    newer = b.home + "/.local/share/baton/versions/9.0.0/baton"
+    b.write(newer, "newer")
+    os.remove(link)
+    os.symlink(newer, link)
+    b.call("shell", "sync", env=env)
+    assert os.path.realpath(link) == newer, "a newer command was replaced"
+
+
+def the_stand_in_never_finds_itself(b):
+    b.call("shell", "on", env={"SHELL": "/bin/zsh"})
+    own = b.home + "/.local/share/baton/bin"
+    b.write(b.exit, "0")
+    other = b.dir + "/other"
+    os.makedirs(other)
+    fakes = ROOT + "/core/tests/e2e/fakes:/usr/bin:/bin"
+    for first in (own, own + "/", b.home + "/.local/share//baton/bin"):
+        for home in (b.home, other):
+            for words in (["--version"], ["hi"]):
+                r = subprocess.run([own + "/claude", *words], stdin=subprocess.DEVNULL, capture_output=True, text=True, env=dict(b.env, HOME=home, PATH=first + ":" + fakes), cwd=b.work, timeout=8)
+                assert r.returncode == 0, (first, home, words, r)
+    os.remove(b.home + "/.local/bin/baton")
+    r = subprocess.run([own + "/claude", "hi"], stdin=subprocess.DEVNULL, capture_output=True, text=True, env=dict(b.env, PATH=own + ":" + fakes), cwd=b.work, timeout=8)
+    assert r.returncode == 0 and "Không thấy baton" in r.stderr and b.lines()[-1].endswith("args=hi"), r
+
+
+def only_a_program_counts_as_claude(b):
+    os.makedirs(b.dir + "/x/claude")
+    b.write(b.dir + "/y/claude", "text")
+    b.write(b.exit, "0")
+    b.call("run", "hi", env={"PATH": b.dir + "/x:" + b.dir + "/y:" + b.env["PATH"]})
+    assert b.lines()[-1].endswith(" hi")
+
+
+def a_folder_is_known_by_more_than_its_spelling(b):
+    import unicodedata
+    nfc, nfd = [unicodedata.normalize(f, "Khách") for f in ("NFC", "NFD")]
+    b.call("mcp", "profile-add", "A")
+    b.call("mcp", "add", "A", "jira")
+    for real, given in ((nfc, nfd), (nfd, nfc), ("Client", "client")):
+        os.makedirs(b.work + "/" + real + "/deep")
+        if not os.path.exists(b.work + "/" + given):
+            return
+        b.call("project", "set", b.work + "/" + given, "A")
+        _, _, servers, _ = started_with(b, b.work + "/" + real + "/deep")
+        assert list(servers) == ["jira-a"], (real, given)
+        b.call("project", "clear", b.work + "/" + real)
+        assert json.loads(b.call("status", "--json"))["mcp"]["projects"] == []
+        shutil.rmtree(b.work + "/" + real)
+
+
+def every_kind_of_worktree_keeps_its_profile(b):
+    b.call("mcp", "profile-add", "A")
+    b.call("mcp", "add", "A", "jira")
+    os.makedirs(b.work + "/repo/pkg")
+    b.write(b.work + "/repo/pkg/f", "")
+    b.call("project", "set", b.work + "/repo/pkg", "A")
+    subprocess.run("git init -q && git add -A && git -c user.name=x -c user.email=x@x commit -qm x && git worktree add -q ../../tree", shell=True, cwd=b.work + "/repo", check=True, env=b.env)
+    link = b.dir + "/tree/.git"
+    for text in (open(link).read(), "gitdir: ../work/repo/.git/worktrees/tree\n"):
+        b.write(link, text)
+        _, _, servers, _ = started_with(b, b.dir + "/tree/pkg")
+        assert list(servers) == ["jira-a"], text
+
+
+def the_callers_settings_stay_in_place_and_out_of_sight(b):
+    b.write(b.exit, "0")
+    path = b.dir + "/s.json"
+    b.write(path, '{"env":{"DB":"CANARY"}}')
+    os.chmod(path, 0o600)
+    b.write(b.fake + "/keep_settings", "")
+    b.call("run", "--mcp-config", "{}", "--settings", path, "fix it")
+    line = b.lines()[-1]
+    assert re.search(r"--mcp-config \{\} --settings \S+ fix it$", line), line
+    kept = json.load(open(b.fake + "/settings.json"))
+    assert kept["env"] == {"DB": "CANARY"} and kept["hooks"], kept
+    assert os.listdir(b.home + "/.local/state/baton/settings") == [], "the settings were left behind"
+
+
+def a_signal_from_a_program_reaches_claude(b):
+    p = subprocess.Popen([BATON, "run", "hi"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=b.env, cwd=b.work, start_new_session=True)
+    until(lambda: any(l.startswith("pid=") for l in b.lines()), "claude to start")
+    p.send_signal(signal.SIGINT)
+    until(lambda: "int" in b.lines(), "claude to see SIGINT")
+    b.write(b.exit, "0")
+    assert p.wait(5) == 0
+
+
+def a_background_job_is_not_suspended(b):
+    if not os.path.exists("/bin/zsh"):
+        return
+    b.write(b.exit, "0")
+    t = b.term("-f", "-i", program="/bin/zsh", env={"PS1": "> ", "TERM": "dumb"})
+    os.write(t.fd, ("%s run -p hi < /dev/tty &\n" % BATON).encode())
+    t.until(lambda: any(l.startswith("pid=") for l in b.lines()) or "suspended" in t.text(), "claude to start")
+    assert "suspended" not in t.text(), t.text()
+    os.write(t.fd, b"exit\nexit\n")
+    t.wait()
+
+
+def a_failed_removal_keeps_the_connection(b):
+    b.call("mcp", "profile-add", "A")
+    b.call("mcp", "add", "A", "jira")
+    b.call("mcp", "login", "jira-a")
+    b.write(b.fake + "/mcp_fail", "")
+    assert "chưa xóa được" in b.call("mcp", "remove", "jira-a", code=1)
+    assert [s["name"] for s in json.loads(b.call("status", "--json"))["mcp"]["profiles"][0]["servers"]] == ["jira-a"]
+    os.remove(b.fake + "/mcp_fail")
+    b.call("mcp", "remove", "jira-a")
+    b.call("mcp", "add", "A", "jira")
+    b.call("mcp", "remove", "jira-a")
+
+
+def a_cancelled_sign_in_changes_nothing(b):
+    state = lambda: json.loads(b.call("status", "--json"))["mcp"]["profiles"][0]["servers"][0]
+    b.call("mcp", "profile-add", "A")
+    b.call("mcp", "add", "A", "jira")
+    b.call("mcp", "login", "jira-a")
+    assert state()["checked_ms"] > 0
+    b.write(b.fake + "/mcp_hang", "")
+    p = subprocess.Popen([BATON, "mcp", "login", "jira-a"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=b.env)
+    until(lambda: open(b.fake + "/mcp.log").read().count("mcp login") == 2, "the sign-in to start")
+    p.terminate()
+    assert p.wait(5) == 1 and state()["state"] == "ok"
+
+
+def gh_says_what_is_missing(b):
+    b.write(b.fake + "/gh_mode", "old")
+    assert "quá cũ" in b.call("mcp", "gh-accounts", code=1)
+    b.write(b.fake + "/gh_mode", "hosts")
+    assert json.loads(b.call("mcp", "gh-accounts")) == ["github.com/me"]
+    if not any(os.path.exists(p + "/gh") for p in ("/opt/homebrew/bin", "/usr/local/bin")):
+        assert "Chưa có lệnh gh" in b.call("mcp", "gh-accounts", code=1, env={"PATH": "/usr/bin:/bin"})
+
+
+def a_newer_mcp_file_is_refused(b):
+    b.write(b.home + "/.config/baton/mcp.json", '{"version":9}')
+    for d in ("/.config", "/.config/baton"):
+        os.chmod(b.home + d, 0o700)
+    os.chmod(b.home + "/.config/baton/mcp.json", 0o600)
+    assert "bản Baton mới hơn" in b.call("run", code=1)
+
+
+def a_nested_status_line_does_not_call_itself(b):
+    b.write(b.settings, '{"statusLine":{"type":"command","command":"printf MINE"}}')
+    env = dict(b.env, BATON_STATUS_LINE="'%s' hook statusline" % BATON)
+    r = subprocess.run([BATON, "hook", "statusline"], input=STATUS, capture_output=True, text=True, env=env, cwd=b.work, timeout=8)
+    assert r.stdout == "MINE", r
 
 
 def the_connection_can_be_tested(b):
@@ -1008,7 +1203,7 @@ CASES = [token_account_and_exit_code, main_account_and_api_key, interrupt_reache
          a_test_of_the_main_account_knows_whose_number_it_is, a_switch_wins_over_status_lines_in_flight, a_replaced_token_starts_without_numbers,
          a_claude_that_never_tells_who_is_signed_in_still_has_quota, a_refused_sign_in_recovers_by_itself,
          a_slow_sign_in_answer_does_not_hold_up_claude, a_tool_only_the_shell_knows_is_found_and_stays, a_test_of_a_replaced_token_proves_nothing,
-         a_missing_claude_is_named]
+         a_missing_claude_is_named, a_damaged_block_never_costs_the_users_lines, the_folder_zsh_really_reads_is_used, the_command_is_kept_up_to_date_but_never_older, the_stand_in_never_finds_itself, only_a_program_counts_as_claude, a_folder_is_known_by_more_than_its_spelling, every_kind_of_worktree_keeps_its_profile, the_callers_settings_stay_in_place_and_out_of_sight, a_signal_from_a_program_reaches_claude, a_background_job_is_not_suspended, a_failed_removal_keeps_the_connection, a_cancelled_sign_in_changes_nothing, gh_says_what_is_missing, a_newer_mcp_file_is_refused, a_nested_status_line_does_not_call_itself]
 
 failed = 0
 ran = [c for c in CASES if ONLY in c.__name__]
@@ -1018,7 +1213,7 @@ for case in ran:
         before = hashlib.sha256(open(box.settings, "rb").read()).hexdigest()
         case(box)
         box.check_private()
-        if case not in (overrides_are_refused, disabled_hooks_only_warn, users_status_line_is_kept, doctor_reports):
+        if case not in (overrides_are_refused, disabled_hooks_only_warn, users_status_line_is_kept, doctor_reports, a_nested_status_line_does_not_call_itself):
             assert hashlib.sha256(open(box.settings, "rb").read()).hexdigest() == before, "settings.json changed"
         print("ok   " + case.__name__)
     except Exception as e:

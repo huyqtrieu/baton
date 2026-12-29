@@ -42,27 +42,30 @@ fn probe_verdict(out: str) -> ProbeVerdict {
 }
 
 /// PATH with the usual places of `claude` added, because Finder starts apps with a bare PATH.
-fn wide_path() -> str needs { std.sys.Env } fails { StoreError } {
+fn wide_path() -> str needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
     let dirs: Vec<str> = [std.sys.Env.var_non_empty("PATH") ?? "/usr/bin:/bin"]
     dirs.push(home_path(".local/bin")?)
     dirs.push(home_path(".claude/local")?)
     dirs.push("/opt/homebrew/bin")
     dirs.push("/usr/local/bin")
-    without_wrapper(std.text.join(dirs, ":"))?
+    without_stand_in(std.text.join(dirs, ":"))
 }
 
-/// PATH without the folder of Baton's own stand-in for `claude`, which would only call Baton again.
-fn without_wrapper(path: str) -> str needs { std.sys.Env } fails { StoreError } {
-    let own = home_path(".local/share/baton/bin")?
-    std.text.join(path.split(":").filter { d => d != own && d != "$own/" }, ":")
+/// PATH without Baton's own stand-in for `claude`, which would only call Baton again.
+fn without_stand_in(path: str) -> str needs { std.sys.Fs } {
+    std.text.join(path.split(":").filter { d => !d.is_empty() && !is_stand_in(std.path.join(d, "claude")) }, ":")
 }
 
-/// Claude Code itself, wherever PATH has it.
+fn is_program(path: str) -> bool needs { std.sys.Fs } {
+    let found: Option<std.sys.Stat> = try std.sys.Fs.stat(real_path(path))
+    let .Some(st) = found else { return false }
+    st.kind == .File && (st.mode & 0o111) != 0
+}
+
 fn real_claude() -> str needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
     for dir in wide_path()?.split(":") {
-        if dir.is_empty() { continue }
         let path = std.path.join(dir, "claude")
-        if std.sys.Fs.exists(path) ?? false { return path }
+        if is_program(path) { return path }
     }
     "claude"
 }
@@ -90,7 +93,6 @@ fn ask_claude(question: Vec<str>, env: std.sys.EnvMap, dir: str) -> ProbeAnswere
     ProbeAnswered { verdict: probe_verdict(out.stdout), out: out.stdout.clone() }
 }
 
-/// Whether the account still holds the secret it had in `a`.
 fn same_secret(a: Account) -> bool needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
     let .Some(now) = account_with(load_config()?, a.id) else { return false }
     now.created_ms == a.created_ms && now.tail == a.tail

@@ -111,9 +111,7 @@ final class Watcher: @unchecked Sendable {
 
 /// A directory to watch, with symbolic links resolved the way FSEvents reports paths.
 private struct Target: Equatable {
-    /// Where the directory is, or will be.
     var path: String
-    /// The directory itself, or its closest parent that exists.
     var anchor: String
 
     init(_ directory: URL) {

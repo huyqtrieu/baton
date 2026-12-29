@@ -35,7 +35,7 @@ struct FallbackView { to: str, until: i64 }
 struct LoginView { tool: str, email: str, current: bool, problem: str, limits: Vec<Limit>, updated_ms: i64 }
 
 @derive(std.Json)
-struct McpServerView { name: str, service: str, url: str, account: str, state: str }
+struct McpServerView { name: str, service: str, url: str, account: str, state: str, checked_ms: i64 }
 
 @derive(std.Json)
 struct McpProfileView { id: str, name: str, servers: Vec<McpServerView> }
@@ -53,7 +53,7 @@ fn mcp_view() -> McpView needs { std.sys.Fs, std.sys.Env } fails { StoreError } 
     let profiles: Vec<McpProfileView> = []
     for p in c.profiles {
         let servers: Vec<McpServerView> = []
-        for s in p.servers { servers.push(McpServerView { name: s.name.clone(), service: s.service.clone(), url: s.url.clone(), account: s.account.clone(), state: state_of(states, s.name) }) }
+        for s in p.servers { servers.push(McpServerView { name: s.name.clone(), service: s.service.clone(), url: s.url.clone(), account: s.account.clone(), state: state_of(states, s.name).state, checked_ms: state_of(states, s.name).at_ms }) }
         profiles.push(McpProfileView { id: p.id.clone(), name: p.name.clone(), servers })
     }
     let everywhere: Vec<McpEverywhereView> = []
@@ -80,6 +80,7 @@ struct StatusView {
     logins: Vec<LoginView>
     mcp: McpView
     shell: str
+    shell_chosen: bool
     events: Vec<Event>
     state_dir: str
 }
@@ -115,6 +116,6 @@ pub fn status_json(now_ms: i64) -> str needs { std.sys.Fs, std.sys.Env } fails {
     if active_override(c, load_overrides()?, now_ms / 1000) is .Some(o) { fallback = .Some(FallbackView { to: o.to.clone(), until: o.until }) }
     std.json.encode(StatusView {
         version: 1, active: c.active.clone(), backup_key: c.backup_key.clone(), threshold_left: c.threshold_left, auto_left: c.auto_left,
-        auto_switch: c.auto_switch, refresh_min: c.refresh_min, fallback, paused_claude, accounts, sessions, logins, mcp: mcp_view()?, shell: shell_state()?, events: events(STATUS_EVENTS)?, state_dir: home_path(".local/state/baton")?
+        auto_switch: c.auto_switch, refresh_min: c.refresh_min, fallback, paused_claude, accounts, sessions, logins, mcp: mcp_view()?, shell: shell_state()?, shell_chosen: shell_memory()?.chosen, events: events(STATUS_EVENTS)?, state_dir: home_path(".local/state/baton")?
     })
 }

@@ -162,7 +162,11 @@ fn remove_file(path: str) needs { std.sys.Fs } fails { StoreError } {
 
 pub fn remove_session(id: str) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
     let path = entry_path("sessions", id)?
-    locked() { remove_file(path)? }?
+    let settings = entry_path("settings", id)?
+    locked() {
+        remove_file(path)?
+        remove_file(settings)?
+    }?
 }
 
 /// Forgets the sessions whose process is gone.
@@ -170,7 +174,9 @@ pub fn prune_sessions(alive: (u64) -> bool from { alive })
 needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
     locked() {
         for s in load_sessions()? {
-            if !alive(s.pid) { remove_file(entry_path("sessions", s.id)?)? }
+            if alive(s.pid) { continue }
+            remove_file(entry_path("sessions", s.id)?)?
+            remove_file(entry_path("settings", s.id)?)?
         }
     }?
 }

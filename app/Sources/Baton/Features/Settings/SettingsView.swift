@@ -109,7 +109,6 @@ private struct SettingsForm: View {
     }
 }
 
-/// A title with a small coloured icon, as in System Settings.
 struct SettingTitle: View {
     var title: String
     var symbol: String
@@ -134,7 +133,6 @@ struct SettingTitle: View {
     }
 }
 
-/// A percentage that is sent once the user stops changing it.
 private struct ThresholdRow: View {
     var title: String
     var symbol: String
@@ -143,7 +141,6 @@ private struct ThresholdRow: View {
     var value: Int
     var range: ClosedRange<Int>
     var isRunning: Bool
-    /// Says whether it worked.
     var save: (Int) async -> Bool
 
     @State private var draft: Int

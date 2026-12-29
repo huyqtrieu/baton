@@ -1,7 +1,6 @@
 import BatonKit
 import SwiftUI
 
-/// The connections of each client.
 struct ProfilesView: View {
     @Environment(AppStore.self) private var store
     var mcp: Mcp
@@ -37,6 +36,7 @@ struct ProfilesView: View {
         .toolbar {
             Button("Thêm profile", systemImage: "plus") { naming = .add }.help("Thêm profile (⌘N)").keyboardShortcut("n")
         }
+        .task { await store.recheckServers(at: Date()) }
         .sheet(item: $naming) { ProfileSheet(purpose: $0) }
         .sheet(item: $adding) { ServerSheet(profile: $0) }
         .confirmationDialog(
@@ -85,7 +85,7 @@ private struct ProfileCard: View {
             .padding(14)
             ForEach(profile.servers) { server in
                 Divider().padding(.leading, 62)
-                ServerRow(server: server)
+                ServerRow(server: server, profile: profile)
             }
             Divider().padding(.leading, profile.servers.isEmpty ? 0 : 62)
             Button(action: add) {
@@ -104,6 +104,8 @@ private struct ProfileCard: View {
 private struct ServerRow: View {
     @Environment(AppStore.self) private var store
     var server: Mcp.Server
+    var profile: Mcp.Profile
+    @State private var removing = false
 
     var body: some View {
         let service = McpText.service(server)
@@ -117,12 +119,12 @@ private struct ServerRow: View {
                 .padding(.horizontal, 3)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
-                Text(McpText.title(server)).fontWeight(.medium).lineLimit(1)
-                Text(McpText.detail(server))
+                Text(McpText.title(server, in: profile)).fontWeight(.medium).lineLimit(1)
+                Text(McpText.detail(server, now: store.now))
                     .font(.callout)
                     .foregroundStyle(server.state == "failed" ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .help("\(server.name), \(server.url)")
             .accessibilityElement(children: .combine)
@@ -132,21 +134,29 @@ private struct ServerRow: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 9)
+        .confirmationDialog("Xóa \(server.name)?", isPresented: $removing) {
+            Button("Ngắt và xóa", role: .destructive) { Task { await store.changeShowingError(.removeServer(server.name)) } }
+            Button("Hủy", role: .cancel) {}
+        } message: {
+            Text(server.service == "github" ? "Lệnh gh vẫn đăng nhập như cũ." : "Đăng nhập của kết nối này cũng bị xóa. Muốn dùng lại thì phải đăng nhập lại.")
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AppDelegate.willHide)) { _ in removing = false }
     }
 
     @ViewBuilder private func action(_ connected: Bool) -> some View {
         if store.isRunning(.mcp(.signIn(server.name))) {
             ProgressView().controlSize(.small).accessibilityLabel("Đang chờ trình duyệt")
-            Button("Hủy") { store.cancelSignIn() }.help("Đang chờ bạn đăng nhập trong trình duyệt")
+            Button("Hủy") { store.cancelSignIn() }.accessibilityLabel("Hủy đăng nhập \(server.name)").help("Đang chờ bạn đăng nhập trong trình duyệt")
         } else if store.isRunning(.mcp(.check(server.name))) || store.isRunning(.mcp(.removeServer(server.name))) {
             ProgressView().controlSize(.small)
         } else {
             if connected {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityLabel("Đã kết nối")
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityHidden(true)
             } else if server.service == "github" || server.state == "failed" {
-                Button("Kiểm tra") { Task { await store.changeShowingError(.check(server.name)) } }
+                Button("Kiểm tra") { Task { await store.changeShowingError(.check(server.name)) } }.accessibilityLabel("Kiểm tra \(server.name)")
             } else {
                 Button("Kết nối…") { Task { await store.signIn(server.name) } }
+                    .accessibilityLabel("Kết nối \(server.name)")
                     .disabled(store.isSigningIn)
                     .help("Mở trang đăng nhập. Hãy chọn đúng tài khoản của client này.")
             }
@@ -156,7 +166,7 @@ private struct ServerRow: View {
                     Button("Đăng nhập lại…", systemImage: "person.crop.circle.badge.checkmark") { Task { await store.signIn(server.name) } }.disabled(store.isSigningIn)
                 }
                 Divider()
-                Button("Ngắt và xóa", systemImage: "trash", role: .destructive) { Task { await store.changeShowingError(.removeServer(server.name)) } }
+                Button("Ngắt và xóa…", systemImage: "trash", role: .destructive) { removing = true }
             }
         }
     }

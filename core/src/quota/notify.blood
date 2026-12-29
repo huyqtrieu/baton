@@ -16,7 +16,6 @@ pub enum Answer {
     TimedOut
 }
 
-/// Messages to the user outside the terminal.
 pub service Notify {
     /// Best effort: a message that can not be shown is dropped.
     fn send(title: str, body: str)
@@ -50,7 +49,6 @@ fn answer_of(out: std.sys.Output) -> Answer {
     }
 }
 
-/// macOS notifications and dialogs.
 pub layer Notify.Mac: Notify needs { std.sys.Process } {
     fn send(title: str, body: str) { show(title, body) ?? () }
     fn ask(title: str, body: str, ok: str, seconds: u64) -> Answer {
@@ -61,7 +59,6 @@ pub layer Notify.Mac: Notify needs { std.sys.Process } {
     }
 }
 
-/// `at_s` (Unix seconds) in local time.
 fn local_text(at_s: i64, format: str) -> str needs { std.sys.Clock } {
     let at: Option<std.time.DateTime> = try std.time.local(std.time.Timestamp { ns: at_s * 1_000_000_000 })
     match at {
@@ -70,7 +67,6 @@ fn local_text(at_s: i64, format: str) -> str needs { std.sys.Clock } {
     }
 }
 
-/// `HH:MM` in local time.
 pub fn clock_text(at_s: i64) -> str needs { std.sys.Clock } { local_text(at_s, "%H:%M") }
 
 fn warn_window(a: Account, w: Window, key: str, span: str, reset: str)

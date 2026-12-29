@@ -127,21 +127,34 @@ fn new_server(service: str, title: str, url: str, account: str) -> McpServer fai
     }
 }
 
-fn is_inside(path: str, dir: str) -> bool { path == dir || path.starts_with(if dir.ends_with("/") { dir.clone() } else { "$dir/" }) }
+/// Tells whether two paths are one folder: the disk ignores letter case and the way "á" is spelled.
+fn folder_id(path: str) -> Option<std.sys.FileId> needs { std.sys.Fs } {
+    let found: Option<std.sys.Stat> = try std.sys.Fs.stat(real_path(path))
+    let .Some(st) = found else { return .None }
+    std.sys.Stat.file_id(st)
+}
+
+fn is_same_folder(a: str, b: str) -> bool needs { std.sys.Fs } {
+    if a == b { return true }
+    let id = folder_id(a)
+    id.is_some() && id == folder_id(b)
+}
 
 /// The profile of the closest project around one of `dirs`, tried in that order.
-fn profile_for(c: McpConfig, dirs: Vec<str>) -> Option<McpProfile> {
+fn profile_for(c: McpConfig, dirs: Vec<str>) -> Option<McpProfile> needs { std.sys.Fs } {
+    if c.projects.is_empty() { return .None }
     for dir in dirs {
-        let best = ""
-        let id = ""
-        for p in c.projects {
-            if is_inside(dir, p.path) && p.path.len() > best.len() {
-                best = p.path.clone()
-                id = p.profile.clone()
+        let at = dir.clone()
+        while !at.is_empty() {
+            for x in c.projects {
+                if !is_same_folder(x.path, at) { continue }
+                for p in c.profiles {
+                    if p.id == x.profile { return .Some(p.clone()) }
+                }
             }
-        }
-        for p in c.profiles {
-            if p.id == id { return .Some(p.clone()) }
+            let up = std.path.parent(at) ?? ""
+            if up == at { break }
+            at = up
         }
     }
     .None

@@ -1,4 +1,3 @@
-/// The MCP servers of each client, and the folders that use them.
 public struct Mcp: Codable, Equatable, Sendable {
     /// Whether the connectors of claude.ai stay visible in projects with a profile.
     public var connectors: Bool
@@ -36,21 +35,28 @@ public struct Mcp: Codable, Equatable, Sendable {
         public var account: String
         /// "ok", "sign_in", "failed", or empty when it was never checked.
         public var state: String
+        /// When `state` was found out, 0 for never.
+        public var checkedMs: Int64
 
         public var id: String { name }
 
-        public init(name: String, service: String, url: String, account: String = "", state: String = "") {
+        enum CodingKeys: String, CodingKey {
+            case name, service, url, account, state
+            case checkedMs = "checked_ms"
+        }
+
+        public init(name: String, service: String, url: String, account: String = "", state: String = "", checkedMs: Int64 = 0) {
             self.name = name
             self.service = service
             self.url = url
             self.account = account
             self.state = state
+            self.checkedMs = checkedMs
         }
     }
 
     public struct Project: Codable, Equatable, Identifiable, Sendable {
         public var path: String
-        /// The id of a profile.
         public var profile: String
 
         public var id: String { path }

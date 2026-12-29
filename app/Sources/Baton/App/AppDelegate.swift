@@ -9,6 +9,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     enum Quit { case now, toMenuBar }
 
+    /// Stops what must not outlive the app, such as a sign-in that waits for the browser.
+    var willQuit: (() -> Bool)?
     private var quitsForGood = false
     private var startedAtLogin = false
     /// Only SwiftUI can open its windows, so the menu bar item hands this over once it is there.
@@ -51,7 +53,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Closes the windows and leaves the menu bar item.
+    func applicationWillTerminate(_ notification: Notification) {
+        guard willQuit?() == true else { return }
+        // The child is told on another queue, which needs a moment before the process is gone.
+        Thread.sleep(forTimeInterval: 0.1)
+    }
+
     func hideToMenuBar() {
         NotificationCenter.default.post(name: Self.willHide, object: nil)
         // The question about paying asked from the menu bar panel; leaving it open counts as no.
@@ -76,7 +83,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if isFirst, !startedAtLogin { showMain() }
     }
 
-    /// The app was opened again from the Finder, Spotlight or the Dock.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         guard !hasWindow, openMain != nil else { return true }
         showMain()

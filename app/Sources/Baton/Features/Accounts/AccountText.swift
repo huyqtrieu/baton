@@ -1,7 +1,6 @@
 import BatonKit
 import Foundation
 
-/// What the app says about an account.
 enum AccountText {
     struct Life: Equatable {
         var text: String
@@ -9,7 +8,6 @@ enum AccountText {
     }
 
     static let noQuota = "Chưa có số liệu"
-    /// Shown before an API key becomes the active account.
     static let paying = "Mọi phiên mới sẽ tính tiền theo lượng dùng cho đến khi bạn tự đổi lại, kể cả sau khi quota đã reset."
 
     static func kind(_ account: Account) -> String {
@@ -86,7 +84,6 @@ extension Status {
 
     func accountName(_ id: String) -> String { accounts.first { $0.id == id }?.name ?? "Account đã xóa" }
 
-    /// Why an account can not be removed, or nil when it can.
     func removalBlock(_ account: Account) -> String? {
         if !account.hasSecret { return "Không xóa được account chính" }
         if account.id == active { return "Đang dùng, hãy chọn account khác trước khi xóa" }

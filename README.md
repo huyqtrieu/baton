@@ -30,7 +30,7 @@ make install        # build, chép Baton.app vào /Applications rồi mở
 make install-cli    # chỉ cài lệnh baton vào ~/.local/bin
 ```
 
-Lần mở đầu tiên, app tự cài lệnh `baton` và thêm một đoạn có đánh dấu vào cuối `~/.zshrc`, để lệnh `claude` trong Warp, iTerm, Terminal và Orca đi qua Baton. App báo khi đã làm và có nút tắt ngay. Tắt rồi thì app không tự bật lại.
+Lần mở đầu tiên, app tự cài lệnh `baton` và thêm một đoạn có đánh dấu vào cuối file `.zshrc` mà zsh đang đọc, để lệnh `claude` trong Warp, iTerm, Terminal và Orca đi qua Baton. App báo khi đã làm và có nút tắt ngay. Tắt rồi thì app không tự bật lại.
 
 App được ký để chạy trên máy đã build, chưa dùng để phát cho người khác.
 
@@ -57,7 +57,7 @@ baton project set ~/work/a "Client A"   # thư mục này dùng profile đó
 baton doctor                            # kiểm tra khi có gì không ổn
 ```
 
-Sau khi app chạy lần đầu, cứ gõ `claude` như cũ là đã qua Baton. Bật hoặc tắt trong Cài đặt, hoặc bằng `baton shell on` và `baton shell off`. App có bản mới thì lệnh `baton` tự được cập nhật theo. Chỉ hỗ trợ zsh.
+Sau khi app chạy lần đầu, cứ gõ `claude` như cũ là đã qua Baton. Bật hoặc tắt trong Cài đặt, hoặc bằng `baton shell on` và `baton shell off`. Khi đang tắt, mở phiên bằng `~/.local/bin/baton run`. App có bản mới thì lệnh `baton` tự được cập nhật theo. Chỉ hỗ trợ zsh.
 
 ## Cần biết
 
@@ -96,10 +96,14 @@ make test       # toàn bộ test: Blood, đầu cuối, Swift
 
 ## Gỡ
 
+Làm theo thứ tự này, vì các bước đầu cần lệnh `baton`:
+
 ```sh
-baton account remove TÊN     # từng account, để xóa token khỏi Keychain
+baton shell off                  # xóa đoạn của Baton trong .zshrc
+baton mcp profile-remove TÊN     # từng profile, để xóa đăng nhập MCP khỏi Keychain
+baton account remove TÊN         # từng account, để xóa token khỏi Keychain
 rm ~/.local/bin/baton
 rm -r ~/.local/share/baton ~/.config/baton ~/.local/state/baton
 ```
 
-Trước khi gỡ, chạy `baton shell off` để xóa đoạn của Baton trong `~/.zshrc`.
+Cuối cùng, thoát hẳn Baton rồi xóa `/Applications/Baton.app`. Cài lại thì app thiết lập như lần đầu.

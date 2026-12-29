@@ -11,6 +11,8 @@ public struct BatonCLI: Core {
     static let keychainTimeout = Duration.seconds(120)
     /// The core itself waits 5 minutes for the user to sign in.
     static let signInTimeout = Duration.seconds(330)
+    /// The core asks a new zsh twice, and waits up to 10 seconds each time.
+    static let shellTimeout = Duration.seconds(60)
     static let failed = "Baton gặp lỗi. Hãy thử lại."
     static let timedOut = "Baton không trả lời. Hãy thử lại."
     static let damaged = "App Baton bị hỏng. Hãy cài lại app."
@@ -117,8 +119,8 @@ public struct BatonCLI: Core {
         try await run(["auto", "on"], options: left.map { ["--at", String($0)] } ?? [])
     }
 
-    public func setShell(on: Bool) async throws { try await run(["shell", on ? "on" : "off"]) }
-    public func syncShell() async throws { try await run(["shell", "sync"]) }
+    public func setShell(on: Bool) async throws { try await run(["shell", on ? "on" : "off"], timeout: max(timeout, Self.shellTimeout)) }
+    public func syncShell() async throws { try await run(["shell", "sync"], timeout: max(timeout, Self.shellTimeout)) }
 
     public func changeMcp(_ change: McpChange) async throws {
         let long = max(timeout, Self.signInTimeout)

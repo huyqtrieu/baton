@@ -21,7 +21,6 @@ struct LoginItemSection: View {
             }
             if let problem { Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red) }
         }
-        // The user can also change it in System Settings.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in state = SMAppService.mainApp.status }
     }
 

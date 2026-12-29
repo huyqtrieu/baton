@@ -74,7 +74,6 @@ struct RootView: View {
     }
 }
 
-/// The active account at the foot of the sidebar.
 private struct ActiveSummary: View {
     @Environment(AppStore.self) private var store
     var open: () -> Void
@@ -111,7 +110,6 @@ private struct ActiveSummary: View {
     }
 }
 
-/// Failures, shown above every screen.
 private struct Notices: View {
     @Environment(AppStore.self) private var store
 
@@ -129,9 +127,9 @@ private struct Notices: View {
                     symbol: "checkmark.circle.fill", color: .green
                 ) {
                     Button("Tắt") {
-                        store.dismissShellNotice()
-                        Task { await store.setShell(on: false) }
+                        Task { if let problem = await store.setShell(on: false) { store.show(problem: problem) } }
                     }
+                    .disabled(store.isRunning(.shell))
                     Button("Đã hiểu") { store.dismissShellNotice() }
                 }
             }

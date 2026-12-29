@@ -4,7 +4,6 @@ import Testing
 
 @testable import BatonKit
 
-/// Counts what a stream emits, on its own task.
 private final class Counter: Sendable {
     private let seen = Mutex(0)
     private let task = Mutex<Task<Void, Never>?>(nil)

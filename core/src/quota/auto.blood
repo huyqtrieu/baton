@@ -5,7 +5,6 @@ const OFFER_SECONDS: u64 = 30
 
 @derive(Eq, Show)
 pub enum AutoError {
-    /// There is no API key to fall back to.
     NoBackup
     /// The backup key has not finished a turn in Claude yet.
     NotProven { name: str }
@@ -34,7 +33,6 @@ fn paused_for(c: Config, version: str) -> bool {
     c.auto_switch && !version.is_empty() && !is_known_claude(c, version)
 }
 
-/// Lets the fallback run with a Claude version that Baton was not tested with.
 pub fn accept_claude(version: str) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
     update_config { mut c =>
         if !is_known_claude(c, version) { c.accepted_claude.push(version.clone()) }
@@ -66,7 +64,6 @@ pub fn stop_fallback() needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { 
     clear_overrides()?
 }
 
-/// Sets the percentage left at which the user is warned.
 pub fn set_warning(n: u64) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError, AutoError } {
     update_config { mut c =>
         if n == 0 || n > MAX_WARNING { fail AutoError.OutOfRange }

@@ -34,6 +34,27 @@ private func failure(_ body: () async throws -> Void) async -> CoreError? {
     Call(["auto", "on", "--at", "7"]) { try await $0.setAuto(on: true, left: 7) },
     Call(["auto", "stop"]) { try await $0.stopFallback() },
     Call(["auto", "off"]) { try await $0.setAuto(on: false, left: 7) },
+    Call(["shell", "on"]) { try await $0.setShell(on: true) },
+    Call(["shell", "off"]) { try await $0.setShell(on: false) },
+    Call(["shell", "sync"]) { try await $0.syncShell() },
+    Call(["mcp", "profile-add", "A"]) { try await $0.changeMcp(.addProfile("A")) },
+    Call(["mcp", "profile-rename", "p1", "B"]) { try await $0.changeMcp(.renameProfile("p1", to: "B")) },
+    Call(["mcp", "profile-remove", "p1"]) { try await $0.changeMcp(.removeProfile("p1")) },
+    Call(["mcp", "add", "p1", "custom", "--name=x", "--url=https://x"]) {
+        try await $0.changeMcp(.addServer(profile: "p1", service: "custom", name: "x", url: "https://x", account: ""))
+    },
+    Call(["mcp", "add", "p1", "github", "--account=github.com/me"]) {
+        try await $0.changeMcp(.addServer(profile: "p1", service: "github", name: "", url: "", account: "github.com/me"))
+    },
+    Call(["mcp", "login", "s"]) { try await $0.changeMcp(.signIn("s")) },
+    Call(["mcp", "check", "s"]) { try await $0.changeMcp(.check("s")) },
+    Call(["mcp", "remove", "s"]) { try await $0.changeMcp(.removeServer("s")) },
+    Call(["mcp", "share", "s"]) { try await $0.changeMcp(.share("s", true)) },
+    Call(["mcp", "share", "s", "--off"]) { try await $0.changeMcp(.share("s", false)) },
+    Call(["mcp", "connectors"]) { try await $0.changeMcp(.connectors(true)) },
+    Call(["mcp", "connectors", "--off"]) { try await $0.changeMcp(.connectors(false)) },
+    Call(["project", "set", "/w", "p1"]) { try await $0.changeMcp(.setProject("/w", profile: "p1")) },
+    Call(["project", "clear", "/w"]) { try await $0.changeMcp(.clearProject("/w")) },
 ])
 func passesArguments(call: Call) async throws {
     let fake = try FakeBaton()

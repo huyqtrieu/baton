@@ -224,7 +224,6 @@ pub enum AccountCommand {
     }
 }
 
-/// Exactly one of the two flags must be given.
 fn kind_of(token: bool, api_key: bool) -> Option<str> {
     if token == api_key { return .None }
     .Some(if token { "token" } else { "api_key" })
@@ -252,7 +251,6 @@ fn quota_text(quota: Option<Quota>, now_ms: i64) -> str {
     "còn $left  cập nhật $age"
 }
 
-/// One line of `baton account list`.
 fn account_line(a: Account, active: bool, quota: Option<Quota>, now_ms: i64) -> str {
     let line = if active { "* " } else { "  " }
     line.push(a.name)
@@ -342,11 +340,11 @@ fn state_text(state: str) -> str {
     }
 }
 
-fn state_of(all: Vec<McpState>, name: str) -> str {
+fn state_of(all: Vec<McpState>, name: str) -> McpState {
     for x in all {
-        if x.name == name { return x.state.clone() }
+        if x.name == name { return x.clone() }
     }
-    ""
+    McpState { name: name.clone(), state: "", at_ms: 0 }
 }
 
 fn list_mcp() needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { StoreError, std.sys.IoError } {
@@ -357,7 +355,7 @@ fn list_mcp() needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { StoreErro
         say(p.name)?
         for s in p.servers {
             let who = if s.account.is_empty() { s.url.clone() } else { s.account.clone() }
-            say("  ${s.name}  $who  ${state_text(state_of(states, s.name))}")?
+            say("  ${s.name}  $who  ${state_text(state_of(states, s.name).state)}")?
         }
         for x in c.projects {
             if x.profile == p.id { say("  thư mục ${x.path}")? }
@@ -390,7 +388,7 @@ fails { StoreError, McpError, std.sys.IoError, std.Malformed, std.os.Errno } {
         }
         .Check { name } => {
             check_server(name)?
-            say("$name: ${state_text(state_of(load_mcp_states()?, name))}")?
+            say("$name: ${state_text(state_of(load_mcp_states()?, name).state)}")?
         }
         .Remove { name } => {
             remove_server(name)?
@@ -411,7 +409,7 @@ fails { StoreError, McpError, std.sys.IoError, std.Malformed, std.os.Errno } {
 }
 
 fn run_command(cmd: Baton) -> u8
-needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.Tty, std.sys.Process, std.sys.Signals, Vault, Notify }
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.Tty, std.sys.Process, std.sys.Signals, Terminal, Vault, Notify }
 fails { StoreError, AccountError, VaultError, AutoError, McpError, ShellError, std.sys.IoError, std.Malformed, std.os.Errno } {
     match cmd {
         .Account(sub) => run_account(sub)?
@@ -512,7 +510,7 @@ fails { StoreError, AccountError, VaultError, AutoError, McpError, ShellError, s
 
 /// Runs a command and turns every failure into one sentence that says what to do.
 fn answer(cmd: Baton) -> u8
-needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.Tty, std.sys.Process, std.sys.Signals, Vault, Notify } {
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.Tty, std.sys.Process, std.sys.Signals, Terminal, Vault, Notify } {
     let problem = try { return run_command(cmd)? } catch {
         StoreError.Corrupt { path } => "File bị hỏng, hãy sửa hoặc xóa: $path"
         StoreError.TooNew { path, found } => "File thuộc bản Baton mới hơn (phiên bản $found): $path"
@@ -545,6 +543,8 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Random, std.sys.Stdio, s
         ShellError.Unwritable => "Không đọc hoặc ghi được ~/.zshrc"
         ShellError.Manual => "Bạn đã tự thêm dòng baton shell-init vào ~/.zshrc. Hãy tự xóa dòng đó"
         ShellError.Taken => "Đã có một file khác ở ~/.local/bin/baton. Hãy dời file đó đi trước"
+        ShellError.Damaged => "Đoạn của Baton trong .zshrc bị hỏng. Hãy mở file, xóa các dòng từ >>> baton >>> đến <<< baton <<< rồi thử lại"
+        ShellError.NotSeen => "Đã thử nhưng terminal mới không thấy đoạn của Baton, nên đã gỡ ra. Hãy xem .zshrc có return hoặc exit giữa chừng không"
         ShellError.NotInstalled => "Không cài được lệnh baton vào ~/.local/bin"
         std.sys.IoError { .. } => "Không nhập được. Hãy chạy lệnh này trong Terminal"
         std.Malformed { .. } => "Dữ liệu nhập không hợp lệ. Ngày phải có dạng YYYY-MM-DD"
@@ -555,7 +555,7 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Random, std.sys.Stdio, s
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Host, Vault.Keychain, Notify.Mac } {
+    provide { std.sys.Host, Terminal, Vault.Keychain, Notify.Mac } {
         let args = std.os.args()
         // Claude's own options must reach Claude untouched, so `run` is not parsed here.
         if args.len() == 2 && args[0] == "hook" {

@@ -23,13 +23,13 @@ App chạy file `baton` bằng danh sách tham số, không qua shell. Mã thoá
 | `baton mcp login TÊN` | Mở trình duyệt và đợi tới 5 phút. Gửi `SIGTERM` để hủy |
 | `baton mcp check TÊN`, `baton mcp remove TÊN` | Kiểm tra; đăng xuất và xóa |
 | `baton mcp share TÊN [--off]`, `baton mcp connectors [--off]` | MCP có sẵn và connector claude.ai có hiện trong project có profile không |
-| `baton mcp gh-accounts` | In mảng JSON `"host/tên"` các account của `gh` |
+| `baton mcp gh-accounts` | In mảng JSON `"host/tên"` các account của `gh` dùng được với MCP. Báo lỗi khi chưa có `gh` hoặc `gh` quá cũ |
 | `baton shell on`, `baton shell off` | Cài lệnh `baton` và thêm hoặc gỡ đoạn trong `~/.zshrc` |
-| `baton shell sync` | App gọi khi mở: cập nhật lệnh `baton`, chỉ khi `shell` khác `off` |
+| `baton shell sync` | App gọi khi mở: cập nhật lệnh `baton` nếu đã từng cài, không bao giờ thay bản mới hơn |
 | `baton project set THƯ_MỤC ID`, `baton project clear THƯ_MỤC` | Gắn, bỏ profile |
 
-- `mcp.profiles[].servers[].state` là `ok`, `sign_in`, `failed`, hoặc rỗng khi chưa kiểm tra. Đây là kết quả lần cuối, không phải trạng thái tức thời.
-- `shell` là `on`, `off`, hoặc `manual` khi người dùng tự thêm dòng `baton shell-init`.
+- `mcp.profiles[].servers[].state` là `ok`, `sign_in`, `failed`, hoặc rỗng khi chưa kiểm tra. Đây là kết quả lần cuối, lúc `checked_ms`, không phải trạng thái tức thời. Với GitHub, `ok` chỉ nghĩa là `gh` đã đăng nhập.
+- `shell` là `on`, `off`, hoặc `manual` khi người dùng tự thêm dòng `baton shell-init`. `shell_chosen` là `false` khi chưa ai từng bật hay tắt; chỉ lúc đó app mới tự bật.
 - `mcp.everywhere` là các MCP Claude Code hiện ở mọi project; `shared` cho biết project có profile có thấy không.
 - Tên bắt đầu bằng `-` phải đứng sau `--`, cùng mọi tham số vị trí khác: `baton account add --token --stdin -- -tên`.
 - `version` lớn hơn `1`: app báo cần cập nhật app, không đoán.

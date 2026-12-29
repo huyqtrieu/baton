@@ -14,16 +14,13 @@ public protocol Core: Sendable {
     /// Tries the account for real with one tiny question to Claude; throws the reason when it does not work.
     func test(_ id: String) async throws
     func setWarning(left: Int) async throws
-    /// Asks Claude for new quota numbers. `now` also asks for the ones that are not old yet.
     func refreshQuota(now: Bool) async throws
     /// Takes a plan that is no longer signed in off the list.
     func forget(_ login: Login) async throws
-    /// 0 turns the regular refresh off.
     func setRefresh(minutes: Int) async throws
     func setAuto(on: Bool, left: Int?) async throws
     /// Ends the fallback in progress; automatic use stays on for the next time.
     func stopFallback() async throws
-    /// Lets automatic use run with a Claude version Baton was not tested with.
     func acceptClaude(_ version: String) async throws
     /// Makes `claude` in new terminals go through Baton, or not any more.
     func setShell(on: Bool) async throws

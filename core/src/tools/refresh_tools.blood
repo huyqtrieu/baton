@@ -35,7 +35,6 @@ fn is_tool_due(all: Vec<Login>, tool: str, email: str, minutes: u64, now_ms: i64
     true
 }
 
-/// Stores the limits of the account that is signed in and warns about them.
 fn keep_limits(tool: str, email: str, limits: Vec<Limit>)
 needs { std.sys.Fs, std.sys.Env, std.sys.Clock, Notify } fails { StoreError } {
     let at = now_ms()

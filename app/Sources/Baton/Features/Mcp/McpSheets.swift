@@ -1,7 +1,6 @@
 import BatonKit
 import SwiftUI
 
-/// Names a new profile, or renames one.
 struct ProfileSheet: View {
     enum Purpose: Identifiable {
         case add, rename(Mcp.Profile)
@@ -53,7 +52,6 @@ struct ProfileSheet: View {
     }
 }
 
-/// Adds a connection to a profile.
 struct ServerSheet: View {
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -63,8 +61,7 @@ struct ServerSheet: View {
     @State private var name = ""
     @State private var url = ""
     @State private var account = ""
-    /// Nil while `gh` is being asked.
-    @State private var accounts: [String]?
+    @State private var accounts: Result<[String], CoreError>?
     @State private var problem: String?
     @State private var isRunning = false
 
@@ -98,19 +95,20 @@ struct ServerSheet: View {
         .task {
             let found = await store.githubAccounts()
             accounts = found
-            account = found.first ?? ""
+            account = (try? found.get())?.first ?? ""
         }
     }
 
     @ViewBuilder private var github: some View {
-        if let accounts {
+        switch accounts {
+        case .success(let accounts):
             if accounts.isEmpty {
                 Text("Chưa có account nào. Chạy \(Text("gh auth login --web").monospaced()) trong Terminal rồi mở lại bảng này.").textSelection(.enabled)
             } else {
                 Picker("Account", selection: $account) { ForEach(accounts, id: \.self) { Text($0).tag($0) } }
             }
-        } else {
-            LabeledContent("Account") { ProgressView().controlSize(.small) }
+        case .failure(let error): Text(error.message).textSelection(.enabled)
+        case nil: LabeledContent("Account") { ProgressView().controlSize(.small) }
         }
     }
 
@@ -133,7 +131,6 @@ struct ServerSheet: View {
     }
 }
 
-/// The frame both sheets share.
 private struct McpForm<Content: View>: View {
     @Environment(\.dismiss) private var dismiss
     var title: String

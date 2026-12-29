@@ -1,7 +1,6 @@
 import BatonKit
 import Foundation
 
-/// What the account sheets hold while they are open.
 struct AccountForm {
     var name = ""
     var kind = AccountKind.token

@@ -1,6 +1,5 @@
 import BatonKit
 
-/// One line of the history.
 struct EventText {
     var title: String
     var detail: String

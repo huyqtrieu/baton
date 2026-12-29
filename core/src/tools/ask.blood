@@ -9,9 +9,8 @@ const SHELL_WAIT_MS: i64 = 10_000
 @derive(std.Json)
 struct ShellPath { path: str, at_ms: i64 }
 
-struct ToolOutput { missing: bool, out: str }
+struct ToolOutput { missing: bool, ok: bool = false, out: str }
 
-/// Runs one of a tool's own commands and answers everything it printed.
 fn run_tool(words: Vec<str>, env: std.sys.EnvMap, limit_ns: u64) -> ToolOutput
 needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { StoreError, std.sys.IoError } {
     let dir = home_path(".local/state/baton")?
@@ -30,8 +29,8 @@ needs { std.sys.Process } fails { std.sys.IoError } {
     std.sys.timeout(mut cmd, limit_ns)
     let ended: Option<std.sys.Output> = try std.sys.Process.run_status(cmd)
     let .Some(o) = ended else { return ToolOutput { missing: false, out: "" } }
-    let missing = if o.status is .Code { code } { code == NOT_FOUND } else { false }
-    ToolOutput { missing, out: o.stdout.clone() }
+    let code: u8 = if o.status is .Code { code: c } { c } else { 1 }
+    ToolOutput { missing: code == NOT_FOUND, ok: code == 0, out: o.stdout.clone() }
 }
 
 fn read_codex(mut child: std.sys.IoChild) -> str needs { std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
@@ -65,7 +64,7 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } fails { StoreE
     ToolOutput { missing: false, out: out ?? "" }
 }
 
-fn read_shell(mut child: std.sys.IoChild) -> str needs { std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
+fn read_shell(mut child: std.sys.IoChild, mark: str) -> str needs { std.sys.Process, std.sys.Clock } fails { std.sys.IoError, NotFound } {
     let out = std.bytes.Bytes.new()
     let end = now_ms() + SHELL_WAIT_MS
     while now_ms() < end {
@@ -73,22 +72,24 @@ fn read_shell(mut child: std.sys.IoChild) -> str needs { std.sys.Process, std.sy
         if child.read_stdout_within(mut out, left)? == 0 { break }
         let text: Option<str> = try out.to_str()
         // Something the shell setup started may keep the output open, so this does not wait for its end.
-        if after(text ?? "", "BATON_PATH=") is .Some(rest) && before(rest, "\n") is .Some(path) { return path }
+        if after(text ?? "", mark) is .Some(rest) && before(rest, "\n") is .Some(line) { return line }
     }
-    ""
+    fail NotFound {}
 }
 
-/// Runs the user's shell the way a new terminal does. It gets a session of its own, because an
-/// interactive shell takes control of the terminal it finds and would stop there.
-fn ask_shell(shell: str) -> str needs { std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
+/// Runs a line in the user's shell and answers what it printed after `mark`. The shell gets a session
+/// of its own, because an interactive one takes control of the terminal it finds and would stop there.
+fn ask_shell(shell: str, flags: str, line: str, mark: str) -> str
+needs { std.sys.Process, std.sys.Clock } fails { std.sys.IoError, NotFound } {
     let cmd = std.sys.command(shell)
-    std.sys.arg(mut cmd, "-lic")
-    std.sys.arg(mut cmd, "printf 'BATON_PATH=%s\\n' \"$$PATH\"")
+    std.sys.arg(mut cmd, flags)
+    std.sys.arg(mut cmd, line)
     let opts = std.sys.SpawnOptions { stdin: .Null, stdout: .Capture, stderr: .Null, own_group: true, reset_sigpipe: true, detached: true }
     let child = std.sys.spawn_io(cmd, opts)?
-    let path: Option<str> = try read_shell(mut child)
+    let answer: Option<str> = try read_shell(mut child, mark)
     std.sys.IoChild.abort(move child)
-    path ?? ""
+    let .Some(text) = answer else { fail NotFound {} }
+    text
 }
 
 /// The PATH of the user's own shell, for a tool that only their shell setup knows, such as one under
@@ -105,7 +106,7 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } fails { StoreE
         path = known.path.clone()
         if now_ms() < known.at_ms + SHELL_PATH_MS { return if path.is_empty() { .None } else { .Some(path) } }
     }
-    let asked: Option<str> = try ask_shell(shell)
+    let asked: Option<str> = try ask_shell(shell, "-lic", "printf 'BATON_PATH=%s\\n' \"$$PATH\"", "BATON_PATH=")
     let found = asked ?? ""
     let at_ms = if found.is_empty() { now_ms() - SHELL_PATH_MS + SHELL_RETRY_MS } else { now_ms() }
     if !found.is_empty() { path = found }

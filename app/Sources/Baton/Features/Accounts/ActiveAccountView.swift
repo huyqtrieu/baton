@@ -1,7 +1,6 @@
 import BatonKit
 import SwiftUI
 
-/// The account that new sessions start on.
 struct ActiveAccountView<MenuItems: View>: View {
     @Environment(AppStore.self) private var store
     var account: Account

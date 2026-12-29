@@ -9,7 +9,6 @@ fn hook_home() -> std.sys.EnvMap fails { std.Malformed } {
 
 fn from(account: str) -> HookFrom { HookFrom { session: "s1", account: account.clone() } }
 
-/// One running session "s1" on the account "a" of this kind.
 fn begin(kind: str) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
     update_config { mut c =>
         c.accounts.push(Account { id: "a", name: "Work", kind: kind.clone(), created_ms: 0, tail: "" })

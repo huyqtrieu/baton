@@ -5,7 +5,10 @@ fn mcp_path() -> str needs { std.sys.Env } fails { StoreError } { home_path(".co
 pub fn load_mcp() -> McpConfig needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
     let path = mcp_path()?
     let .Some(text) = read_optional(path)? else { return McpConfig {} }
-    try { std.json.decode<McpConfig>(text)? } catch { std.json.Bad { .. } => fail StoreError.Corrupt { path } }
+    let c = try { std.json.decode<McpConfig>(text)? } catch { std.json.Bad { .. } => fail StoreError.Corrupt { path } }
+    // Guessing could show one client's servers to another.
+    if c.version > MCP_VERSION { fail StoreError.TooNew { path, found: c.version } }
+    c
 }
 
 fn update_mcp(f: (mut McpConfig) -> () from { f } fails E)
@@ -13,7 +16,6 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError, E } {
     locked() {
         let c = load_mcp()?
         let path = mcp_path()?
-        if c.version > MCP_VERSION { fail StoreError.TooNew { path, found: c.version } }
         f(mut c)?
         save_text(path, std.json.encode(c))?
     }?
@@ -137,7 +139,7 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError, McpError } 
     let is_there = std.sys.Fs.exists(path) ?? false
     if path == "/" || (!is_there && !profile.is_empty()) { fail McpError.BadFolder }
     update_mcp { mut c =>
-        let kept = c.projects.filter { p => p.path != path && p.path != folder }
+        let kept = c.projects.filter { p => p.path != folder && !is_same_folder(p.path, path) }
         if !profile.is_empty() { kept.push(McpProject { path: path.clone(), profile: find_profile(c, profile)?.id }) }
         c.projects = kept
     }?

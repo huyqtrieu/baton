@@ -1,6 +1,5 @@
 namespace baton
 
-/// What a session gets because of the project it starts in.
 struct McpLaunch {
     args: Vec<str>
     /// More fields for the JSON of `--settings`, or empty.
@@ -40,13 +39,15 @@ fn mcp_launch(c: McpConfig, p: McpProfile, everywhere: Vec<str>, self_path: str)
     McpLaunch { args, fields, note }
 }
 
-/// The repo a linked worktree belongs to; worktrees often live outside the project's folder.
-fn main_repo(cwd: str) -> Option<str> needs { std.sys.Fs } {
+/// The folder in the main repo that stands for `cwd` in a linked worktree; worktrees often live
+/// outside the project's folder.
+fn main_repo_folder(cwd: str) -> Option<str> needs { std.sys.Fs } {
     let .Some(root) = repo_root(cwd) else { return .None }
     let text: Option<str> = try std.sys.Fs.read_text(std.path.join(root, ".git"))
     let .Some(link) = text else { return .None }
     let .Some(target) = after(link, "gitdir: ") else { return .None }
-    before(target, "/.git/worktrees/")
+    let .Some(repo) = before(target, "/.git/worktrees/") else { return .None }
+    .Some("${std.path.normalize(std.path.join(root, repo))}${cwd[root.len()..cwd.len()]}")
 }
 
 /// `.None` in a folder without a profile, where nothing changes.
@@ -54,7 +55,7 @@ fn mcp_for(cwd: str, self_path: str) -> Option<McpLaunch>
 needs { std.sys.Fs, std.sys.Env } fails { StoreError, McpError } {
     let c = load_mcp()?
     let dirs: Vec<str> = [cwd.clone()]
-    if main_repo(cwd) is .Some(repo) { dirs.push(repo) }
+    if main_repo_folder(cwd) is .Some(repo) { dirs.push(repo) }
     let .Some(p) = profile_for(c, dirs) else { return .None }
     .Some(mcp_launch(c, p, user_servers()?, self_path))
 }
