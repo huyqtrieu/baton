@@ -96,7 +96,7 @@ struct AccountsView: View {
                 HStack(spacing: 12) {
                     Image(systemName: "exclamationmark.triangle.fill").font(.title2).foregroundStyle(.red).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("\(account.name) sắp hết quota").fontWeight(.semibold)
+                        Text("\(status.shownName(account)) sắp hết quota").fontWeight(.semibold)
                         ForEach(low, id: \.name) { item in
                             Text("Còn \(item.window.left)% trong \(item.name), \(TimeText().reset(item.window.resetDate, now: store.now)).")
                                 .font(.callout).foregroundStyle(.secondary)

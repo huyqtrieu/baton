@@ -1,5 +1,8 @@
 namespace baton
 
+/// What the main account is called until the user gives it a name.
+const MAIN_NAME: str = "Account chính"
+
 pub const CONFIG_VERSION: u64 = 1
 pub const SESSION_VERSION: u64 = 1
 const DAY_MS: i64 = 86_400_000
@@ -90,7 +93,7 @@ pub struct Event {
 }
 
 pub fn Config.initial() -> Config {
-    let main = Account { id: "main", name: "Account chính", kind: "login", created_ms: 0, tail: "" }
+    let main = Account { id: "main", name: MAIN_NAME.clone(), kind: "login", created_ms: 0, tail: "" }
     Config { active: "main", accounts: [main] }
 }
 

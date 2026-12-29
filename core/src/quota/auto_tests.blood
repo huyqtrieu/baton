@@ -342,7 +342,7 @@ test "a session opened on the fallback key is reminded once after reset" {
         assert captured(NOTES).is_empty()
         remind_return("s1", OFFER_UNTIL)?
         remind_return("s1", OFFER_UNTIL)?
-        let want: Vec<str> = ["Quota của Account chính đã reset|Phiên này vẫn tính tiền API. Mở phiên mới để dùng lại Account chính."]
+        let want: Vec<str> = ["Đã đến giờ reset quota|Phiên này vẫn tính tiền API. Mở phiên mới để dùng Account chính."]
         assert captured(NOTES) == want
         let s = load_sessions()?[0].clone()
         assert s.return_to == ""

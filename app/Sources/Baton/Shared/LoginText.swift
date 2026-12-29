@@ -47,5 +47,9 @@ extension Status {
     var otherLogins: [Login] { logins.filter { !$0.email.isEmpty && ($0.tool != "claude" || !$0.current) } }
     /// Who the main account is right now, or empty when unknown.
     var mainEmail: String { logins.first { $0.tool == "claude" && $0.current }?.email ?? "" }
+    /// The main account goes by its email, unless the user named it.
+    func shownName(_ account: Account) -> String {
+        account.kind == .login && account.name == "Account chính" && !mainEmail.isEmpty ? mainEmail : account.name
+    }
     var mainProblem: String { logins.first { $0.tool == "claude" && $0.current }?.problem ?? "" }
 }

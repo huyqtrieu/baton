@@ -429,7 +429,7 @@ def low_quota_warns_once(b):
     for _ in range(2):
         hook(b, line, "statusLine", low(9))
     shown = asked(b)
-    assert len(shown) == 1 and "Account chính sắp hết quota" in shown[0] and "Còn 9% trong 5 giờ" in shown[0], shown
+    assert len(shown) == 1 and "main@x.io sắp hết quota" in shown[0] and "Còn 9% trong 5 giờ" in shown[0], shown
     assert b.call("warn-at", "99", code=1).strip() == "Ngưỡng phải từ 1 đến 50"
     assert b.finish(t) == 0
 
@@ -489,7 +489,7 @@ def an_api_session_is_reminded_after_reset(b):
     until(lambda: overrides(b), "the override")
     new = b.term("run")
     assert " cred= ANTHROPIC_API_KEY " in b.started(new, 3)
-    seen = lambda: [l for l in asked(b) if "Quota của Account chính đã reset" in l]
+    seen = lambda: [l for l in asked(b) if "Đã đến giờ reset quota" in l]
     until(seen, "the reminder")
     time.sleep(0.8)
     assert len(seen()) == 1
@@ -533,7 +533,7 @@ def quota_can_be_refreshed(b):
     assert "2 account" in b.call("refresh", "--now", env={"FAKE_USED": "95", "FAKE_SHARE": "0.5", "FAKE_ANSWER": "now"})
     assert left() == {"Account chính": 5, "Work": 50, "Key": None}, left()
     assert "ANTHROPIC_API_KEY" not in asked_as(), "an api key costs money"
-    assert len([l for l in asked(b) if "Account chính sắp hết quota" in l]) == 1, asked(b)
+    assert len([l for l in asked(b) if "main@x.io sắp hết quota" in l]) == 1, asked(b)
     b.call("refresh", "--now", env={"FAKE_PROBE": "401"})
     assert "cần kiểm tra" in b.call("account", "list")
     assert json.loads(b.call("status", "--json"))["refresh_min"] == 5

@@ -54,3 +54,11 @@ test "only an account that is no longer signed in can be forgotten" {
         assert load_logins()?.len() == 1
     }
 }
+
+test "the main account goes by its email until the user names it" {
+    let main = Config.initial().accounts[0].clone()
+    assert shown_name(main, "a@x.io") == "a@x.io"
+    assert shown_name(main, "") == MAIN_NAME
+    assert shown_name(Account { name: "Công ty", ..main.clone() }, "a@x.io") == "Công ty"
+    assert shown_name(Account { kind: "token", ..main.clone() }, "a@x.io") == MAIN_NAME
+}

@@ -72,7 +72,7 @@ pub fn clock_text(at_s: i64) -> str needs { std.sys.Clock } { local_text(at_s, "
 fn warn_window(a: Account, w: Window, key: str, span: str, reset: str)
 needs { std.sys.Fs, std.sys.Env, std.sys.Clock, Notify } fails { StoreError } {
     if !first_alert(a.id, key, w.resets_at)? { return }
-    Notify.send("${a.name} sắp hết quota", "Còn ${w.left}% trong $span, reset lúc $reset.\nXem các account: baton account list")
+    Notify.send("${known_name(a)?} sắp hết quota", "Còn ${w.left}% trong $span, reset lúc $reset.\nXem các account: baton account list")
 }
 
 /// Warns once per window and reset time when `account` is at or under the warning threshold.

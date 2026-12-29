@@ -70,6 +70,16 @@ fn is_signed_in(all: Vec<Login>, login: str) -> bool {
     true
 }
 
+/// The name to show for an account. The main one stands for whoever is signed in to Claude Code, so
+/// unless the user named it, `email` says more.
+fn shown_name(a: Account, email: str) -> str {
+    if a.kind != "login" || a.name != MAIN_NAME || email.is_empty() { a.name.clone() } else { email.clone() }
+}
+
+fn known_name(a: Account) -> str needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
+    shown_name(a, current_email(load_logins()?, TOOL_CLAUDE))
+}
+
 /// Applies an answer about the sign-in of `tool`. An earlier account stays, as no longer signed in.
 fn after_sign_in(all: Vec<Login>, tool: str, answer: SignIn) -> Vec<Login> {
     let kept: Vec<Login> = []

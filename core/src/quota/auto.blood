@@ -117,7 +117,7 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock, Notify } fails { StoreError, E }
     let .Some(q) = load_quota(o.from)? else { return }
     let .Some(w) = Quota.live(q, unix_s()).five_hour else { return }
     if !first_alert(o.from, "offer", o.until)? { return }
-    let body = "${from.name} còn ${w.left}%. Phiên mới sẽ tính tiền API đến ${clock_text(o.until)}. Phiên đang chạy không đổi."
+    let body = "${known_name(from)?} còn ${w.left}%. Phiên mới sẽ tính tiền API đến ${clock_text(o.until)}. Phiên đang chạy không đổi."
     if Notify.ask("Dùng ${key.name} cho phiên mới?", body, "Đồng ý", OFFER_SECONDS) == .Cancel { return }
     if !is_valid()? || o.until <= unix_s() || !put_override_if(o, c.choice_rev)? { return }
     log_event(Event { at_ms: unix_s() * 1000, kind: "use", from: o.from.clone(), to: o.to.clone(), cause: "auto" })?
@@ -163,5 +163,5 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock, Notify } fails { StoreError } {
         }
     }?
     let .Some(a) = account_with(load_config()?, due) else { return }
-    Notify.send("Quota của ${a.name} đã reset", "Phiên này vẫn tính tiền API. Mở phiên mới để dùng lại ${a.name}.")
+    Notify.send("Đã đến giờ reset quota", "Phiên này vẫn tính tiền API. Mở phiên mới để dùng ${known_name(a)?}.")
 }

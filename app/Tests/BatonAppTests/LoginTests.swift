@@ -30,7 +30,10 @@ struct LoginTests {
         var status = Status(active: "main", accounts: [main], logins: [Login(tool: "claude", email: "a@example.com", current: true), Login(tool: "claude", email: "b@example.com", current: false)])
         #expect(AccountText.kind(main, in: status) == "Đăng nhập trong Claude Code, a@example.com")
         #expect(status.otherLogins.map(\.email) == ["b@example.com"])
+        #expect(status.shownName(main) == "a@example.com")
+        #expect(status.shownName(Account(id: "main", name: "Công ty", kind: .login)) == "Công ty")
         status.logins = []
+        #expect(status.shownName(main) == "Account chính")
         #expect(AccountText.kind(main, in: status) == "Đăng nhập trong Claude Code")
     }
 
