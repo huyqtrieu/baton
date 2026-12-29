@@ -1,0 +1,137 @@
+namespace baton
+
+const APP_COMMAND: str = "/Contents/Helpers/baton"
+
+/// Long enough for an update that deletes the app before it puts the new one there.
+const LEAVE_SCRIPT: str = """
+trap '' HUP
+(sleep 20; exec "$$1" shell leave) </dev/null >/dev/null 2>&1 &
+"""
+
+/// The app that `command` belongs to. A copy on a disk image, in the Trash or in the folder macOS runs
+/// downloads from does not count, because it goes away without anybody removing Baton.
+fn app_of(command: str) -> Option<str> {
+    if !command.ends_with(".app$APP_COMMAND") { return .None }
+    for passing in ["/Volumes/", "/AppTranslocation/", "/.Trash/"] {
+        if command.contains(passing) { return .None }
+    }
+    .Some(command[0..command.len() - APP_COMMAND.len()].clone())
+}
+
+/// Only a clear answer counts as gone.
+fn is_there(path: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists(path) ?? true }
+
+/// The copies of the app that are still there, with the one that runs this.
+fn known_apps() -> Vec<str> needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { StoreError } {
+    let apps: Vec<str> = []
+    for a in shell_memory()?.apps {
+        if is_there(a) { apps.push(a.clone()) }
+    }
+    let own = try { app_of(std.sys.Process.self_path()?) } catch { std.sys.IoError { .. } => .None }
+    if own is .Some(a) && !apps.contains(a) { apps.push(a.clone()) }
+    apps
+}
+
+/// Whether the app set Baton up and every copy of it was deleted since. False for a setup without the app.
+fn is_app_gone() -> bool needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
+    let apps = shell_memory()?.apps.clone()
+    for a in apps {
+        if is_there(a) { return false }
+    }
+    !apps.is_empty()
+}
+
+/// The command itself and not the link to it, which can be gone when a session ends.
+fn own_path() -> str needs { std.sys.Fs, std.sys.Process } {
+    try { real_path(std.sys.Process.self_path()?) } catch { std.sys.IoError { .. } => "" }
+}
+
+/// macOS tells nobody that an app was deleted, so the command looks for it whenever a terminal opens and
+/// a session ends. The cleaning up runs by itself, so that neither has to wait.
+fn notice_app_gone(own: str) needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    if !(is_app_gone() ?? false) { return }
+    let _ = try {
+        let cmd = std.sys.command("/bin/sh")
+        let words: Vec<str> = ["-c", LEAVE_SCRIPT.clone(), "sh", own.clone()]
+        for w in words { std.sys.arg(mut cmd, w) }
+        std.sys.timeout(mut cmd, 5_000_000_000)
+        let _ = std.sys.Process.run_status(cmd)?
+        true
+    } catch { std.sys.IoError { .. } => false }
+}
+
+fn delete_all(paths: Vec<str>) needs { std.sys.Process } fails { StoreError } {
+    let cmd = std.sys.command("/bin/rm")
+    std.sys.arg(mut cmd, "-rf")
+    std.sys.arg(mut cmd, "--")
+    for p in paths { std.sys.arg(mut cmd, p) }
+    std.sys.timeout(mut cmd, 30_000_000_000)
+    let done: Option<std.sys.Output> = try std.sys.Process.run_status(cmd)
+    if done is .Some(out) && out.status is .Code { code: 0 } { return }
+    fail StoreError.Io { path: paths[0].clone() }
+}
+
+fn is_in_use() -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process } fails { StoreError } {
+    prune_sessions({ pid => is_alive(pid) })?
+    !load_sessions()?.is_empty()
+}
+
+/// Removes the command and the stand-in. The hooks of running sessions need the installed versions, so
+/// those stay until the last session ends.
+fn remove_command() needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process } fails { StoreError } {
+    if is_installed()? { remove_file(home_path(".local/bin/baton")?)? }
+    let in_use = is_in_use()?
+    delete_all([home_path(if in_use { ".local/share/baton/bin" } else { ".local/share/baton" })?])?
+    if !in_use {
+        let m = shell_memory()?
+        m.apps = []
+        remember_shell(m)?
+    }
+}
+
+/// Forgets a setup that was on, so that Baton sets itself up again when it is installed again.
+fn forget_choice(state: str) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+    if state == "off" { return }
+    let m = shell_memory()?
+    m.chosen = false
+    remember_shell(m)?
+}
+
+fn delete_secrets()
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, Vault }
+fails { StoreError, AccountError, VaultError, McpError, std.sys.IoError, std.Malformed } {
+    for p in load_mcp()?.profiles { remove_profile(p.id)? }
+    let c = load_config()?
+    if c.active != "main" { use_account("main")? }
+    for a in c.accounts {
+        if a.kind != "login" { remove_account(a.id)? }
+    }
+}
+
+/// Undoes what Baton set up on this Mac. The accounts stay for the next time, unless `all` is given.
+pub fn uninstall(all: bool)
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, Vault }
+fails { StoreError, AccountError, VaultError, McpError, ShellError, std.sys.IoError, std.Malformed } {
+    if all && is_in_use()? { fail ShellError.Running }
+    let state = shell_state()?
+    let _ = take_block_out()?
+    forget_choice(state)?
+    if all { delete_secrets()? }
+    remove_command()?
+    if all { delete_all([home_path(".config/baton")?, home_path(".local/state/baton")?])? }
+}
+
+/// The same after the app was deleted. Nobody is there to answer a question, so the accounts and their
+/// tokens always stay, and a .zshrc that can not be changed does not stop the rest.
+pub fn leave()
+needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, Notify } fails { StoreError } {
+    if !is_app_gone()? { return }
+    let state = shell_state()?
+    let first = is_installed()?
+    let cleaned: Option<str> = try take_block_out()
+    if cleaned.is_some() { forget_choice(state)? }
+    remove_command()?
+    if !first { return }
+    let rest = if cleaned.is_some() { "" } else { " Delete the baton lines in .zshrc yourself." }
+    Notify.send("Baton was removed", "Baton.app is gone, so its setup was removed too. Your accounts and tokens are kept for the next time.$rest")
+}

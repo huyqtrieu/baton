@@ -53,6 +53,11 @@ pub enum Baton {
     Shell(ShellCommand)
     /// Print the zsh function that sends `claude` through Baton
     ShellInit
+    /// Remove what Baton set up on this Mac, but keep the accounts
+    Uninstall {
+        /// Also delete the accounts, their tokens and the MCP sign-ins
+        all: bool
+    }
     /// Check Claude, the hooks and the Keychain
     Doctor
     /// Print the status for Baton.app
@@ -90,6 +95,9 @@ pub enum ShellCommand {
     /// Update the baton command to the version of the app
     @cli.Command(hidden: true)
     Sync
+    /// Clean up after the app was deleted
+    @cli.Command(hidden: true)
+    Leave
 }
 
 @derive(cli.Command)
@@ -492,8 +500,18 @@ fails { StoreError, AccountError, VaultError, AutoError, McpError, ShellError, s
             shell_sync()?
             0
         }
+        .Shell(.Leave) => {
+            leave()?
+            0
+        }
         .ShellInit => {
             std.sys.Stdio.write_out(shell_function())?
+            notice_app_gone(own_path())
+            0
+        }
+        .Uninstall { all } => {
+            uninstall(all)?
+            say(if all { "Removed Baton with its accounts, tokens and MCP sign-ins. Now quit Baton and delete the app." } else { "Removed the setup. The accounts are kept. Now quit Baton and delete the app, otherwise it sets itself up again." })?
             0
         }
         .Doctor => doctor()?
@@ -548,6 +566,7 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Random, std.sys.Stdio, s
         ShellError.Taken => "There is another file at ~/.local/bin/baton. Move it away first"
         ShellError.Damaged => "The Baton block in .zshrc is damaged. Open the file, delete the lines from >>> baton >>> to <<< baton <<<, then try again"
         ShellError.NotSeen => "A new terminal does not see the Baton block, so it was removed again. Check whether .zshrc has a return or exit in the middle"
+        ShellError.Running => "Claude sessions are still running with these accounts. Close them first"
         ShellError.NotInstalled => "Could not install the baton command in ~/.local/bin"
         std.sys.IoError { .. } => "Cannot read your input. Run this command in Terminal"
         std.Malformed { .. } => "The input is not valid. A date must look like YYYY-MM-DD"
@@ -565,7 +584,12 @@ pub fn main() -> u8 {
             run_hook(args[1])
             return 0
         }
-        if args.len() > 0 && args[0] == "run" { return answer(Baton.Run { args: args.slice(1, args.len()) }) }
+        if args.len() > 0 && args[0] == "run" {
+            let own = own_path()
+            let code = answer(Baton.Run { args: args.slice(1, args.len()) })
+            notice_app_gone(own)
+            return code
+        }
         cli.run_as<Baton>("baton", "", { cmd => answer(cmd) })
     }
 }

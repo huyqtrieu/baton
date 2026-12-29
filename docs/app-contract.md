@@ -26,6 +26,8 @@ The app runs the `baton` binary with an argument list, not through a shell. Exit
 | `baton mcp gh-accounts` | Prints a JSON array of `"host/name"` with the `gh` accounts that work with MCP. Fails when `gh` is missing or too old |
 | `baton shell on`, `baton shell off` | Installs the `baton` command and adds or removes the block in `~/.zshrc` |
 | `baton shell sync` | Called by the app when it opens: updates the `baton` command if it was ever installed, and never replaces a newer version |
+| `baton uninstall [--all]` | Removes the block, the command and the installed versions; `--all` also deletes accounts, tokens and MCP sign-ins, and fails while sessions are running. The app must not call the core afterwards, because that creates its folders again |
+| `baton shell leave` | Called by the command itself, in the background, when every copy of the app that ran `shell on` or `shell sync` is gone: removes the setup and keeps the accounts |
 | `baton project set FOLDER ID`, `baton project clear FOLDER` | Assigns, clears a profile |
 
 - `mcp.profiles[].servers[].state` is `ok`, `sign_in`, `failed`, or empty when not checked yet. It is the last result, from `checked_ms`, not the live state. For GitHub, `ok` only means that `gh` is signed in.

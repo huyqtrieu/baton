@@ -118,14 +118,15 @@ make test       # every test: Blood, end to end, Swift
 
 ## Uninstall
 
-Follow this order, because the first steps need the `baton` command:
+In the app, open **Settings** and choose **Uninstall…**. Baton removes its block from `.zshrc`, the `baton` command and the login item, then moves itself to the Trash. You choose whether the accounts, with their tokens and MCP sign-ins, are deleted too.
+
+You can also just delete the app in Finder. About 20 seconds after you open the next terminal, or end a session, the `baton` command sees that the app is gone and removes the setup by itself. It never deletes accounts and tokens on its own; to delete those, use the button before you delete the app.
+
+Without the app, or from a script:
 
 ```sh
-baton shell off                  # remove Baton's block from .zshrc
-baton mcp profile-remove NAME    # each profile, to delete its MCP sign-ins from the Keychain
-baton account remove NAME        # each account, to delete its token from the Keychain
-rm ~/.local/bin/baton
-rm -r ~/.local/share/baton ~/.config/baton ~/.local/state/baton
+baton uninstall          # remove the setup, keep the accounts
+baton uninstall --all    # also delete accounts, tokens and MCP sign-ins
 ```
 
-Then quit Baton completely and delete `/Applications/Baton.app`. If you install it again, it sets itself up as it did the first time.
+A session that is still running keeps the files it needs until it ends. If you install Baton again, it sets itself up as it did the first time.

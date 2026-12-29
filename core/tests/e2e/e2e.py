@@ -1268,6 +1268,100 @@ def a_missing_claude_is_named(b):
         assert "the claude command was not found" in out, out
 
 
+def with_app(b, name="Baton"):
+    """A copy of the app with the real command in it, set up the way the app does it."""
+    app = b.dir + "/Applications/" + name + ".app"
+    os.makedirs(app + "/Contents/Helpers")
+    shutil.copy(BATON, app + "/Contents/Helpers/baton")
+    b.write(b.home + "/.zshrc", "A=1\n")
+    b.call("shell", "on", env={"SHELL": "/bin/zsh"}, program=app + "/Contents/Helpers/baton")
+    # The wait before the cleaning up is not worth a real one here.
+    b.write(b.dir + "/quick/sleep", "#!/bin/sh\n")
+    os.chmod(b.dir + "/quick/sleep", 0o755)
+    b.env["PATH"] = b.dir + "/quick:" + b.env["PATH"]
+    b.env["SHELL"] = "/bin/zsh"
+    return app
+
+
+def setup_left(b):
+    found = [p for p in ("/.local/bin/baton", "/.local/share/baton/bin", "/.local/share/baton/versions") if os.path.lexists(b.home + p)]
+    return found + (["/.zshrc"] if "baton" in open(b.home + "/.zshrc").read() else [])
+
+
+def uninstalling_keeps_the_accounts(b):
+    if not os.path.exists("/bin/zsh"):
+        return
+    app = with_app(b)
+    b.add("Work", "token", TOKEN)
+    b.call("uninstall", program=app + "/Contents/Helpers/baton")
+    assert setup_left(b) == [] and open(b.home + "/.zshrc").read() == "A=1\n", setup_left(b)
+    status = json.loads(b.call("status", "--json"))
+    assert [a["name"] for a in status["accounts"]][1:] == ["Work"] and len(os.listdir(b.fake + "/keychain")) == 1
+    assert not status["shell_chosen"], "the app would not set itself up when it is installed again"
+
+
+def uninstalling_everything_leaves_nothing(b):
+    if not os.path.exists("/bin/zsh"):
+        return
+    with_app(b)
+    b.add("Work", "token", TOKEN)
+    b.call("use", "Work")
+    b.call("mcp", "profile-add", "A")
+    b.call("mcp", "add", "A", "jira")
+    b.call("mcp", "login", "jira-a")
+    t = b.term("run")
+    b.started(t)
+    assert "running" in b.call("uninstall", "--all", code=1)
+    assert len(os.listdir(b.fake + "/keychain")) == 1 and "/.zshrc" in setup_left(b), "a refused removal changed something"
+    assert b.finish(t) == 0
+    b.call("uninstall", "--all")
+    assert setup_left(b) == [] and os.listdir(b.fake + "/keychain") == [] and os.listdir(b.fake + "/mcp") == []
+    for left in ("/.config/baton", "/.local/state/baton", "/.local/share/baton"):
+        assert not os.path.exists(b.home + left), left
+
+
+def a_deleted_app_takes_its_setup_along(b):
+    if not os.path.exists("/bin/zsh"):
+        return
+    app = with_app(b)
+    b.add("Work", "token", TOKEN)
+    baton = b.home + "/.local/bin/baton"
+    b.call("shell", "leave", program=baton)
+    assert len(setup_left(b)) == 4, "removed while the app is there"
+    t = b.term("run", program=baton)
+    b.started(t)
+    shutil.rmtree(app)
+    r = subprocess.run(["/bin/zsh", "-ic", "true"], stdin=subprocess.DEVNULL, capture_output=True, text=True, env=b.env, timeout=20)
+    assert r.returncode == 0, r
+    until(lambda: setup_left(b) == ["/.local/share/baton/versions"], "the setup to go, except what the running session needs")
+    assert open(b.home + "/.zshrc").read() == "A=1\n"
+    until(lambda: os.path.exists(b.fake + "/osascript.log"), "the notice")
+    assert b.finish(t) == 0
+    until(lambda: setup_left(b) == [], "the rest to go after the session")
+    assert len(os.listdir(b.fake + "/keychain")) == 1, "the token was deleted without asking"
+    assert open(b.fake + "/osascript.log").read().count("\n") == 1, "said twice"
+
+
+def a_setup_without_an_app_or_with_another_copy_stays(b):
+    if not os.path.exists("/bin/zsh"):
+        return
+    env = {"SHELL": "/bin/zsh"}
+    b.write(b.home + "/.zshrc", "")
+    b.call("shell", "on", env=env)
+    b.call("shell", "leave", env=env)
+    assert len(setup_left(b)) == 4, "a setup made without the app was removed"
+    b.call("shell", "off", env=env)
+    first, second = with_app(b), with_app(b, "Second")
+    shutil.rmtree(second)
+    b.call("shell", "leave")
+    assert len(setup_left(b)) == 4, "removed although another copy of the app is there"
+    shutil.rmtree(first)
+    # Installed again by hand, without the app.
+    b.call("shell", "on")
+    b.call("shell", "leave")
+    assert len(setup_left(b)) == 4, "a later setup without the app was removed"
+
+
 CASES = [token_account_and_exit_code, main_account_and_api_key, interrupt_reaches_only_claude, signals_stop_claude,
          killed_claude_leaves_a_sane_terminal, overrides_are_refused, missing_token_is_explained,
          disabled_hooks_only_warn, dead_sessions_are_forgotten, users_status_line_is_kept, quota_and_errors_are_listed,
@@ -1282,7 +1376,8 @@ CASES = [token_account_and_exit_code, main_account_and_api_key, interrupt_reache
          a_test_of_the_main_account_knows_whose_number_it_is, a_switch_wins_over_status_lines_in_flight, a_replaced_token_starts_without_numbers,
          a_claude_that_never_tells_who_is_signed_in_still_has_quota, a_refused_sign_in_recovers_by_itself,
          a_slow_sign_in_answer_does_not_hold_up_claude, a_tool_only_the_shell_knows_is_found_and_stays, a_test_of_a_replaced_token_proves_nothing,
-         a_missing_claude_is_named, a_damaged_block_never_costs_the_users_lines, the_folder_zsh_really_reads_is_used, the_command_is_kept_up_to_date_but_never_older, the_stand_in_never_finds_itself, only_a_program_counts_as_claude, a_folder_is_known_by_more_than_its_spelling, every_kind_of_worktree_keeps_its_profile, the_callers_settings_stay_in_place_and_out_of_sight, a_signal_from_a_program_reaches_claude, a_background_job_is_not_suspended, a_failed_removal_keeps_the_connection, a_cancelled_sign_in_changes_nothing, gh_says_what_is_missing, a_newer_mcp_file_is_refused, a_nested_status_line_does_not_call_itself, a_commented_block_is_off_and_stays_off, a_rollback_takes_only_the_block, another_programs_baton_is_left_alone, only_a_sure_email_is_shown, a_worktree_inside_its_repo_keeps_the_closest_profile]
+         a_missing_claude_is_named, a_damaged_block_never_costs_the_users_lines, the_folder_zsh_really_reads_is_used, the_command_is_kept_up_to_date_but_never_older, the_stand_in_never_finds_itself, only_a_program_counts_as_claude, a_folder_is_known_by_more_than_its_spelling, every_kind_of_worktree_keeps_its_profile, the_callers_settings_stay_in_place_and_out_of_sight, a_signal_from_a_program_reaches_claude, a_background_job_is_not_suspended, a_failed_removal_keeps_the_connection, a_cancelled_sign_in_changes_nothing, gh_says_what_is_missing, a_newer_mcp_file_is_refused, a_nested_status_line_does_not_call_itself, a_commented_block_is_off_and_stays_off, a_rollback_takes_only_the_block, another_programs_baton_is_left_alone, only_a_sure_email_is_shown, a_worktree_inside_its_repo_keeps_the_closest_profile,
+         uninstalling_keeps_the_accounts, uninstalling_everything_leaves_nothing, a_deleted_app_takes_its_setup_along, a_setup_without_an_app_or_with_another_copy_stays]
 
 failed = 0
 ran = [c for c in CASES if ONLY in c.__name__]

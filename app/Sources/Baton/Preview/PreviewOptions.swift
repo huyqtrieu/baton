@@ -16,6 +16,7 @@ enum PreviewOptions {
         }
     }
 
-    static var opensSettings: Bool { wanted == "settings" || wanted == "auto" }
+    static var opensSettings: Bool { wanted == "settings" || wanted == "auto" || wanted == "uninstall" }
     static var confirmsAuto: Bool { wanted == "auto" }
+    static var confirmsUninstall: Bool { wanted == "uninstall" }
 }

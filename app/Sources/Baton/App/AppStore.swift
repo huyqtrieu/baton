@@ -6,7 +6,7 @@ import Observation
 @MainActor @Observable
 final class AppStore {
     enum Request: Hashable {
-        case use(String), add, forget(String), quota, interval, replace(String), rename(String), remove(String), test(String), warning, auto, stop, shell, mcp(McpChange)
+        case use(String), add, forget(String), quota, interval, replace(String), rename(String), remove(String), test(String), warning, auto, stop, shell, uninstall, mcp(McpChange)
     }
 
     enum Check: Equatable { case works, failed(String) }
@@ -33,6 +33,8 @@ final class AppStore {
     @ObservationIgnored private var asked = 0
     @ObservationIgnored private var signingIn: Task<Void, any Error>?
     @ObservationIgnored private var answered = 0
+    /// After that nothing is asked any more, because the core would create its folders again.
+    @ObservationIgnored private var isUninstalled = false
 
     init(core: any Core) { self.core = core }
 
@@ -86,6 +88,7 @@ final class AppStore {
     }
 
     func refresh() async {
+        guard !isUninstalled else { return }
         asked += 1
         let mine = asked
         var answer: Status?
@@ -165,6 +168,13 @@ final class AppStore {
         let problem = await run(.shell) { try await $0.setShell(on: on) }
         if problem == nil { dismissShellNotice() }
         return problem
+    }
+
+    func uninstall(deletingData: Bool) async -> String? {
+        await run(.uninstall) {
+            try await $0.uninstall(deletingData: deletingData)
+            isUninstalled = true
+        }
     }
 
     /// Whether the app has set up the shell by itself and the user has not answered yet.
@@ -268,6 +278,7 @@ final class AppStore {
 
     /// The request counts as running until the new state is loaded, so a control never shows the old value as done.
     private func run(_ request: Request, _ body: (any Core) async throws -> Void) async -> String? {
+        guard !isUninstalled else { return "Baton is already uninstalled. Quit it and delete the app." }
         guard running.insert(request).inserted else { return "Still working, wait a moment." }
         defer { running.remove(request) }
         var problem: String?

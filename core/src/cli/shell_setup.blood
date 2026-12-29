@@ -55,12 +55,15 @@ pub enum ShellError {
     Damaged
     /// A new shell does not run the block, for example because the file returns before it.
     NotSeen
+    /// Sessions still use what would be deleted.
+    Running
 }
 
 /// `rc` is the file the user's zsh reads, which an app started from Finder can not tell by itself.
-/// `chosen` is true once the user or the app turned this on or off.
+/// `chosen` is true once the user or the app turned this on or off. `apps` are the copies of Baton.app
+/// that installed the command.
 @derive(std.Json, Eq)
-struct ShellMemory { rc: str = "", chosen: bool = false }
+struct ShellMemory { rc: str = "", chosen: bool = false, apps: Vec<str> = [] }
 
 /// A .zshrc taken apart. Only a line that is nothing but the marker counts, so that a block the user
 /// commented out, or a remark about it, is the user's own text.
@@ -257,10 +260,11 @@ pub fn shell_on() needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Cloc
             fail ShellError.NotSeen
         }
     }
-    remember_shell(ShellMemory { rc, chosen: true })?
+    remember_shell(ShellMemory { rc, chosen: true, apps: known_apps()? })?
 }
 
-pub fn shell_off() needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } fails { StoreError, ShellError } {
+/// Takes the block out of every file it may be in. Answers which file zsh reads.
+fn take_block_out() -> str needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } fails { StoreError, ShellError } {
     let rc = find_zshrc()?
     let paths: Vec<str> = [real_path(rc)]
     // An earlier setup may have used the file in the home folder although zsh reads another one.
@@ -272,7 +276,12 @@ pub fn shell_off() needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clo
         let new = without_block(text)
         if new != text { write_zshrc(path, new)? }
     }
-    remember_shell(ShellMemory { rc, chosen: true })?
+    rc
+}
+
+pub fn shell_off() needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } fails { StoreError, ShellError } {
+    let rc = take_block_out()?
+    remember_shell(ShellMemory { rc, chosen: true, apps: shell_memory()?.apps.clone() })?
 }
 
 /// Whether ~/.local/bin/baton is a command this app installed.
@@ -288,12 +297,15 @@ pub fn shell_sync() needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Cl
     let state = shell_state()?
     if state == "off" && !is_installed()? { return }
     install_command()?
+    let m = shell_memory()?
+    m.apps = known_apps()?
+    remember_shell(m)?
     if state != "on" { return }
     let rc = find_zshrc()?
     let path = real_path(rc)
     let text = read_zshrc(path)?
     if shell_state_in(text) == "on" {
         if !text.contains(BLOCK.trim()) { write_zshrc(path, with_block(text))? }
-        remember_shell(ShellMemory { rc, chosen: true })?
+        remember_shell(ShellMemory { rc, chosen: true, apps: m.apps.clone() })?
     }
 }

@@ -26,6 +26,8 @@ public protocol Core: Sendable {
     func setShell(on: Bool) async throws
     /// Brings the installed command up to date with this app; does nothing for a user who never turned it on.
     func syncShell() async throws
+    /// Undoes what Baton set up on this Mac, and with `deletingData` also deletes accounts, tokens and MCP sign-ins.
+    func uninstall(deletingData: Bool) async throws
     func changeMcp(_ change: McpChange) async throws
     /// "host/login" of every account signed in to the GitHub command `gh`.
     func githubAccounts() async throws -> [String]

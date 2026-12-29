@@ -174,6 +174,8 @@ pub fn remove_session(id: str) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } 
 /// Forgets the sessions whose process is gone.
 pub fn prune_sessions(alive: (u64) -> bool from { alive })
 needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError } {
+    // Without the lock, because taking it would create the folder of a Baton that was just removed.
+    if load_sessions()?.is_empty() { return }
     locked() {
         for s in load_sessions()? {
             if alive(s.pid) { continue }

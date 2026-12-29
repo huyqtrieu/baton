@@ -135,6 +135,7 @@ public final class MockCore: Core {
         $0.shellChosen = true
     } }
     public func syncShell() async throws {}
+    public func uninstall(deletingData: Bool) async throws {}
     public func changeMcp(_ change: McpChange) async throws { try update { try $0.mcp.apply(change) } }
     public func githubAccounts() async throws -> [String] { ["github.com/me"] }
 

@@ -58,6 +58,7 @@ final class FakeCore: Core {
         current.shellChosen = true
     }
     func syncShell() async throws { try act("sync") }
+    func uninstall(deletingData: Bool) async throws { try act("uninstall \(deletingData)") }
     func githubAccounts() async throws -> [String] {
         if let githubFailure { throw githubFailure }
         return ["github.com/me"]

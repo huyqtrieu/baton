@@ -3,11 +3,12 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(AppStore.self) private var store
+    var quit: () -> Void
 
     var body: some View {
         Group {
             if let status = store.status {
-                SettingsForm(status: status)
+                SettingsForm(status: status, quit: quit)
             } else {
                 ContentUnavailableView(
                     "Could not read the settings", systemImage: "exclamationmark.triangle", description: Text(store.loadError ?? "Reading…"))
@@ -22,6 +23,7 @@ struct SettingsView: View {
 private struct SettingsForm: View {
     @Environment(AppStore.self) private var store
     var status: Status
+    var quit: () -> Void
 
     @State private var confirming = PreviewOptions.confirmsAuto
     @State private var problem: String?
@@ -82,6 +84,7 @@ private struct SettingsForm: View {
             } footer: {
                 Text("Baton never switches to another subscription on its own.").frame(maxWidth: .infinity, alignment: .leading)
             }
+            UninstallSection(quit: quit)
         }
         .formStyle(.grouped)
         .onReceive(NotificationCenter.default.publisher(for: AppDelegate.willHide)) { _ in confirming = false }

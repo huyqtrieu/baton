@@ -37,6 +37,8 @@ private func failure(_ body: () async throws -> Void) async -> CoreError? {
     Call(["shell", "on"]) { try await $0.setShell(on: true) },
     Call(["shell", "off"]) { try await $0.setShell(on: false) },
     Call(["shell", "sync"]) { try await $0.syncShell() },
+    Call(["uninstall"]) { try await $0.uninstall(deletingData: false) },
+    Call(["uninstall", "--all"]) { try await $0.uninstall(deletingData: true) },
     Call(["mcp", "profile-add", "A"]) { try await $0.changeMcp(.addProfile("A")) },
     Call(["mcp", "profile-rename", "p1", "B"]) { try await $0.changeMcp(.renameProfile("p1", to: "B")) },
     Call(["mcp", "profile-remove", "p1"]) { try await $0.changeMcp(.removeProfile("p1")) },

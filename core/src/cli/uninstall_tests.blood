@@ -1,0 +1,9 @@
+namespace baton
+
+test "only an app that stays where it is counts" {
+    assert app_of("/Applications/Baton.app/Contents/Helpers/baton") == .Some("/Applications/Baton.app")
+    for other in ["/Users/x/.local/bin/baton", "/x/Contents/Helpers/baton", "/Volumes/Baton/Baton.app/Contents/Helpers/baton",
+        "/private/var/folders/x/AppTranslocation/1/d/Baton.app/Contents/Helpers/baton", "/Users/x/.Trash/Baton.app/Contents/Helpers/baton"] {
+        assert app_of(other) == .None
+    }
+}

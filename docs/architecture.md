@@ -63,6 +63,7 @@ Blood tests sit next to the file they check and are named `*_tests.blood`.
 | `cli` | `main` | Parses commands, prints results, turns errors into plain sentences |
 | | `status` | Data for `baton status --json` |
 | | `shell`, `shell_setup`, `doctor` | The zsh function; installing the command and editing `.zshrc`; self-check |
+| | `uninstall` | Undoes the setup, on request or when the app was deleted |
 | `accounts` | `account` | Adds, renames, removes and selects accounts, and replaces their secrets |
 | | `vault` | Keychain, through the `Vault` service |
 | | `probe` | Tests an account with a short prompt |
@@ -91,7 +92,7 @@ Blood tests sit next to the file they check and are named `*_tests.blood`.
 | `~/.config/baton/config.json` | Accounts (id, name, kind, creation date, last 3 characters), selected account, thresholds |
 | `~/.config/baton/mcp.json` | MCP profiles, projects, shared MCP servers |
 | `~/.local/share/baton/` | Versions of the `baton` command, and the `claude` command that comes before Claude Code in PATH |
-| `~/.local/state/baton/` | Quota, running sessions, history, plan emails (`logins.json`), MCP check results, which `.zshrc` file is in use, `--settings` for sessions opened by other programs |
+| `~/.local/state/baton/` | Quota, running sessions, history, plan emails (`logins.json`), MCP check results, which `.zshrc` file is in use and which copies of the app set it up, `--settings` for sessions opened by other programs |
 | Keychain | Tokens and API keys |
 
 Files are written to a temporary file and then renamed, with mode `0600`. If `config.json` is corrupt or comes from a newer version, Baton reports an error and does not overwrite it. A corrupt state file is treated as having no data yet.

@@ -167,4 +167,17 @@ struct AppStoreTests {
         #expect(core.calls.contains("warn 20"))
         #expect(core.calls.contains("auto true 4"))
     }
+
+    @Test func nothingIsAskedAfterUninstalling() async {
+        let core = FakeCore()
+        let store = AppStore(core: core)
+        await store.refresh()
+        core.failure = CoreError("busy")
+        #expect(await store.uninstall(deletingData: true) == "busy")
+        core.failure = nil
+        #expect(await store.uninstall(deletingData: false) == nil)
+        await store.refresh()
+        await store.refreshQuotaIfDue(at: .distantFuture)
+        #expect(core.calls.last == "uninstall false")
+    }
 }

@@ -36,7 +36,7 @@ struct BatonApp: App {
         }
 
         Settings {
-            SettingsView()
+            SettingsView(quit: delegate.quitForGood)
                 .environment(store)
                 .environment(\.locale, Locale(identifier: "en_US"))
         }

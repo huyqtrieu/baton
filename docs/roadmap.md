@@ -7,7 +7,7 @@
 | MCP profiles: Slack, Gmail, Jira API tokens, MCP servers started by a command | The first version has Jira, GitHub, Notion and custom URLs: [design](design/mcp-profiles.md) |
 | Moving a running session to another account | [Draft](design/moving-sessions.md). Resuming between the main account and a token has been tried and works |
 | Estimating API cost | Not started |
-| Commands to go back to the previous version and to uninstall | Done by hand for now, following the README |
+| A command to go back to the previous version | Done by hand for now, by installing the earlier app |
 
 ## New ideas
 

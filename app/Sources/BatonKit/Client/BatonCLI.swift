@@ -122,6 +122,11 @@ public struct BatonCLI: Core {
     public func setShell(on: Bool) async throws { try await run(["shell", on ? "on" : "off"], timeout: max(timeout, Self.shellTimeout)) }
     public func syncShell() async throws { try await run(["shell", "sync"], timeout: max(timeout, Self.shellTimeout)) }
 
+    public func uninstall(deletingData: Bool) async throws {
+        // Signing out of the MCP connections takes a few seconds each.
+        try await run(["uninstall"], options: deletingData ? ["--all"] : [], timeout: max(timeout, Self.signInTimeout))
+    }
+
     public func changeMcp(_ change: McpChange) async throws {
         let long = max(timeout, Self.signInTimeout)
         switch change {
