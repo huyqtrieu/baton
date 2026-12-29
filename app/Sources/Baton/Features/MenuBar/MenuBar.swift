@@ -24,7 +24,7 @@ struct MenuBarLabel: View {
 
     private var spoken: String {
         if let key = store.status?.fallbackAccount(at: store.now) { return "New sessions use \(key.name) and cost money" }
-        guard let account = store.status?.activeAccount else { return AccountText.noQuota }
-        return "\(account.name). \(AccountText.spoken(account.quota?.live(at: store.now)))"
+        guard let status = store.status, let account = status.activeAccount else { return AccountText.noQuota }
+        return "\(status.shownName(account)). \(AccountText.spoken(account.quota?.live(at: store.now)))"
     }
 }

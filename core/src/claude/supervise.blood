@@ -112,11 +112,11 @@ fn secret_of(a: Account) -> str needs { Vault } fails { VaultError } {
     if a.kind == "login" { "" } else { Vault.read(a.id)? }
 }
 
-fn account_text(a: Account, who: SignIn) -> str needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
+fn account_text(a: Account, who: SignIn) -> str {
     if a.kind != "login" { return a.name.clone() }
     match who {
         .Plan { email } => shown_name(a, email)
-        .Broken => known_name(a)?
+        // Without an answer the email on record may be someone else's.
         _ => if a.name == MAIN_NAME { "the Claude Code sign-in" } else { a.name.clone() }
     }
 }
@@ -177,7 +177,7 @@ fails { StoreError, AccountError, VaultError, McpError, std.sys.IoError, std.Mal
     }
     // Another program may take what is written here for an error of Claude.
     if mode.is_some() {
-        std.sys.Stdio.eprintln("Account: ${account_text(a, who)?}")
+        std.sys.Stdio.eprintln("Account: ${account_text(a, who)}")
         if temporary is .Some(o) { std.sys.Stdio.eprintln(fallback_text(c, o)) }
         if mcp is .Some(m) { std.sys.Stdio.eprintln(m.note) }
         if hooks_disabled(paths) { std.sys.Stdio.eprintln("The quota cannot be tracked because hooks are turned off") }

@@ -171,6 +171,9 @@ final class AppStore {
     private(set) var hasSetUpShell = false
     @ObservationIgnored private var defaults: UserDefaults?
 
+    /// The user may have turned it off in Terminal meanwhile.
+    var showsShellNotice: Bool { hasSetUpShell && status?.shell != "off" }
+
     func dismissShellNotice() {
         hasSetUpShell = false
         defaults?.removeObject(forKey: Self.noticeKey)
@@ -187,12 +190,18 @@ final class AppStore {
             try? await core.syncShell()
             return
         }
+        // An earlier version remembered only here that it had set up the shell, so "off" was a choice.
+        if defaults.bool(forKey: Self.earlierKey) {
+            _ = await setShell(on: false)
+            return
+        }
         guard await setShell(on: true) == nil else { return }
         hasSetUpShell = true
         defaults.set(true, forKey: Self.noticeKey)
     }
 
     private static let noticeKey = "showsShellNotice"
+    private static let earlierKey = "hasSetUpShell"
 
     func change(_ change: McpChange) async -> String? { await run(.mcp(change)) { try await $0.changeMcp(change) } }
 

@@ -50,13 +50,21 @@ fn main_repo_folder(cwd: str) -> Option<str> needs { std.sys.Fs } {
     .Some("${std.path.normalize(std.path.join(root, repo))}${cwd[root.len()..cwd.len()]}")
 }
 
+/// Where to look for the project of `cwd`, the closest first. In a worktree the main repo comes before
+/// the folders around the worktree, which may be another part of the very same repo.
+fn folders_of(cwd: str) -> Vec<str> needs { std.sys.Fs } {
+    let .Some(twin) = main_repo_folder(cwd) else { return folders_up(cwd, "") }
+    let all = folders_up(cwd, repo_root(cwd) ?? "")
+    for f in folders_up(twin, "") { all.push(f.clone()) }
+    for f in folders_up(cwd, "") { all.push(f.clone()) }
+    all
+}
+
 /// `.None` in a folder without a profile, where nothing changes.
 fn mcp_for(cwd: str, self_path: str) -> Option<McpLaunch>
 needs { std.sys.Fs, std.sys.Env } fails { StoreError, McpError } {
     let c = load_mcp()?
-    let dirs: Vec<str> = [cwd.clone()]
-    if main_repo_folder(cwd) is .Some(repo) { dirs.push(repo) }
-    let .Some(p) = profile_for(c, dirs) else { return .None }
+    let .Some(p) = profile_for(c, folders_of(cwd)) else { return .None }
     .Some(mcp_launch(c, p, user_servers()?, self_path))
 }
 

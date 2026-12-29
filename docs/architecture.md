@@ -123,3 +123,4 @@ Automated tests use fakes of `claude`, `security`, `osascript`, `gh`, `agy` and 
 - If the status line is cancelled midway, the user's script may keep running for up to 5 more seconds.
 - Slow macOS notifications slow down the status line.
 - If `SIGTERM` arrives while a token is being entered, the terminal stops showing typed characters. Run `stty echo` to fix it.
+- A script that runs in a terminal, starts `baton run` itself and sends only that process a `SIGINT` gets no reaction, because Baton takes it for a Ctrl-C that Claude has already seen. `SIGTERM` works.

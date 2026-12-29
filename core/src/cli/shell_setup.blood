@@ -21,6 +21,10 @@ fi
 const INSTALL_SCRIPT: str = """
 set -e
 self=$$1; dir=$$HOME/.local/share/baton/versions/$$2; bin=$$HOME/.local/bin
+case $$(readlink "$$bin/baton" || :) in
+  "$$HOME/.local/share/baton/versions/"*) ;;
+  *) if [ -e "$$bin/baton" ] || [ -L "$$bin/baton" ]; then exit 3; fi ;;
+esac
 mkdir -p "$$dir" "$$bin"
 # An older copy of the app must not take a newer command away.
 now=$$(readlink "$$bin/baton" || :); now=$${now%/baton}; now=$${now##*/}
@@ -33,7 +37,6 @@ mkdir -p "$$HOME/.local/share/baton/bin"
 printf '%s\n' "$$3" > "$$HOME/.local/share/baton/bin/.claude.new.$$$$"
 chmod 755 "$$HOME/.local/share/baton/bin/.claude.new.$$$$"
 mv -f "$$HOME/.local/share/baton/bin/.claude.new.$$$$" "$$HOME/.local/share/baton/bin/claude"
-if [ -e "$$bin/baton" ] && [ ! -L "$$bin/baton" ]; then exit 3; fi
 ln -s "$$dir/baton" "$$bin/.baton.new.$$$$"
 mv -fh "$$bin/.baton.new.$$$$" "$$bin/baton"
 """
@@ -59,51 +62,59 @@ pub enum ShellError {
 @derive(std.Json, Eq)
 struct ShellMemory { rc: str = "", chosen: bool = false }
 
-/// Whether every start of a block has its own end, in that order.
-fn is_whole(text: str) -> bool {
+/// A .zshrc taken apart. Only a line that is nothing but the marker counts, so that a block the user
+/// commented out, or a remark about it, is the user's own text.
+struct Zshrc {
+    /// Every start of a block has its own end, in that order.
+    whole: bool
+    found: bool
+    /// Some block still runs, and was not switched off by commenting out its lines.
+    live: bool
+    /// Everything but the blocks.
+    rest: str
+}
+
+fn is_init_line(line: str) -> bool { line.contains("baton") && line.contains("shell-init") && !line.trim().starts_with("#") }
+
+fn read_blocks(text: str) -> Zshrc {
+    let z = Zshrc { whole: true, found: false, live: false, rest: "" }
     let inside = false
+    let kept: Vec<str> = []
     for line in text.split("\n") {
         let mark = line.trim()
         if mark == BLOCK_START {
-            if inside { return false }
+            if inside { z.whole = false }
             inside = true
-        }
-        if mark == BLOCK_END {
-            if !inside { return false }
+            z.found = true
+            // The empty line that was put before the block goes with it.
+            if kept.len() > 1 && kept[kept.len() - 1].is_empty() { let _ = kept.pop() ?? "" }
+        } else if mark == BLOCK_END {
+            if !inside { z.whole = false }
             inside = false
+        } else if inside {
+            z.live = z.live || is_init_line(line)
+        } else {
+            kept.push(line.clone())
         }
     }
-    !inside
+    z.whole = z.whole && !inside
+    z.rest = if z.found && z.whole { std.text.join(kept, "\n") } else { text.clone() }
+    z
 }
 
 /// "on" when Baton's own block is there, "manual" for a line the user wrote, otherwise "off".
 fn shell_state_in(text: str) -> str {
-    if text.contains(BLOCK_START) { return if is_whole(text) { "on" } else { "off" } }
-    for line in text.lines() {
-        if line.contains("baton shell-init") && !line.trim().starts_with("#") { return "manual" }
+    let z = read_blocks(text)
+    if !z.whole { return "off" }
+    if z.live { return "on" }
+    for line in z.rest.lines() {
+        if is_init_line(line) { return "manual" }
     }
     "off"
 }
 
-fn without_first_block(text: str) -> Option<str> {
-    let .Some(head) = before(text, BLOCK_START) else { return .None }
-    let .Some(rest) = after(text, BLOCK_START) else { return .None }
-    let .Some(tail) = after(rest, BLOCK_END) else { return .None }
-    let next = if tail.starts_with("\n") { tail[1..tail.len()].clone() } else { tail }
-    // The empty line that was put before the block goes with it.
-    let kept = if head.ends_with("\n\n") { head[0..head.len() - 1].clone() } else { head }
-    .Some("$kept$next")
-}
-
 /// The text without Baton's blocks; everything else stays as it was.
-fn without_block(text: str) -> str {
-    let left = text.clone()
-    while is_whole(left) {
-        let .Some(next) = without_first_block(left) else { return left }
-        left = next
-    }
-    left
-}
+fn without_block(text: str) -> str { read_blocks(text).rest }
 
 /// Last in the file, so that it wins over an alias of the same name.
 fn with_block(text: str) -> str {
@@ -130,7 +141,7 @@ fn user_shell() -> str needs { std.sys.Env } { std.sys.Env.var_non_empty("SHELL"
 
 /// Asks zsh where its files are, because ZDOTDIR is usually set in a file only zsh reads.
 fn find_zshrc() -> str needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } fails { StoreError } {
-    let asked: Option<str> = try ask_shell(user_shell(), "-lc", "printf 'BATON_DIR=%s\\n' \"$$ZDOTDIR\"", "BATON_DIR=")
+    let asked: Option<str> = try ask_shell([user_shell(), "-lc", "printf 'BATON_DIR=%s\\n' \"$$ZDOTDIR\""], "BATON_DIR=")
     let dir = asked ?? (std.sys.Env.var("ZDOTDIR") ?? "")
     if dir.is_empty() { home_path(".zshrc")? } else { std.path.join(dir, ".zshrc") }
 }
@@ -146,8 +157,14 @@ pub fn shell_state() -> str needs { std.sys.Fs, std.sys.Env } fails { StoreError
 /// slow shell says nothing about the setup.
 fn is_seen() -> bool needs { std.sys.Process, std.sys.Clock, std.sys.Env } {
     let question = "[[ \"$$(whence -f claude)\" == *'baton run'* ]] && printf 'BATON_SEEN=yes\\n' || printf 'BATON_SEEN=no\\n'"
-    let seen: Option<str> = try ask_shell(user_shell(), "-ic", question, "BATON_SEEN=")
-    seen != .Some("no")
+    let words: Vec<str> = [user_shell(), "-ic", question]
+    let seen: Option<str> = try ask_shell(words, "BATON_SEEN=")
+    if seen != .Some("no") { return true }
+    // Some setups stop early without a terminal, so the question is asked once more in one.
+    let terminal: Vec<str> = ["/usr/bin/script", "-q", "/dev/null"]
+    for w in words { terminal.push(w.clone()) }
+    let again: Option<str> = try ask_shell(terminal, "BATON_SEEN=")
+    (again ?? "").trim() != "no"
 }
 
 fn write_zshrc(path: str, text: str) needs { std.sys.Fs } fails { ShellError } {
@@ -218,7 +235,7 @@ fn install_command() needs { std.sys.Process } fails { ShellError, std.sys.IoErr
 
 fn read_zshrc(path: str) -> str needs { std.sys.Fs } fails { StoreError, ShellError } {
     let text = try { read_optional(path)? ?? "" } catch { StoreError.Corrupt { .. } | StoreError.Io { .. } => fail ShellError.Unwritable, e => fail e }
-    if !is_whole(text) { fail ShellError.Damaged }
+    if !read_blocks(text).whole { fail ShellError.Damaged }
     text
 }
 
@@ -227,13 +244,16 @@ pub fn shell_on() needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Cloc
     if !user_shell().ends_with("/zsh") { fail ShellError.NotZsh }
     let rc = find_zshrc()?
     let path = real_path(rc)
+    let existed = std.sys.Fs.exists(path)?
     let text = read_zshrc(path)?
     install_command()?
     if shell_state_in(text) != "manual" {
         let new = with_block(text)
         if new != text { write_zshrc(path, new)? }
         if !is_seen() {
-            write_zshrc(path, without_block(text))?
+            // Read again, because the shell or the user may have changed the file meanwhile.
+            let left = without_block(read_zshrc(path)?)
+            if !existed && left.trim().is_empty() { std.sys.Fs.remove(path) ?? () } else { write_zshrc(path, left)? }
             fail ShellError.NotSeen
         }
     }

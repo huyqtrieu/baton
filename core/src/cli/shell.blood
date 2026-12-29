@@ -8,7 +8,7 @@ fn shell_function() -> str {
 unalias claude 2>/dev/null
 function claude {
   if ! whence -p baton >/dev/null; then
-    print -u2 "baton was not found, so Claude opens directly and MCP is not separated. Open the Baton app to install it again"
+    [[ $$(whence -p claude) == */share/baton/bin/claude ]] || print -u2 "baton was not found, so Claude opens directly and MCP is not separated. Open the Baton app to install it again"
     command claude "$$@"
     return
   fi

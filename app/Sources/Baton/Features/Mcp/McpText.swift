@@ -50,7 +50,7 @@ enum McpText {
         return switch server.state {
         case "ok": (server.service == "github" ? "gh is signed in to \(server.account)" : "Connected") + age
         case "sign_in": server.service == "github" ? "gh is not signed in to \(server.account)" : "Not signed in"
-        case "failed": "Could not connect. Look at the network and the address" + age
+        case "failed": "No connection. Check the address" + age
         default: server.account.isEmpty ? "Not connected" : server.account
         }
     }

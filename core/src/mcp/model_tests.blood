@@ -15,7 +15,11 @@ test "names become what claude accepts" {
 }
 
 fn profile_at(c: McpConfig, dirs: Vec<str>) -> str {
-    let .Some(p) = provide { std.sys.MemFs } { profile_for(c, dirs) } else { return "" }
+    let folders: Vec<str> = []
+    for d in dirs {
+        for f in folders_up(d, "") { folders.push(f.clone()) }
+    }
+    let .Some(p) = provide { std.sys.MemFs } { profile_for(c, folders) } else { return "" }
     p.id.clone()
 }
 

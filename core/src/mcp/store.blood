@@ -2,13 +2,17 @@ namespace baton
 
 fn mcp_path() -> str needs { std.sys.Env } fails { StoreError } { home_path(".config/baton/mcp.json")? }
 
+@derive(std.Json)
+struct McpVersion { version: u64 = 1 }
+
 pub fn load_mcp() -> McpConfig needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
     let path = mcp_path()?
     let .Some(text) = read_optional(path)? else { return McpConfig {} }
-    let c = try { std.json.decode<McpConfig>(text)? } catch { std.json.Bad { .. } => fail StoreError.Corrupt { path } }
-    // Guessing could show one client's servers to another.
-    if c.version > MCP_VERSION { fail StoreError.TooNew { path, found: c.version } }
-    c
+    // Guessing could show one client's servers to another. A newer file may have another shape, so its
+    // version is read on its own.
+    let mark: Option<McpVersion> = try std.json.decode<McpVersion>(text)
+    if mark is .Some(m) && m.version > MCP_VERSION { fail StoreError.TooNew { path, found: m.version } }
+    try { std.json.decode<McpConfig>(text)? } catch { std.json.Bad { .. } => fail StoreError.Corrupt { path } }
 }
 
 fn update_mcp(f: (mut McpConfig) -> () from { f } fails E)

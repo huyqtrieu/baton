@@ -140,21 +140,28 @@ fn is_same_folder(a: str, b: str) -> bool needs { std.sys.Fs } {
     id.is_some() && id == folder_id(b)
 }
 
-/// The profile of the closest project around one of `dirs`, tried in that order.
-fn profile_for(c: McpConfig, dirs: Vec<str>) -> Option<McpProfile> needs { std.sys.Fs } {
+/// `from` and the folders around it, up to and with `last`, or up to the top when `last` is empty.
+fn folders_up(from: str, last: str) -> Vec<str> {
+    let all: Vec<str> = []
+    let at = from.clone()
+    while !at.is_empty() {
+        all.push(at.clone())
+        let up = std.path.parent(at) ?? ""
+        if at == last || up == at { break }
+        at = up
+    }
+    all
+}
+
+/// The profile of the first of `folders` that is a project.
+fn profile_for(c: McpConfig, folders: Vec<str>) -> Option<McpProfile> needs { std.sys.Fs } {
     if c.projects.is_empty() { return .None }
-    for dir in dirs {
-        let at = dir.clone()
-        while !at.is_empty() {
-            for x in c.projects {
-                if !is_same_folder(x.path, at) { continue }
-                for p in c.profiles {
-                    if p.id == x.profile { return .Some(p.clone()) }
-                }
+    for at in folders {
+        for x in c.projects {
+            if !is_same_folder(x.path, at) { continue }
+            for p in c.profiles {
+                if p.id == x.profile { return .Some(p.clone()) }
             }
-            let up = std.path.parent(at) ?? ""
-            if up == at { break }
-            at = up
         }
     }
     .None

@@ -104,6 +104,27 @@ struct McpTests {
         }
     }
 
+    @Test func turningItOffInAnEarlierVersionStillCounts() async throws {
+        try await withDefaults { defaults in
+            defaults.set(true, forKey: "hasSetUpShell")
+            let core = FakeCore()
+            await AppStore(core: core).setUpShell(remembering: defaults)
+            #expect(core.current.shell == "off" && core.current.shellChosen && !core.calls.contains("shell true"))
+        }
+    }
+
+    @Test func theNoticeEndsWhenTheShellIsOff() async throws {
+        try await withDefaults { defaults in
+            let core = FakeCore()
+            let store = AppStore(core: core)
+            await store.setUpShell(remembering: defaults)
+            #expect(store.showsShellNotice)
+            core.current.shell = "off"
+            await store.refresh()
+            #expect(!store.showsShellNotice)
+        }
+    }
+
     @Test func turningTheShellOffAfterAFailedStartIsFinal() async throws {
         try await withDefaults { defaults in
             let core = FakeCore()

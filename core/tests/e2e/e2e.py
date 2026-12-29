@@ -1126,7 +1126,7 @@ def gh_says_what_is_missing(b):
 
 
 def a_newer_mcp_file_is_refused(b):
-    b.write(b.home + "/.config/baton/mcp.json", '{"version":9}')
+    b.write(b.home + "/.config/baton/mcp.json", '{"version":9,"profiles":{"new":"shape"}}')
     for d in ("/.config", "/.config/baton"):
         os.chmod(b.home + d, 0o700)
     os.chmod(b.home + "/.config/baton/mcp.json", 0o600)
@@ -1138,6 +1138,79 @@ def a_nested_status_line_does_not_call_itself(b):
     env = dict(b.env, BATON_STATUS_LINE="'%s' hook statusline" % BATON)
     r = subprocess.run([BATON, "hook", "statusline"], input=STATUS, capture_output=True, text=True, env=env, cwd=b.work, timeout=8)
     assert r.stdout == "MINE", r
+
+
+def a_commented_block_is_off_and_stays_off(b):
+    if not os.path.exists("/bin/zsh"):
+        return
+    env, rc = {"SHELL": "/bin/zsh"}, b.home + "/.zshrc"
+    state = lambda: json.loads(b.call("status", "--json"))["shell"]
+    b.write(rc, "A=1\n")
+    b.call("shell", "on", env=env)
+    block = open(rc).read()[len("A=1\n"):]
+    every = "A=1\n" + "".join("# " + l + "\n" for l in block.strip().split("\n"))
+    inside = "A=1\n" + "".join((l if "baton " in l and l.startswith("# ") and (">>>" in l or "<<<" in l) else "# " + l) + "\n" for l in block.strip().split("\n"))
+    for text in (every, inside):
+        b.write(rc, text)
+        assert state() == "off", text
+        b.call("shell", "sync", env=env)
+        assert open(rc).read() == text, "a block the user switched off came back"
+    b.write(rc, "# about # >>> baton >>> below\nexport PRECIOUS=1\n" + block)
+    b.call("shell", "off", env=env)
+    assert "PRECIOUS=1" in open(rc).read(), open(rc).read()
+
+
+def a_rollback_takes_only_the_block(b):
+    if not os.path.exists("/bin/zsh"):
+        return
+    env, rc = {"SHELL": "/bin/zsh"}, b.home + "/.zshrc"
+    b.write(rc, "print LATE=1 >> $HOME/.zshrc\nreturn\n")
+    b.call("shell", "on", env=env, code=1)
+    assert open(rc).read().endswith("return\nLATE=1\nLATE=1\n") and "baton" not in open(rc).read(), open(rc).read()
+    b.write(rc, "[[ -t 1 ]] || return\n")
+    b.call("shell", "on", env=env)
+    b.call("shell", "off", env=env)
+
+
+def another_programs_baton_is_left_alone(b):
+    link = b.home + "/.local/bin/baton"
+    b.write(b.dir + "/pipx/baton", "theirs")
+    os.makedirs(os.path.dirname(link))
+    os.symlink(b.dir + "/pipx/baton", link)
+    b.call("shell", "on", env={"SHELL": "/bin/zsh"}, code=1)
+    assert os.path.realpath(link) == b.dir + "/pipx/baton"
+
+
+def only_a_sure_email_is_shown(b):
+    b.call("refresh")
+    env = {"CLAUDE_CONFIG_DIR": b.dir + "/other"}
+    for n, (who, extra) in enumerate((("hang", {}), ("broken", env))):
+        signed_in(b, who)
+        t = b.term("run", env=extra)
+        t.until(lambda: "Account:" in t.text(), "the account line")
+        assert "main@x.io" not in t.text(), t.text()
+        assert b.finish(t) == 0
+    signed_in(b, "out")
+    b.call("refresh")
+    signed_in(b, "other@x.io")
+    t = b.term("run", env=env)
+    t.until(lambda: "other@x.io" in t.text(), "the account line")
+    assert b.finish(t) == 0
+    rows = [l["email"] for l in json.loads(b.call("status", "--json"))["logins"] if l["tool"] == "claude"]
+    assert "other@x.io" not in rows, rows
+
+
+def a_worktree_inside_its_repo_keeps_the_closest_profile(b):
+    for name in ("A", "B"):
+        b.call("mcp", "profile-add", name)
+        b.call("mcp", "add", name, "jira")
+    b.write(b.work + "/repo/pkg/f", "")
+    b.call("project", "set", b.work + "/repo", "A")
+    b.call("project", "set", b.work + "/repo/pkg", "B")
+    subprocess.run("git init -q && git add -A && git -c user.name=x -c user.email=x@x commit -qm x && git worktree add -q .claude/worktrees/t", shell=True, cwd=b.work + "/repo", check=True, env=b.env)
+    for folder, name in (("/pkg", "jira-b"), ("", "jira-a")):
+        _, _, servers, _ = started_with(b, b.work + "/repo/.claude/worktrees/t" + folder)
+        assert list(servers) == [name], (folder, servers)
 
 
 def the_connection_can_be_tested(b):
@@ -1209,7 +1282,7 @@ CASES = [token_account_and_exit_code, main_account_and_api_key, interrupt_reache
          a_test_of_the_main_account_knows_whose_number_it_is, a_switch_wins_over_status_lines_in_flight, a_replaced_token_starts_without_numbers,
          a_claude_that_never_tells_who_is_signed_in_still_has_quota, a_refused_sign_in_recovers_by_itself,
          a_slow_sign_in_answer_does_not_hold_up_claude, a_tool_only_the_shell_knows_is_found_and_stays, a_test_of_a_replaced_token_proves_nothing,
-         a_missing_claude_is_named, a_damaged_block_never_costs_the_users_lines, the_folder_zsh_really_reads_is_used, the_command_is_kept_up_to_date_but_never_older, the_stand_in_never_finds_itself, only_a_program_counts_as_claude, a_folder_is_known_by_more_than_its_spelling, every_kind_of_worktree_keeps_its_profile, the_callers_settings_stay_in_place_and_out_of_sight, a_signal_from_a_program_reaches_claude, a_background_job_is_not_suspended, a_failed_removal_keeps_the_connection, a_cancelled_sign_in_changes_nothing, gh_says_what_is_missing, a_newer_mcp_file_is_refused, a_nested_status_line_does_not_call_itself]
+         a_missing_claude_is_named, a_damaged_block_never_costs_the_users_lines, the_folder_zsh_really_reads_is_used, the_command_is_kept_up_to_date_but_never_older, the_stand_in_never_finds_itself, only_a_program_counts_as_claude, a_folder_is_known_by_more_than_its_spelling, every_kind_of_worktree_keeps_its_profile, the_callers_settings_stay_in_place_and_out_of_sight, a_signal_from_a_program_reaches_claude, a_background_job_is_not_suspended, a_failed_removal_keeps_the_connection, a_cancelled_sign_in_changes_nothing, gh_says_what_is_missing, a_newer_mcp_file_is_refused, a_nested_status_line_does_not_call_itself, a_commented_block_is_off_and_stays_off, a_rollback_takes_only_the_block, another_programs_baton_is_left_alone, only_a_sure_email_is_shown, a_worktree_inside_its_repo_keeps_the_closest_profile]
 
 failed = 0
 ran = [c for c in CASES if ONLY in c.__name__]

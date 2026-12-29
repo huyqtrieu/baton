@@ -207,6 +207,7 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, std.sys.Stdio }
     if found is .Some(command) && !is_own_line(command) { std.sys.Stdio.write_out(run_user_line(command, input)?)? }
 }
 
+/// Starts `baton hook offer` on its own, because a dialog must not hold up Claude.
 fn spawn_offer() needs { std.sys.Process } fails { std.sys.IoError } {
     let cmd = std.sys.command(std.sys.Process.self_path()?)
     std.sys.arg(mut cmd, "hook")

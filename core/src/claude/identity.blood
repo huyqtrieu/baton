@@ -58,7 +58,8 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process } fails { StoreE
     let asked: Option<SignIn> = try ask_claude_sign_in(limit_ns)
     let who: SignIn = asked ?? .Broken
     let elsewhere = std.sys.Env.var_non_empty("CLAUDE_CONFIG_DIR").is_some()
-    if !elsewhere || current_email(load_logins()?, TOOL_CLAUDE).is_empty() { follow_claude_sign_in(who, now_ms())? }
+    let is_known = load_logins()?.any { l => l.tool == TOOL_CLAUDE }
+    if !elsewhere || !is_known { follow_claude_sign_in(who, now_ms())? }
     who
 }
 

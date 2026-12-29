@@ -123,7 +123,7 @@ private struct ServerRow: View {
                 Text(McpText.detail(server, now: store.now))
                     .font(.callout)
                     .foregroundStyle(server.state == "failed" ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
-                    .lineLimit(2)
+                    .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .help("\(server.name), \(server.url)")

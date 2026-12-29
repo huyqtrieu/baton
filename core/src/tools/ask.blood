@@ -79,11 +79,10 @@ fn read_shell(mut child: std.sys.IoChild, mark: str) -> str needs { std.sys.Proc
 
 /// Runs a line in the user's shell and answers what it printed after `mark`. The shell gets a session
 /// of its own, because an interactive one takes control of the terminal it finds and would stop there.
-fn ask_shell(shell: str, flags: str, line: str, mark: str) -> str
+fn ask_shell(words: Vec<str>, mark: str) -> str
 needs { std.sys.Process, std.sys.Clock } fails { std.sys.IoError, NotFound } {
-    let cmd = std.sys.command(shell)
-    std.sys.arg(mut cmd, flags)
-    std.sys.arg(mut cmd, line)
+    let cmd = std.sys.command(words[0])
+    for i in 1..words.len() { std.sys.arg(mut cmd, words[i]) }
     let opts = std.sys.SpawnOptions { stdin: .Null, stdout: .Capture, stderr: .Null, own_group: true, reset_sigpipe: true, detached: true }
     let child = std.sys.spawn_io(cmd, opts)?
     let answer: Option<str> = try read_shell(mut child, mark)
@@ -106,7 +105,7 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } fails { StoreE
         path = known.path.clone()
         if now_ms() < known.at_ms + SHELL_PATH_MS { return if path.is_empty() { .None } else { .Some(path) } }
     }
-    let asked: Option<str> = try ask_shell(shell, "-lic", "printf 'BATON_PATH=%s\\n' \"$$PATH\"", "BATON_PATH=")
+    let asked: Option<str> = try ask_shell([shell, "-lic", "printf 'BATON_PATH=%s\\n' \"$$PATH\""], "BATON_PATH=")
     let found = asked ?? ""
     let at_ms = if found.is_empty() { now_ms() - SHELL_PATH_MS + SHELL_RETRY_MS } else { now_ms() }
     if !found.is_empty() { path = found }

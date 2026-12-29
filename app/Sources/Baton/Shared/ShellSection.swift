@@ -21,7 +21,7 @@ struct ShellSection: View {
 
     private var note: String {
         switch state {
-        case "on": "On for Warp, iTerm, Terminal and Orca. Open tabs and apps have to be opened again."
+        case "on": "On for Warp, iTerm, Terminal and Orca. Restart tabs and apps that were already open."
         case "manual": "You added it to .zshrc yourself. To turn it off, delete the baton shell-init line in that file."
         default: "For Warp, iTerm, Terminal and Orca. Baton adds a block at the end of .zshrc, and removes only that block when you turn this off. While it is off, open sessions with ~/.local/bin/baton run."
         }

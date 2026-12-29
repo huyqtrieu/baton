@@ -120,7 +120,7 @@ private struct Notices: View {
                     Button("Try again") { Task { await store.refresh() } }
                 }
             }
-            if store.hasSetUpShell {
+            if store.showsShellNotice {
                 NoticeBar(
                     title: "claude now goes through Baton",
                     detail: "Works in Warp, iTerm, Terminal and Orca, after you open a new tab or restart the app. Baton added a block at the end of ~/.zshrc.",
@@ -140,7 +140,7 @@ private struct Notices: View {
             }
         }
         .padding(.horizontal, 20)
-        .padding(.vertical, store.hasSetUpShell || store.actionError != nil || (store.loadError != nil && store.status != nil) ? 10 : 0)
+        .padding(.vertical, store.showsShellNotice || store.actionError != nil || (store.loadError != nil && store.status != nil) ? 10 : 0)
     }
 }
 
