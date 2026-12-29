@@ -158,11 +158,17 @@ def token_account_and_exit_code(b):
 def main_account_and_api_key(b):
     t = b.term("run", env={"CLAUDE_CODE_OAUTH_TOKEN": "x", "ANTHROPIC_AUTH_TOKEN": "y", "ANTHROPIC_API_KEY": "z"})
     assert " cred= none account=main" in b.started(t)
+    assert "Account: main@x.io" in t.text(), t.text()
+    assert b.finish(t) == 0
+    b.write(b.fake + "/claude_login", "out")
+    t = b.term("run")
+    b.started(t, 2)
+    assert "Account: đăng nhập của Claude Code" in t.text(), t.text()
     assert b.finish(t) == 0
     b.add("Key", "api-key", KEY)
     b.call("use", "Key")
     t = b.term("run")
-    assert " cred= ANTHROPIC_API_KEY account=a" in b.started(t, 2)
+    assert " cred= ANTHROPIC_API_KEY account=a" in b.started(t, 3)
     assert b.finish(t) == 0
 
 

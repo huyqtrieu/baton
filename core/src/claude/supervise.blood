@@ -112,6 +112,17 @@ fn secret_of(a: Account) -> str needs { Vault } fails { VaultError } {
     if a.kind == "login" { "" } else { Vault.read(a.id)? }
 }
 
+/// The main account is whoever is signed in to Claude Code, so its email says more than its name.
+fn shown_account(a: Account, who: SignIn, all: Vec<Login>) -> str {
+    if a.kind != "login" { return a.name.clone() }
+    let email = match who {
+        .Plan { email: found } => found.clone()
+        .Broken => current_email(all, TOOL_CLAUDE)
+        _ => ""
+    }
+    if email.is_empty() { "đăng nhập của Claude Code" } else { email }
+}
+
 pub fn run(args: Vec<str>) -> u8
 needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.Tty, std.sys.Process, std.sys.Signals, Terminal, Vault, Notify }
 fails { StoreError, AccountError, VaultError, McpError, std.sys.IoError, std.Malformed, std.os.Errno } {
@@ -168,7 +179,7 @@ fails { StoreError, AccountError, VaultError, McpError, std.sys.IoError, std.Mal
     }
     // Another program may take what is written here for an error of Claude.
     if mode.is_some() {
-        std.sys.Stdio.eprintln("Account: ${a.name}")
+        std.sys.Stdio.eprintln("Account: ${shown_account(a, who, load_logins()?)}")
         if temporary is .Some(o) { std.sys.Stdio.eprintln(fallback_text(c, o)) }
         if mcp is .Some(m) { std.sys.Stdio.eprintln(m.note) }
         if hooks_disabled(paths) { std.sys.Stdio.eprintln("Không theo dõi được quota vì hook đang tắt") }
