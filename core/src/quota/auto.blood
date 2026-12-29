@@ -117,8 +117,8 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock, Notify } fails { StoreError, E }
     let .Some(q) = load_quota(o.from)? else { return }
     let .Some(w) = Quota.live(q, unix_s()).five_hour else { return }
     if !first_alert(o.from, "offer", o.until)? { return }
-    let body = "${known_name(from)?} còn ${w.left}%. Phiên mới sẽ tính tiền API đến ${clock_text(o.until)}. Phiên đang chạy không đổi."
-    if Notify.ask("Dùng ${key.name} cho phiên mới?", body, "Đồng ý", OFFER_SECONDS) == .Cancel { return }
+    let body = "${known_name(from)?} has ${w.left}% left. New sessions will use the API key, which costs money, until ${clock_text(o.until)}. Running sessions do not change."
+    if Notify.ask("Use ${key.name} for new sessions?", body, "Use API key", OFFER_SECONDS) == .Cancel { return }
     if !is_valid()? || o.until <= unix_s() || !put_override_if(o, c.choice_rev)? { return }
     log_event(Event { at_ms: unix_s() * 1000, kind: "use", from: o.from.clone(), to: o.to.clone(), cause: "auto" })?
 }
@@ -128,7 +128,7 @@ pub fn warn_paused(claude_version: str)
 needs { std.sys.Fs, std.sys.Env, std.sys.Clock, Notify } fails { StoreError } {
     let c = load_config()?
     if !paused_for(c, claude_version) { return }
-    if first_alert(claude_version, "claude", 0)? { Notify.send("Baton", "Tự chuyển đang tạm dừng vì Claude Code $claude_version chưa được thử. Vẫn dùng tiếp: baton auto accept") }
+    if first_alert(claude_version, "claude", 0)? { Notify.send("Baton", "Automatic switching is paused because Claude Code $claude_version has not been tested. To use it anyway: baton auto accept") }
 }
 
 /// The override that a session starting now would follow, in agreement with `effective_account`.
@@ -147,7 +147,7 @@ pub fn fallback_text(c: Config, o: Override) -> str needs { std.sys.Clock } {
         .Some(a) => a.name.clone()
         .None => o.to.clone()
     }
-    "Tạm dùng $name đến ${clock_text(o.until)}"
+    "Using $name until ${clock_text(o.until)}"
 }
 
 /// Once `return_at` has passed, forgets it and tells the user that the session still costs money.
@@ -163,5 +163,5 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock, Notify } fails { StoreError } {
         }
     }?
     let .Some(a) = account_with(load_config()?, due) else { return }
-    Notify.send("Đã đến giờ reset quota", "Phiên này vẫn tính tiền API. Mở phiên mới để dùng ${known_name(a)?}.")
+    Notify.send("The quota has reset", "This session still uses the API key, which costs money. Open a new session to use ${known_name(a)?}.")
 }

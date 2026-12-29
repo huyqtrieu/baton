@@ -77,7 +77,7 @@ public final class MockCore: Core {
         try update { status in
             let index = try Self.index(of: id, in: status)
             if status.accounts[index].kind == .login { throw CoreError(Self.isMain) }
-            if status.active == id { throw CoreError("Account đang dùng. Hãy chọn account khác trước") }
+            if status.active == id { throw CoreError("This account is in use. Choose another one first") }
             status.accounts.remove(at: index)
             if status.backupKey == id {
                 status.backupKey = status.accounts.first { $0.kind == .apiKey }?.id ?? ""
@@ -96,7 +96,7 @@ public final class MockCore: Core {
 
     public func setWarning(left: Int) async throws {
         try update { status in
-            guard (1...50).contains(left) else { throw CoreError("Ngưỡng cảnh báo phải từ 1 đến 50") }
+            guard (1...50).contains(left) else { throw CoreError("The warning level must be from 1 to 50") }
             status.thresholdLeft = left
             status.autoLeft = min(status.autoLeft, left)
         }
@@ -109,7 +109,7 @@ public final class MockCore: Core {
     public func forget(_ login: Login) async throws {
         try update { status in
             guard status.logins.contains(where: { $0.id == login.id && !$0.current }) else {
-                throw CoreError("Không có account này, hoặc account vẫn đang đăng nhập")
+                throw CoreError("There is no such account, or it is still signed in")
             }
             status.logins.removeAll { $0.id == login.id }
         }
@@ -117,7 +117,7 @@ public final class MockCore: Core {
 
     public func setRefresh(minutes: Int) async throws {
         try update { status in
-            guard (0...60).contains(minutes) else { throw CoreError("Số phút phải từ 0 đến 60") }
+            guard (0...60).contains(minutes) else { throw CoreError("The number of minutes must be from 0 to 60") }
             status.refreshMin = minutes
         }
     }
@@ -141,10 +141,10 @@ public final class MockCore: Core {
     public func setAuto(on: Bool, left: Int?) async throws {
         try update { status in
             if on {
-                if status.backupKey.isEmpty { throw CoreError("Chưa có API key dự phòng. Hãy thêm API key trước") }
+                if status.backupKey.isEmpty { throw CoreError("There is no backup API key. Add an API key first") }
                 let left = left ?? status.autoLeft
                 guard left >= 1, left <= status.thresholdLeft else {
-                    throw CoreError("Ngưỡng tự chuyển phải từ 1 đến \(status.thresholdLeft)")
+                    throw CoreError("The automatic level must be from 1 to \(status.thresholdLeft)")
                 }
                 status.autoLeft = left
             }
@@ -163,18 +163,18 @@ public final class MockCore: Core {
         for listener in listeners { listener.yield() }
     }
 
-    private static let isMain = "Không làm được với account chính. Hãy dùng /login trong Claude"
+    private static let isMain = "This does not work with the main account. Use /login in Claude"
 
     private static func index(of id: String, in status: Status) throws -> Int {
-        guard let index = status.accounts.firstIndex(where: { $0.id == id }) else { throw CoreError("Không có account này") }
+        guard let index = status.accounts.firstIndex(where: { $0.id == id }) else { throw CoreError("There is no such account") }
         return index
     }
 
     private static func freeName(_ name: String, in status: Status, except id: String?) throws -> String {
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if clean.isEmpty || clean.contains(where: { $0.isNewline || $0 == "\t" }) { throw CoreError("Tên không hợp lệ") }
+        if clean.isEmpty || clean.contains(where: { $0.isNewline || $0 == "\t" }) { throw CoreError("This name is not valid") }
         if status.accounts.contains(where: { $0.id != id && ($0.id == clean || $0.name == clean) }) {
-            throw CoreError("Tên này đã có")
+            throw CoreError("This name is taken")
         }
         return clean
     }
@@ -188,7 +188,7 @@ public final class MockCore: Core {
         case .apiKey: prefix = "sk-ant-api"
         }
         guard secret.hasPrefix(prefix), secret.count >= prefix.count + 4 else {
-            throw CoreError("Sai loại hoặc thiếu ký tự: phải bắt đầu bằng \(prefix)")
+            throw CoreError("Wrong kind or missing characters: it must start with \(prefix)")
         }
         return String(secret.suffix(3))
     }

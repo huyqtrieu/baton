@@ -29,15 +29,15 @@ fn probe_answer(out: str) -> Option<ProbeAnswer> {
 }
 
 fn probe_verdict(out: str) -> ProbeVerdict {
-    let .Some(a) = probe_answer(out) else { return failed_probe("", "Claude không trả lời") }
+    let .Some(a) = probe_answer(out) else { return failed_probe("", "Claude did not answer") }
     if !a.is_error { return ProbeVerdict { works: true, blame: "", text: "" } }
     if std.text.ascii_lower_str(a.result ?? "").contains("credit balance") { return failed_probe(account_problem("billing_error"), "") }
     match a.api_error_status ?? 0 {
         401 | 403 => failed_probe(account_problem("authentication_failed"), "")
         402 => failed_probe(account_problem("billing_error"), "")
-        429 => failed_probe("", "đăng nhập được nhưng đang hết quota hoặc bị giới hạn")
-        s if s >= 500 => failed_probe("", "máy chủ Claude đang lỗi, hãy thử lại sau")
-        _ => failed_probe("", "Claude báo lỗi, hãy thử lại")
+        429 => failed_probe("", "signed in, but out of quota or rate limited")
+        s if s >= 500 => failed_probe("", "the Claude servers have a problem, try again later")
+        _ => failed_probe("", "Claude reported an error, try again")
     }
 }
 
@@ -84,11 +84,11 @@ fn ask_claude(question: Vec<str>, env: std.sys.EnvMap, dir: str) -> ProbeAnswere
     std.sys.in_dir(mut cmd, dir)
     std.sys.timeout(mut cmd, PROBE_LIMIT_NS)
     let out = try { std.sys.Process.run_status(cmd)? } catch {
-        std.sys.IoError { kind: .TimedOut, .. } => return ProbeAnswered { verdict: failed_probe("", "Claude không trả lời kịp, hãy thử lại"), out: "" }
+        std.sys.IoError { kind: .TimedOut, .. } => return ProbeAnswered { verdict: failed_probe("", "Claude did not answer in time, try again"), out: "" }
         e => fail e
     }
     if out.status is .Code { code } && code == NOT_FOUND {
-        return ProbeAnswered { verdict: failed_probe("", "không tìm thấy lệnh claude"), out: "" }
+        return ProbeAnswered { verdict: failed_probe("", "the claude command was not found"), out: "" }
     }
     ProbeAnswered { verdict: probe_verdict(out.stdout), out: out.stdout.clone() }
 }
@@ -104,11 +104,11 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Process, Vault }
 fails { StoreError, VaultError, std.sys.IoError, std.Malformed } {
     let base = std.sys.Env.snapshot()
     if refused_env(base) is .Some(name) {
-        return ProbeAnswered { verdict: failed_probe("", "biến $name có thể gửi token đi nơi khác, hãy bỏ biến này"), out: "" }
+        return ProbeAnswered { verdict: failed_probe("", "the variable $name could send the token somewhere else, remove it"), out: "" }
     }
     let dir = home_path(".local/state/baton")?
     if credential_override(settings_paths(config_dir()?, dir)) is .Some(found) {
-        return ProbeAnswered { verdict: failed_probe("", "cài đặt này ghi đè account: $found"), out: "" }
+        return ProbeAnswered { verdict: failed_probe("", "this setting overrides the account: $found"), out: "" }
     }
     ensure_dir(dir)?
     let s = Session { id: "probe", pid: 0, cwd: dir.clone(), account: a.id.clone() }
@@ -116,7 +116,7 @@ fails { StoreError, VaultError, std.sys.IoError, std.Malformed } {
     // The usage screen shows times in this zone, see `parse_reset`.
     let answered = ask_claude(question, std.sys.EnvMap.set(move env, "TZ", "UTC")?, dir)?
     // The answer took a while and says nothing about a secret that was replaced meanwhile.
-    if !same_secret(a)? { return ProbeAnswered { verdict: failed_probe("", "account vừa thay đổi, hãy thử lại"), out: "" } }
+    if !same_secret(a)? { return ProbeAnswered { verdict: failed_probe("", "the account has just changed, try again"), out: "" } }
     answered
 }
 

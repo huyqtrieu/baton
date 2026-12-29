@@ -20,9 +20,9 @@ struct AccountRow<MenuItems: View>: View {
             }
             Spacer(minLength: 12)
             if account.kind != .apiKey { numbers(quota) }
-            Button("Dùng", action: use)
+            Button("Use", action: use)
                 .disabled(store.isRunning(.use(account.id)))
-                .accessibilityLabel("Dùng \(account.name)")
+                .accessibilityLabel("Use \(account.name)")
             AccountMenu(name: account.name) { menu }
         }
         .padding(.vertical, 4)
@@ -31,8 +31,8 @@ struct AccountRow<MenuItems: View>: View {
     private func numbers(_ quota: Quota?) -> some View {
         VStack(alignment: .trailing, spacing: 2) {
             if let quota {
-                line(quota.fiveHour, name: "5 giờ")
-                line(quota.sevenDay, name: "7 ngày")
+                line(quota.fiveHour, name: "5 hours")
+                line(quota.sevenDay, name: "7 days")
                 Text(TimeText().ago(quota.updated, now: store.now))
             } else {
                 Text(AccountText.noQuota)
@@ -45,10 +45,10 @@ struct AccountRow<MenuItems: View>: View {
 
     @ViewBuilder private func line(_ window: QuotaWindow?, name: String) -> some View {
         if let window {
-            Text("\(Text("\(window.left)%").fontWeight(.semibold).foregroundStyle(.primary)) trong \(name)")
+            Text("\(Text("\(window.left)%").fontWeight(.semibold).foregroundStyle(.primary)) of \(name)")
                 .help(TimeText().reset(window.resetDate, now: store.now))
         } else {
-            Text("\(name): chưa có")
+            Text("\(name): no data yet")
         }
     }
 }

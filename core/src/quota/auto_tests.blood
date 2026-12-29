@@ -32,7 +32,7 @@ layer Notify.Slow: Notify needs { std.sys.Clock } {
 }
 
 fn auto_account(id: str, kind: str, proven: bool) -> Account {
-    Account { id: id.clone(), name: "Tên $id", kind: kind.clone(), created_ms: 0, tail: "abc", proven }
+    Account { id: id.clone(), name: "Name $id", kind: kind.clone(), created_ms: 0, tail: "abc", proven }
 }
 
 fn auto_config() -> Config {
@@ -131,7 +131,7 @@ test "the offer says what it costs and until when" {
     provide { AutoFake, std.sys.Env.Fixed(notify_home()?) } {
         auto_seed(4)?
         offer_new_sessions(auto_offer()) { true }?
-        let want: Vec<str> = ["Dùng Tên k1 cho phiên mới?|Account chính còn 4%. Phiên mới sẽ tính tiền API đến 14:40. Phiên đang chạy không đổi.|Đồng ý|30"]
+        let want: Vec<str> = ["Use Name k1 for new sessions?|Main account has 4% left. New sessions will use the API key, which costs money, until 14:40. Running sessions do not change.|Use API key|30"]
         assert captured(ASKED) == want
     }
 }
@@ -245,7 +245,7 @@ test "turning auto on needs a proven backup key" {
             c.auto_switch = false
             c.accounts[2].proven = false
         }?
-        assert auto_problem(true, .None) == .Some(AutoError.NotProven { name: "Tên k1" })
+        assert auto_problem(true, .None) == .Some(AutoError.NotProven { name: "Name k1" })
         assert !load_config()?.auto_switch
         update_config { mut c => c.accounts[2].proven = true }?
         set_auto(true, .None)?
@@ -336,13 +336,13 @@ test "a session opened on the fallback key is reminded once after reset" {
             assert false
             return
         }
-        assert fallback_text(load_config()?, o) == "Tạm dùng Tên k1 đến 14:40"
+        assert fallback_text(load_config()?, o) == "Using Name k1 until 14:40"
         put_session(Session { id: "s1", pid: 1, cwd: "/w", account: o.to.clone(), return_to: o.from.clone(), return_at: o.until })?
         remind_return("s1", OFFER_UNTIL - 1)?
         assert captured(NOTES).is_empty()
         remind_return("s1", OFFER_UNTIL)?
         remind_return("s1", OFFER_UNTIL)?
-        let want: Vec<str> = ["Đã đến giờ reset quota|Phiên này vẫn tính tiền API. Mở phiên mới để dùng Account chính."]
+        let want: Vec<str> = ["The quota has reset|This session still uses the API key, which costs money. Open a new session to use Main account."]
         assert captured(NOTES) == want
         let s = load_sessions()?[0].clone()
         assert s.return_to == ""
@@ -357,7 +357,7 @@ test "an untested claude version is reported once and only when auto is on" {
         assert captured(NOTES).is_empty()
         warn_paused("9.9.9")?
         warn_paused("9.9.9")?
-        let want: Vec<str> = ["Baton|Tự chuyển đang tạm dừng vì Claude Code 9.9.9 chưa được thử. Vẫn dùng tiếp: baton auto accept"]
+        let want: Vec<str> = ["Baton|Automatic switching is paused because Claude Code 9.9.9 has not been tested. To use it anyway: baton auto accept"]
         assert captured(NOTES) == want
         update_config { mut c => c.auto_switch = false }?
         warn_paused("9.9.10")?

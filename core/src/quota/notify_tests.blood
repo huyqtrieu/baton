@@ -69,7 +69,7 @@ test "ten percent left warns once" {
     provide { std.sys.MemFs, std.sys.Env.Fixed(notify_home()?), std.sys.Clock.Test, Notify.Capture } {
         let q = Quota { five_hour: notify_window(10, 52_800), seven_day: .None, updated_ms: 0 }
         warn_low(notify_main(), q, 1000)?
-        let want: Vec<str> = ["Account chính sắp hết quota|Còn 10% trong 5 giờ, reset lúc 14:40.\nXem các account: baton account list"]
+        let want: Vec<str> = ["Main account is almost out of quota|10% left in the 5-hour window, resets at 14:40.\nSee all accounts: baton account list"]
         assert captured(NOTES) == want
         warn_low(notify_main(), q, 2000)?
         assert captured(NOTES).len() == 1
@@ -80,7 +80,7 @@ test "a warning about the main account names its email" {
     provide { std.sys.MemFs, std.sys.Env.Fixed(notify_home()?), std.sys.Clock.Test, Notify.Capture } {
         change_logins() { _all => [Login { tool: "claude", email: "a@x.io", current: true }] }?
         warn_low(notify_main(), Quota { five_hour: notify_window(10, 52_800), seven_day: .None, updated_ms: 0 }, 1000)?
-        assert captured(NOTES)[0].starts_with("a@x.io sắp hết quota|")
+        assert captured(NOTES)[0].starts_with("a@x.io is almost out of quota|")
     }
 }
 
@@ -94,7 +94,7 @@ test "eleven percent left does not warn" {
 test "the reset time is local" {
     provide { std.sys.MemFs, std.sys.Env.Fixed(notify_home()?), std.sys.Clock.Test, HanoiClock, Notify.Capture } {
         warn_low(notify_main(), Quota { five_hour: notify_window(3, 52_800), seven_day: .None, updated_ms: 0 }, 0)?
-        assert captured(NOTES)[0].contains("reset lúc 21:40.")
+        assert captured(NOTES)[0].contains("resets at 21:40.")
     }
 }
 
@@ -106,7 +106,7 @@ test "each window warns on its own" {
         warn_low(notify_main(), Quota { five_hour: notify_window(8, 3600), seven_day: notify_window(9, 176_400), updated_ms: 0 }, 0)?
         let sent = captured(NOTES)
         assert sent.len() == 2
-        assert sent[1].contains("Còn 9% trong 7 ngày, reset lúc 01:00 ngày 03/01.")
+        assert sent[1].contains("9% left in the 7-day window, resets at 01:00 on Jan 3.")
     }
 }
 
@@ -144,13 +144,13 @@ test "text reaches osascript only as arguments" {
         assert sent[2] == "--"
         assert sent[3] == nasty
         assert sent[4] == "body"
-        let _ = Notify.ask(nasty, "body", "Đồng ý", 30)
+        let _ = Notify.ask(nasty, "body", "Use API key", 30)
         let asked = std.sys.Fs.read_text("/run/cmd")?.split("\n===\n")
         assert asked.len() == 7
         assert !asked[1].contains("shell")
-        assert asked[1].contains("default button \"Hủy\"")
+        assert asked[1].contains("default button \"Cancel\"")
         assert asked[3] == nasty
-        assert asked[5] == "Đồng ý"
+        assert asked[5] == "Use API key"
         assert asked[6] == "30"
     }
 }

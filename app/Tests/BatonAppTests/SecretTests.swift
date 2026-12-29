@@ -22,16 +22,16 @@ struct SecretTests {
     @Test func saysWhenThePastedTextIsTheWrongKind() {
         #expect(SecretText.problem("sk-ant-oat01-CANARYabcdefghijk7Qx", kind: .token) == nil)
         #expect(SecretText.problem("", kind: .token) == nil)
-        #expect(SecretText.problem("sk-ant-api03-CANARYabcdefghijk", kind: .token) == "Đây là API key. Hãy chọn loại API key.")
-        #expect(SecretText.problem("sk-ant-oat01-CANARYabcdefghijk", kind: .apiKey) == "Đây là token dài hạn. Hãy chọn loại Token dài hạn.")
-        #expect(SecretText.problem("CANARY", kind: .token) == "Token phải bắt đầu bằng sk-ant-oat.")
-        #expect(SecretText.problem("CANARY", kind: .apiKey) == "API key phải bắt đầu bằng sk-ant-api.")
+        #expect(SecretText.problem("sk-ant-api03-CANARYabcdefghijk", kind: .token) == "This is an API key. Choose the type API key.")
+        #expect(SecretText.problem("sk-ant-oat01-CANARYabcdefghijk", kind: .apiKey) == "This is a long-lived token. Choose the type Long-lived token.")
+        #expect(SecretText.problem("CANARY", kind: .token) == "A token must start with sk-ant-oat.")
+        #expect(SecretText.problem("CANARY", kind: .apiKey) == "An API key must start with sk-ant-api.")
     }
 }
 
 struct FallbackTests {
     private let key = Account(id: "k", name: "API", kind: .apiKey)
-    private let main = Account(id: "main", name: "Chính", kind: .login)
+    private let main = Account(id: "main", name: "Main", kind: .login)
 
     @Test func theKeyInUseIsNamedOnlyUntilTheReset() {
         let status = Status(active: "main", autoSwitch: true, fallback: Fallback(to: "k", until: 100), accounts: [main, key])
@@ -55,9 +55,9 @@ struct ConnectionTests {
         await store.test("main")
         #expect(core.calls.contains("test main"))
         #expect(store.checks["main"] == .works)
-        core.failure = CoreError("Không dùng được Account chính: đăng nhập bị từ chối")
+        core.failure = CoreError("Main account does not work: sign-in refused")
         await store.test("main")
-        #expect(store.checks["main"] == .failed("Không dùng được Account chính: đăng nhập bị từ chối"))
+        #expect(store.checks["main"] == .failed("Main account does not work: sign-in refused"))
         #expect(store.actionError == nil)
     }
 

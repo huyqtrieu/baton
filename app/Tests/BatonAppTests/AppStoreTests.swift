@@ -26,11 +26,11 @@ struct AppStoreTests {
         await store.refresh()
         #expect(!store.isStale)
         let good = store.loadedAt
-        core.failure = CoreError("Không đọc được")
+        core.failure = CoreError("Could not read it")
         await store.refresh()
         #expect(store.status?.active == "main")
         #expect(store.loadedAt == good)
-        #expect(store.loadError == "Không đọc được")
+        #expect(store.loadError == "Could not read it")
         #expect(store.isStale)
         core.failure = nil
         await store.refresh()
@@ -43,7 +43,7 @@ struct AppStoreTests {
         core.current.version = 2
         await store.refresh()
         #expect(store.status == nil)
-        #expect(store.loadError?.contains("cập nhật") == true)
+        #expect(store.loadError?.contains("Update") == true)
     }
 
     @Test func anOldAnswerNeverReplacesANewerOne() async {
@@ -82,9 +82,9 @@ struct AppStoreTests {
     @Test func failedUseShowsTheCoreSentence() async {
         let store = AppStore(core: core)
         await store.refresh()
-        core.failure = CoreError("Keychain từ chối")
+        core.failure = CoreError("The Keychain refused")
         #expect(await !store.use("a1"))
-        #expect(store.actionError == "Keychain từ chối")
+        #expect(store.actionError == "The Keychain refused")
         store.dismissActionError()
         #expect(store.actionError == nil)
     }
@@ -148,12 +148,12 @@ struct AppStoreTests {
     @Test func onlyARequestedRefreshShowsItsFailure() async {
         let store = AppStore(core: core)
         await store.refresh()
-        core.failure = CoreError("hỏng")
+        core.failure = CoreError("broken")
         await store.refreshQuotaIfDue(at: Date())
         #expect(store.actionError == nil)
         await store.refreshQuotaNow()
         #expect(core.calls.contains("refresh true"))
-        #expect(store.actionError == "hỏng")
+        #expect(store.actionError == "broken")
     }
 
     @Test func passesSettingsThrough() async {

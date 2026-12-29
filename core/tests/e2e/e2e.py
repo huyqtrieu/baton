@@ -163,7 +163,7 @@ def main_account_and_api_key(b):
     b.write(b.fake + "/claude_login", "out")
     t = b.term("run")
     b.started(t, 2)
-    assert "Account: đăng nhập của Claude Code" in t.text(), t.text()
+    assert "Account: the Claude Code sign-in" in t.text(), t.text()
     assert b.finish(t) == 0
     b.add("Key", "api-key", KEY)
     b.call("use", "Key")
@@ -228,7 +228,7 @@ def missing_token_is_explained(b):
     b.call("use", "Work")
     shutil.rmtree(b.fake + "/keychain")
     out = b.call("run", code=1)
-    assert "Không tìm thấy token của Work. Thêm lại bằng: baton account token Work" in out, out
+    assert "The token of Work was not found. Add it again: baton account token Work" in out, out
     assert b.lines() == []
 
 
@@ -236,7 +236,7 @@ def disabled_hooks_only_warn(b):
     b.write(b.settings, '{"disableAllHooks":true}')
     t = b.term("run")
     b.started(t)
-    assert "Không theo dõi được quota vì hook đang tắt" in t.text(), t.text()
+    assert "The quota cannot be tracked because hooks are turned off" in t.text(), t.text()
     assert b.finish(t) == 0
 
 
@@ -295,10 +295,10 @@ def quota_and_errors_are_listed(b):
     assert hook(b, line, "UserPromptSubmit", '{"session_id":"c1"}').returncode == 0
     assert hook(b, line, "statusLine", STATUS).returncode == 0
     out = b.call("account", "list")
-    assert "còn 8% (5 giờ), 60% (7 ngày)  cập nhật vừa xong" in out, out
+    assert "8% of 5 hours left, 60% of 7 days left  updated just now" in out, out
     assert hook(b, line, "StopFailure", '{"session_id":"c1","error":"authentication_failed"}').returncode == 0
     out = b.call("account", "list")
-    assert "cần kiểm tra: đăng nhập bị từ chối" in out, out
+    assert "needs a check: sign-in refused" in out, out
     assert b.finish(t) == 0
 
 
@@ -321,7 +321,7 @@ def installed_hooks_survive_an_update(b):
     install("0.0.2")
     assert os.path.realpath(link).endswith("/versions/0.0.2/baton")
     assert hook(b, line, "statusLine", STATUS).returncode == 0
-    assert "còn 8%" in b.call("account", "list", program=link)
+    assert "8% of 5 hours left" in b.call("account", "list", program=link)
     assert b.finish(t) == 0
 
 
@@ -344,21 +344,21 @@ def the_shell_function_routes_commands(b):
         assert last.endswith(words.strip('"')), (words, last)
     env["PATH"] = ROOT + "/core/tests/e2e/fakes:/usr/bin:/bin"
     r = subprocess.run(["/bin/zsh", "-f", "-c", "source %s/init.zsh; claude hi" % b.fake], env=env, capture_output=True, text=True)
-    assert r.returncode == 0 and "Không thấy baton" in r.stderr and b.lines()[-1].endswith("args=hi"), r
+    assert r.returncode == 0 and "baton was not found" in r.stderr and b.lines()[-1].endswith("args=hi"), r
 
 
 def doctor_reports(b):
     b.add("Work", "token", TOKEN)
     b.write(b.exit, "0")
     out = b.call("doctor")
-    assert "Claude Code 2.1.358" in out and "Work: Keychain đọc được" in out and "Hook: bật" in out, out
+    assert "Claude Code 2.1.358" in out and "Work: the Keychain can be read" in out and "Hook: on" in out, out
     out = b.call("doctor", code=1, env={"ANTHROPIC_BASE_URL": "http://x"})
     assert "ANTHROPIC_BASE_URL" in out, out
     os.remove(b.exit)
     shutil.rmtree(b.fake + "/keychain")
     b.write(b.settings, '{"disableAllHooks":true}')
     out = b.call("doctor", code=1)
-    assert "Work: không đọc được token" in out and "Hook: đang tắt" in out, out
+    assert "Work: the token cannot be read" in out and "Hook: off" in out, out
 
 
 def the_app_can_drive_the_core(b):
@@ -370,9 +370,9 @@ def the_app_can_drive_the_core(b):
     app("account", "add", "--token", "--stdin", "--created", "2026-12-01", "--", "-odd name", secret=TOKEN + "\n")
     app("account", "add", "Key", "--api-key", "--stdin", secret=KEY)
     r = app("account", "add", "Bad", "--token", "--stdin", secret=KEY, code=1)
-    assert r.stderr.strip() == "Sai loại hoặc thiếu ký tự: phải bắt đầu bằng sk-ant-oat", r
+    assert r.stderr.strip() == "Wrong kind or missing characters: it must start with sk-ant-oat", r
     status = json.loads(app("status", "--json").stdout)
-    assert [a["name"] for a in status["accounts"]] == ["Account chính", "-odd name", "Key"], status
+    assert [a["name"] for a in status["accounts"]] == ["Main account", "-odd name", "Key"], status
     odd = status["accounts"][1]["id"]
     app("account", "token", odd, "--stdin", secret="sk-ant-oat01-CANARYnew123\n")
     app("account", "rename", odd, "Client A")
@@ -404,7 +404,7 @@ def ready_for_auto(b):
     assert hook(b, b.started(t), "Stop", '{"session_id":"c1"}').returncode == 0
     assert b.finish(t) == 0
     b.call("use", "main")
-    assert "tính tiền API" in b.call("auto", "on")
+    assert "new sessions use the API key, which costs money" in b.call("auto", "on")
     t = b.term("run")
     return t, b.started(t, 2)
 
@@ -429,8 +429,8 @@ def low_quota_warns_once(b):
     for _ in range(2):
         hook(b, line, "statusLine", low(9))
     shown = asked(b)
-    assert len(shown) == 1 and "main@x.io sắp hết quota" in shown[0] and "Còn 9% trong 5 giờ" in shown[0], shown
-    assert b.call("warn-at", "99", code=1).strip() == "Ngưỡng phải từ 1 đến 50"
+    assert len(shown) == 1 and "main@x.io is almost out of quota" in shown[0] and "9% left in the 5-hour window" in shown[0], shown
+    assert b.call("warn-at", "99", code=1).strip() == "The limit must be from 1 to 50"
     assert b.finish(t) == 0
 
 
@@ -443,7 +443,7 @@ def silence_uses_the_api_key_for_new_sessions(b):
     assert t.poll() is None
     new = b.term("run")
     assert " cred= ANTHROPIC_API_KEY " in b.started(new, 3)
-    assert "Tạm dùng Key đến" in new.text(), new.text()
+    assert "Using Key until" in new.text(), new.text()
     assert len([l for l in b.lines() if l.startswith("pid=")]) == 3, "a running session was restarted"
     b.write(b.exit, "0")
     assert new.wait() == 0 and t.wait() == 0
@@ -489,7 +489,7 @@ def an_api_session_is_reminded_after_reset(b):
     until(lambda: overrides(b), "the override")
     new = b.term("run")
     assert " cred= ANTHROPIC_API_KEY " in b.started(new, 3)
-    seen = lambda: [l for l in asked(b) if "Đã đến giờ reset quota" in l]
+    seen = lambda: [l for l in asked(b) if "The quota has reset" in l]
     until(seen, "the reminder")
     time.sleep(0.8)
     assert len(seen()) == 1
@@ -502,7 +502,7 @@ def an_untested_claude_pauses_auto(b):
     for _ in range(2):
         hook(b, line, "statusLine", low(4, version="9.9.9"), env={"FAKE_ANSWER": "now"})
     time.sleep(0.5)
-    assert len([l for l in asked(b) if "Tự chuyển đang tạm dừng" in l]) == 1, asked(b)
+    assert len([l for l in asked(b) if "Automatic switching is paused" in l]) == 1, asked(b)
     assert overrides(b) == []
     assert json.loads(b.call("status", "--json"))["paused_claude"] == "9.9.9"
     b.call("auto", "accept", "9.9.9")
@@ -524,18 +524,18 @@ def quota_can_be_refreshed(b):
         return found
 
     asked_as = lambda: [l.split(" cred= ")[1].split()[0] for l in b.lines() if "args=-p" in l]
-    assert "1 account" in b.call("refresh")
+    assert "the quota of 1 account\n" in b.call("refresh")
     assert asked_as() == ["none"], "a token without an open window was asked"
-    assert left() == {"Account chính": 70, "Work": None, "Key": None}, left()
-    assert "0 account" in b.call("refresh"), "a fresh number was asked for again"
+    assert left() == {"Main account": 70, "Work": None, "Key": None}, left()
+    assert "the quota of 0 accounts\n" in b.call("refresh"), "a fresh number was asked for again"
     b.call("account", "test", "Work")
     assert left()["Work"] == 60, left()
-    assert "2 account" in b.call("refresh", "--now", env={"FAKE_USED": "95", "FAKE_SHARE": "0.5", "FAKE_ANSWER": "now"})
-    assert left() == {"Account chính": 5, "Work": 50, "Key": None}, left()
+    assert "the quota of 2 accounts\n" in b.call("refresh", "--now", env={"FAKE_USED": "95", "FAKE_SHARE": "0.5", "FAKE_ANSWER": "now"})
+    assert left() == {"Main account": 5, "Work": 50, "Key": None}, left()
     assert "ANTHROPIC_API_KEY" not in asked_as(), "an api key costs money"
-    assert len([l for l in asked(b) if "main@x.io sắp hết quota" in l]) == 1, asked(b)
+    assert len([l for l in asked(b) if "main@x.io is almost out of quota" in l]) == 1, asked(b)
     b.call("refresh", "--now", env={"FAKE_PROBE": "401"})
-    assert "cần kiểm tra" in b.call("account", "list")
+    assert "needs a check" in b.call("account", "list")
     assert json.loads(b.call("status", "--json"))["refresh_min"] == 5
     b.call("refresh-every", "15")
     assert json.loads(b.call("status", "--json"))["refresh_min"] == 15
@@ -555,7 +555,7 @@ def other_tools_are_watched(b):
     b.call("refresh", env={"FAKE_AGY_LEFT": "0.05", "FAKE_ANSWER": "now"})
     assert rows("antigravity") == [("a@x.io", False, 80), ("b@x.io", True, 5)], logins()
     assert rows("codex") == [("c@x.io", True, 75)], logins()
-    assert len([l for l in asked(b) if "Antigravity sắp hết quota" in l]) == 1, asked(b)
+    assert len([l for l in asked(b) if "Antigravity is almost out of quota" in l]) == 1, asked(b)
     asked_agy = len(open(b.fake + "/tools.log").readlines())
     b.call("refresh")
     assert len(open(b.fake + "/tools.log").readlines()) == asked_agy, "a fresh number was asked for again"
@@ -563,7 +563,7 @@ def other_tools_are_watched(b):
     b.call("forget", "antigravity", "a@x.io")
     assert rows("antigravity") == [("b@x.io", True, 5)], logins()
     names = [a["name"] for a in json.loads(b.call("status", "--json"))["accounts"]]
-    assert names == ["Account chính"], "another tool's account became a Claude account"
+    assert names == ["Main account"], "another tool's account became a Claude account"
 
 
 def another_claude_sign_in_is_noticed(b):
@@ -804,7 +804,7 @@ def each_client_gets_its_own_servers(b):
     line, text, servers, settings = started_with(b, b.work + "/a/deep", "fix it")
     assert servers == {"jira-client-a": {"type": "http", "url": "https://mcp.atlassian.com/v2/mcp"}}, servers
     assert settings["deniedMcpServers"] == [{"serverName": "atlassian"}] and settings["disableClaudeAiConnectors"] and settings["hooks"], settings
-    assert line.endswith(" fix it") and "MCP: Client A (jira-client-a). Đang ẩn: atlassian" in text, text
+    assert line.endswith(" fix it") and "MCP: Client A (jira-client-a). Hidden: atlassian" in text, text
     _, _, servers, _ = started_with(b, b.work + "/b")
     assert sorted(servers) == ["jira-client-b", "my-tool-client-b"], servers
     line, text, servers, settings = started_with(b, b.work + "/free")
@@ -816,7 +816,7 @@ def each_client_gets_its_own_servers(b):
 
     b.write(b.home + "/.claude.json", "{")
     count = len(b.lines())
-    assert "không tách riêng được" in b.call("run", code=1, cwd=b.work + "/a")
+    assert "cannot be kept separate" in b.call("run", code=1, cwd=b.work + "/a")
     assert len(b.lines()) == count, "claude started although nothing could be hidden"
     b.write(b.home + "/.claude.json", "{}")
     b.call("project", "clear", b.work + "/a")
@@ -840,7 +840,7 @@ def servers_are_signed_in_to_and_removed(b):
     assert state() == {"jira-a": "sign_in"}
     b.write(b.fake + "/mcp_refuse", "")
     r = call("mcp", "login", "jira-a")
-    assert r.returncode == 1 and "Chưa đăng nhập được jira-a" in r.stderr, r
+    assert r.returncode == 1 and "Could not sign in to jira-a" in r.stderr, r
     os.remove(b.fake + "/mcp_refuse")
     b.write(b.fake + "/mcp_hang", "")
     p = subprocess.Popen([BATON, "mcp", "login", "jira-a"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=b.env)
@@ -867,7 +867,7 @@ def github_uses_the_chosen_gh_account(b):
     r = subprocess.run(["sh", "-c", helper], capture_output=True, text=True, env=dict(b.env, GH_TOKEN="other"))
     assert json.loads(r.stdout) == {"Authorization": "Bearer gho_CANARYtoken"}, r
     b.call("mcp", "check", "github-a")
-    assert "đã kết nối" in b.call("mcp", "list")
+    assert "  connected" in b.call("mcp", "list")
 
 
 def the_app_can_set_up_the_shell(b):
@@ -957,7 +957,7 @@ def a_damaged_block_never_costs_the_users_lines(b):
     broken = "A=1\n" + block.replace("# <<< baton <<<\n", "") + "export PRECIOUS=1\n"
     b.write(rc, broken)
     for word in ("on", "off"):
-        assert "bị hỏng" in b.call("shell", word, env=env, code=1)
+        assert "is damaged" in b.call("shell", word, env=env, code=1)
         assert open(rc).read() == broken, "a damaged file was changed"
     b.write(rc, "A=1\n" + block + "B=2\n" + block)
     b.call("shell", "off", env=env)
@@ -979,7 +979,7 @@ def the_folder_zsh_really_reads_is_used(b):
     assert open(b.home + "/zsh/.zshrc").read() == "A=1\n"
     assert status()["shell"] == "off" and status()["shell_chosen"], "the choice was forgotten"
     b.write(b.home + "/zsh/.zshrc", "A=1\nreturn\n")
-    assert "không thấy" in b.call("shell", "on", env=env, code=1)
+    assert "does not see the Baton block" in b.call("shell", "on", env=env, code=1)
     assert open(b.home + "/zsh/.zshrc").read() == "A=1\nreturn\n", "a setup without effect was left behind"
 
 
@@ -1013,7 +1013,7 @@ def the_stand_in_never_finds_itself(b):
                 assert r.returncode == 0, (first, home, words, r)
     os.remove(b.home + "/.local/bin/baton")
     r = subprocess.run([own + "/claude", "hi"], stdin=subprocess.DEVNULL, capture_output=True, text=True, env=dict(b.env, PATH=own + ":" + fakes), cwd=b.work, timeout=8)
-    assert r.returncode == 0 and "Không thấy baton" in r.stderr and b.lines()[-1].endswith("args=hi"), r
+    assert r.returncode == 0 and "baton was not found" in r.stderr and b.lines()[-1].endswith("args=hi"), r
 
 
 def only_a_program_counts_as_claude(b):
@@ -1095,7 +1095,7 @@ def a_failed_removal_keeps_the_connection(b):
     b.call("mcp", "add", "A", "jira")
     b.call("mcp", "login", "jira-a")
     b.write(b.fake + "/mcp_fail", "")
-    assert "chưa xóa được" in b.call("mcp", "remove", "jira-a", code=1)
+    assert "could not delete" in b.call("mcp", "remove", "jira-a", code=1)
     assert [s["name"] for s in json.loads(b.call("status", "--json"))["mcp"]["profiles"][0]["servers"]] == ["jira-a"]
     os.remove(b.fake + "/mcp_fail")
     b.call("mcp", "remove", "jira-a")
@@ -1118,11 +1118,11 @@ def a_cancelled_sign_in_changes_nothing(b):
 
 def gh_says_what_is_missing(b):
     b.write(b.fake + "/gh_mode", "old")
-    assert "quá cũ" in b.call("mcp", "gh-accounts", code=1)
+    assert "is too old" in b.call("mcp", "gh-accounts", code=1)
     b.write(b.fake + "/gh_mode", "hosts")
     assert json.loads(b.call("mcp", "gh-accounts")) == ["github.com/me"]
     if not any(os.path.exists(p + "/gh") for p in ("/opt/homebrew/bin", "/usr/local/bin")):
-        assert "Chưa có lệnh gh" in b.call("mcp", "gh-accounts", code=1, env={"PATH": "/usr/bin:/bin"})
+        assert "The gh command is not installed" in b.call("mcp", "gh-accounts", code=1, env={"PATH": "/usr/bin:/bin"})
 
 
 def a_newer_mcp_file_is_refused(b):
@@ -1130,7 +1130,7 @@ def a_newer_mcp_file_is_refused(b):
     for d in ("/.config", "/.config/baton"):
         os.chmod(b.home + d, 0o700)
     os.chmod(b.home + "/.config/baton/mcp.json", 0o600)
-    assert "bản Baton mới hơn" in b.call("run", code=1)
+    assert "a newer version of Baton" in b.call("run", code=1)
 
 
 def a_nested_status_line_does_not_call_itself(b):
@@ -1144,17 +1144,17 @@ def the_connection_can_be_tested(b):
     b.add("Work", "token", TOKEN)
     b.add("Key", "api-key", KEY)
     out = b.call("account", "test", "Work", code=1, env={"FAKE_PROBE": "401"})
-    assert "Không dùng được Work: đăng nhập bị từ chối" in out, out
+    assert "Work does not work: sign-in refused" in out, out
     assert " cred= CLAUDE_CODE_OAUTH_TOKEN " in b.lines()[-1], b.lines()
-    assert "cần kiểm tra: đăng nhập bị từ chối" in b.call("account", "list")
+    assert "needs a check: sign-in refused" in b.call("account", "list")
     out = b.call("account", "test", "Work", code=1, env={"FAKE_PROBE": "429"})
-    assert "đang hết quota" in out and "cần kiểm tra" in b.call("account", "list"), out
-    assert "Work hoạt động" in b.call("account", "test", "Work")
-    assert "cần kiểm tra" not in b.call("account", "list")
-    assert "Account chính hoạt động" in b.call("account", "test", "main")
+    assert "out of quota" in out and "needs a check" in b.call("account", "list"), out
+    assert "Work works" in b.call("account", "test", "Work")
+    assert "needs a check" not in b.call("account", "list")
+    assert "Main account works" in b.call("account", "test", "main")
     assert " cred= none " in b.lines()[-1], b.lines()
     b.call("auto", "on", code=1)
-    assert "Key hoạt động" in b.call("account", "test", "Key")
+    assert "Key works" in b.call("account", "test", "Key")
     assert " cred= ANTHROPIC_API_KEY " in b.lines()[-1], b.lines()
     # claude -p never asks whether to use the key, so this does not prove that a session will use it.
     b.call("auto", "on", code=1)
@@ -1163,7 +1163,7 @@ def the_connection_can_be_tested(b):
     line = b.started(t, len([l for l in b.lines() if l.startswith("pid=")]) + 1)
     hook(b, line, "statusLine", low(50))
     b.call("account", "test", "Key")
-    assert "Claude không dùng key này" in b.call("account", "list"), "the test hid that sessions do not use the key"
+    assert "Claude does not use this key" in b.call("account", "list"), "the test hid that sessions do not use the key"
     assert b.finish(t) == 0
     b.call("use", "main")
     count = len(b.lines())
@@ -1173,7 +1173,7 @@ def the_connection_can_be_tested(b):
     os.makedirs(b.home + "/.local/bin")
     os.symlink(ROOT + "/core/tests/e2e/fakes/claude", b.home + "/.local/bin/claude")
     os.symlink(ROOT + "/core/tests/e2e/fakes/security", b.fake + "/security")
-    assert "Work hoạt động" in b.call("account", "test", "Work", env={"PATH": b.fake + ":/usr/bin:/bin"})
+    assert "Work works" in b.call("account", "test", "Work", env={"PATH": b.fake + ":/usr/bin:/bin"})
     assert b.sessions() == []
 
 
@@ -1183,7 +1183,7 @@ def a_test_of_a_replaced_token_proves_nothing(b):
     t.until(lambda: b.lines(), "the test to start")
     r = subprocess.run([BATON, "account", "token", "Work", "--stdin"], input="sk-ant-oat01-CANARYnew123", capture_output=True, text=True, env=b.env)
     assert r.returncode == 0, r
-    assert t.wait() == 1 and "account vừa thay đổi" in t.text(), t.text()
+    assert t.wait() == 1 and "the account has just changed" in t.text(), t.text()
     assert not json.loads(b.call("status", "--json"))["accounts"][1]["proven"]
 
 
@@ -1192,7 +1192,7 @@ def a_missing_claude_is_named(b):
     env = {"PATH": b.fake + ":/usr/bin:/bin", "HOME": b.home}
     out = b.call("account", "test", "main", code=1, env=env)
     if not any(os.path.exists(p + "/claude") for p in ("/opt/homebrew/bin", "/usr/local/bin")):
-        assert "không tìm thấy lệnh claude" in out, out
+        assert "the claude command was not found" in out, out
 
 
 CASES = [token_account_and_exit_code, main_account_and_api_key, interrupt_reaches_only_claude, signals_stop_claude,

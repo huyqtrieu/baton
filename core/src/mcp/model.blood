@@ -127,7 +127,7 @@ fn new_server(service: str, title: str, url: str, account: str) -> McpServer fai
     }
 }
 
-/// Tells whether two paths are one folder: the disk ignores letter case and the way "á" is spelled.
+/// Tells whether two paths are one folder: the disk ignores letter case and the way "ü" is spelled.
 fn folder_id(path: str) -> Option<std.sys.FileId> needs { std.sys.Fs } {
     let found: Option<std.sys.Stat> = try std.sys.Fs.stat(real_path(path))
     let .Some(st) = found else { return .None }

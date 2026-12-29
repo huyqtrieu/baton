@@ -5,7 +5,7 @@
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 version=${1:-$(sed -n 's/^ *version: "\(.*\)"$/\1/p' "$root/core/package.blood")}
-[ -x "$root/bin/baton" ] || { echo "Chưa có bin/baton. Chạy trước: make core" >&2; exit 1; }
+[ -x "$root/bin/baton" ] || { echo "There is no bin/baton yet. Run this first: make core" >&2; exit 1; }
 dir=$HOME/.local/share/baton/versions/$version
 bin=$HOME/.local/bin
 mkdir -p "$dir" "$bin"
@@ -14,5 +14,5 @@ chmod 755 "$dir/baton.new"
 mv "$dir/baton.new" "$dir/baton"
 ln -s "$dir/baton" "$bin/.baton.new.$$"
 mv -h "$bin/.baton.new.$$" "$bin/baton"
-echo "Đã cài baton $version vào $bin/baton"
-case ":$PATH:" in *":$bin:"*) ;; *) echo "Hãy thêm $bin vào PATH" ;; esac
+echo "Installed baton $version in $bin/baton"
+case ":$PATH:" in *":$bin:"*) ;; *) echo "Add $bin to PATH" ;; esac

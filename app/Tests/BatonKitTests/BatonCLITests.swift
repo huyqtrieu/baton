@@ -108,7 +108,7 @@ func sendsSecretsOnlyToStdin(call: Call) async throws {
 @Test func asksForAnUpdateWhenStatusIsNewer() async throws {
     let fake = try FakeBaton("echo '{\"version\": 2}'")
     let error = await failure { _ = try await fake.cli().status() }
-    #expect(error?.message.contains("cập nhật") == true)
+    #expect(error?.message.contains("Update") == true)
 }
 
 @Test func reportsUnreadableStatus() async throws {
@@ -117,8 +117,8 @@ func sendsSecretsOnlyToStdin(call: Call) async throws {
 }
 
 @Test func showsTheCoresOwnSentence() async throws {
-    let fake = try FakeBaton("echo '  Tên này đã có ' >&2; exit 1")
-    #expect(await failure { try await fake.cli().use("a1") } == CoreError("Tên này đã có"))
+    let fake = try FakeBaton("echo '  This name is taken ' >&2; exit 1")
+    #expect(await failure { try await fake.cli().use("a1") } == CoreError("This name is taken"))
 }
 
 @Test func hasASentenceForSilentFailures() async throws {
@@ -135,7 +135,7 @@ func sendsSecretsOnlyToStdin(call: Call) async throws {
 @Test func reportsAMissingBinary() async throws {
     let fake = try FakeBaton()
     let cli = BatonCLI(executable: fake.dir.appending(path: "missing"))
-    #expect(await failure { try await cli.use("a1") }?.message.contains("cài lại") == true)
+    #expect(await failure { try await cli.use("a1") }?.message.contains("Install it again") == true)
 }
 
 @Test func survivesAChildThatIgnoresStdin() async throws {

@@ -93,14 +93,14 @@ fn after_sign_in(all: Vec<Login>, tool: str, answer: SignIn) -> Vec<Login> {
             _ => false
         }
         known = known || now
-        kept.push(Login { current: now, problem: if now && answer == .Broken { "Không hỏi được, số có thể cũ" } else { "" }, ..l.clone() })
+        kept.push(Login { current: now, problem: if now && answer == .Broken { "No answer, the number may be old" } else { "" }, ..l.clone() })
     }
     if known { return kept }
     match answer {
         .Plan { email } => kept.push(Login { tool: tool.clone(), email: email.clone(), current: true })
-        .KeyOnly => kept.push(Login { tool: tool.clone(), email: "", current: true, problem: "Đang dùng API key, không có quota" })
-        .Out => kept.push(Login { tool: tool.clone(), email: "", current: true, problem: "Chưa đăng nhập" })
-        .Broken => kept.push(Login { tool: tool.clone(), email: "", current: true, problem: "Không hỏi được. Hãy thử mở công cụ này trong Terminal" })
+        .KeyOnly => kept.push(Login { tool: tool.clone(), email: "", current: true, problem: "Uses an API key, which has no quota" })
+        .Out => kept.push(Login { tool: tool.clone(), email: "", current: true, problem: "Not signed in" })
+        .Broken => kept.push(Login { tool: tool.clone(), email: "", current: true, problem: "No answer. Try to open this tool in Terminal" })
         .Missing => {}
     }
     kept

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Short Vietnamese times. The time zone is a parameter so tests do not depend on the machine.
+/// Short English times. The time zone is a parameter so tests do not depend on the machine.
 struct TimeText {
     private var calendar: Calendar
 
@@ -9,6 +9,9 @@ struct TimeText {
         calendar.timeZone = timeZone
     }
 
+    /// "1 minute", "2 minutes".
+    static func count(_ number: Int, _ unit: String) -> String { number == 1 ? "1 \(unit)" : "\(number) \(unit)s" }
+
     func clock(_ date: Date) -> String {
         let parts = calendar.dateComponents([.hour, .minute], from: date)
         return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
@@ -16,28 +19,27 @@ struct TimeText {
 
     func reset(_ date: Date, now: Date) -> String {
         switch days(from: now, to: date) {
-        case ...0: "reset lúc \(clock(date))"
-        case 1: "reset \(clock(date)) ngày mai"
-        case 2...6: "reset \(clock(date)) \(weekday(date))"
-        default: "reset \(clock(date)) ngày \(calendar.component(.day, from: date))/\(calendar.component(.month, from: date))"
+        case ...0: "resets at \(clock(date))"
+        case 1: "resets tomorrow at \(clock(date))"
+        case 2...6: "resets \(weekday(date)) at \(clock(date))"
+        default: "resets \(monthDay(date)) at \(clock(date))"
         }
     }
 
     func ago(_ date: Date, now: Date) -> String {
         let minutes = Int(now.timeIntervalSince(date) / 60)
-        if minutes < 1 { return "vừa xong" }
-        if minutes < 60 { return "\(minutes) phút trước" }
-        if minutes < 48 * 60 { return "\(minutes / 60) giờ trước" }
-        return "\(minutes / 60 / 24) ngày trước"
+        if minutes < 1 { return "just now" }
+        if minutes < 60 { return "\(Self.count(minutes, "minute")) ago" }
+        if minutes < 48 * 60 { return "\(Self.count(minutes / 60, "hour")) ago" }
+        return "\(Self.count(minutes / 60 / 24, "day")) ago"
     }
 
     func day(_ date: Date, now: Date) -> String {
         switch days(from: now, to: date) {
-        case 0: return "Hôm nay"
-        case -1: return "Hôm qua"
+        case 0: return "Today"
+        case -1: return "Yesterday"
         default:
-            let parts = calendar.dateComponents([.day, .month, .year], from: date)
-            return "Ngày \(parts.day ?? 0)/\(parts.month ?? 0)/\(parts.year ?? 0)"
+            return "\(monthDay(date)), \(calendar.component(.year, from: date))"
         }
     }
 
@@ -45,7 +47,12 @@ struct TimeText {
         calendar.dateComponents([.day], from: calendar.startOfDay(for: from), to: calendar.startOfDay(for: to)).day ?? 0
     }
 
+    private func monthDay(_ date: Date) -> String {
+        let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+        return "\(months[calendar.component(.month, from: date) - 1]) \(calendar.component(.day, from: date))"
+    }
+
     private func weekday(_ date: Date) -> String {
-        ["Chủ Nhật", "thứ Hai", "thứ Ba", "thứ Tư", "thứ Năm", "thứ Sáu", "thứ Bảy"][calendar.component(.weekday, from: date) - 1]
+        ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][calendar.component(.weekday, from: date) - 1]
     }
 }

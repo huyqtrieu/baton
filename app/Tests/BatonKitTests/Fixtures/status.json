@@ -9,7 +9,7 @@
   "accounts": [
     {
       "id": "main",
-      "name": "Account chính",
+      "name": "Main account",
       "kind": "login",
       "tail": "",
       "proven": true,
@@ -44,11 +44,11 @@
     },
     {
       "id": "a2",
-      "name": "Cũ",
+      "name": "Old",
       "kind": "token",
       "tail": "x12",
       "proven": false,
-      "error": "đăng nhập bị từ chối",
+      "error": "sign-in refused",
       "days_left": -3
     },
     {
@@ -85,7 +85,7 @@
       "limits": [{ "group": "Gemini", "minutes": 300, "left": 72, "resets_at": 4000000000 }],
       "updated_ms": 1798394400000
     },
-    { "tool": "codex", "email": "", "current": true, "problem": "Đang dùng API key, không có quota", "limits": [], "updated_ms": 0 }
+    { "tool": "codex", "email": "", "current": true, "problem": "Uses an API key, which has no quota", "limits": [], "updated_ms": 0 }
   ],
   "mcp": {
     "connectors": false,

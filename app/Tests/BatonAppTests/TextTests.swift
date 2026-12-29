@@ -18,25 +18,32 @@ struct TimeTextTests {
     let now = date("2026-12-28T10:00:00")
 
     @Test func resets() {
-        #expect(text.reset(date("2026-12-28T15:40:00"), now: now) == "reset lúc 15:40")
-        #expect(text.reset(date("2026-12-29T02:05:00"), now: now) == "reset 02:05 ngày mai")
-        #expect(text.reset(date("2026-12-31T09:00:00"), now: now) == "reset 09:00 thứ Năm")
-        #expect(text.reset(date("2027-01-03T09:00:00"), now: now) == "reset 09:00 Chủ Nhật")
-        #expect(text.reset(date("2027-01-20T09:00:00"), now: now) == "reset 09:00 ngày 20/1")
+        #expect(text.reset(date("2026-12-28T15:40:00"), now: now) == "resets at 15:40")
+        #expect(text.reset(date("2026-12-29T02:05:00"), now: now) == "resets tomorrow at 02:05")
+        #expect(text.reset(date("2026-12-31T09:00:00"), now: now) == "resets Thursday at 09:00")
+        #expect(text.reset(date("2027-01-03T09:00:00"), now: now) == "resets Sunday at 09:00")
+        #expect(text.reset(date("2027-01-20T09:00:00"), now: now) == "resets Jan 20 at 09:00")
     }
 
     @Test func ages() {
-        #expect(text.ago(date("2026-12-28T09:59:40"), now: now) == "vừa xong")
-        #expect(text.ago(date("2026-12-28T10:00:05"), now: now) == "vừa xong")
-        #expect(text.ago(date("2026-12-28T09:55:00"), now: now) == "5 phút trước")
-        #expect(text.ago(date("2026-12-28T07:00:00"), now: now) == "3 giờ trước")
-        #expect(text.ago(date("2026-12-25T07:00:00"), now: now) == "3 ngày trước")
+        #expect(text.ago(date("2026-12-28T09:59:40"), now: now) == "just now")
+        #expect(text.ago(date("2026-12-28T10:00:05"), now: now) == "just now")
+        #expect(text.ago(date("2026-12-28T09:55:00"), now: now) == "5 minutes ago")
+        #expect(text.ago(date("2026-12-28T07:00:00"), now: now) == "3 hours ago")
+        #expect(text.ago(date("2026-12-25T07:00:00"), now: now) == "3 days ago")
+    }
+
+    @Test func oneIsSingular() {
+        #expect([0, 1, 2].map { TimeText.count($0, "minute") } == ["0 minutes", "1 minute", "2 minutes"])
+        #expect(text.ago(date("2026-12-28T09:59:00"), now: now) == "1 minute ago")
+        #expect(text.ago(date("2026-12-28T09:00:00"), now: now) == "1 hour ago")
+        #expect(AccountText.life(Account(id: "a", name: "A", kind: .token, daysLeft: 1))?.text == "Token has 1 day left, create a new one soon")
     }
 
     @Test func days() {
-        #expect(text.day(date("2026-12-28T00:10:00"), now: now) == "Hôm nay")
-        #expect(text.day(date("2026-12-27T23:50:00"), now: now) == "Hôm qua")
-        #expect(text.day(date("2026-12-20T08:00:00"), now: now) == "Ngày 20/12/2026")
+        #expect(text.day(date("2026-12-28T00:10:00"), now: now) == "Today")
+        #expect(text.day(date("2026-12-27T23:50:00"), now: now) == "Yesterday")
+        #expect(text.day(date("2026-12-20T08:00:00"), now: now) == "Dec 20, 2026")
         #expect(text.clock(date("2026-12-28T08:05:00")) == "08:05")
     }
 }
@@ -53,13 +60,13 @@ struct QuotaTests {
 
     @Test func spokenForm() {
         let quota = Quota(fiveHour: Window(left: 8, resetsAt: 2000), sevenDay: nil, updatedMs: 0)
-        #expect(AccountText.spoken(quota) == "Còn 8% trong 5 giờ, 7 ngày chưa có số liệu")
-        #expect(AccountText.spoken(nil) == "Chưa có số liệu")
+        #expect(AccountText.spoken(quota) == "8% left in the 5-hour window, no data yet for the 7-day window")
+        #expect(AccountText.spoken(nil) == "No quota yet")
     }
 
     @Test func warnsAboutEitherWindow() {
         let quota = Quota(fiveHour: Window(left: 60, resetsAt: 2000), sevenDay: Window(left: 9, resetsAt: 3000), updatedMs: 0)
-        #expect(quota.lowWindows(warning: 10).map(\.name) == ["7 ngày"])
+        #expect(quota.lowWindows(warning: 10).map(\.name) == ["7-day window"])
         #expect(quota.lowWindows(warning: 5).isEmpty)
     }
 }
@@ -68,16 +75,16 @@ struct AccountTextTests {
     func token(_ days: Int?) -> Account { Account(id: "a", name: "A", kind: .token, tail: "7Qx", daysLeft: days) }
 
     @Test func kinds() {
-        #expect(AccountText.kind(token(1)) == "Token dài hạn …7Qx")
-        #expect(AccountText.kind(Account(id: "k", name: "K", kind: .apiKey, tail: "9fK")) == "API key …9fK, trả tiền theo lượng dùng")
-        #expect(AccountText.kind(Account(id: "main", name: "M", kind: .login)) == "Đăng nhập trong Claude Code")
+        #expect(AccountText.kind(token(1)) == "Long-lived token …7Qx")
+        #expect(AccountText.kind(Account(id: "k", name: "K", kind: .apiKey, tail: "9fK")) == "API key …9fK, pay per use")
+        #expect(AccountText.kind(Account(id: "main", name: "M", kind: .login)) == "Signed in to Claude Code")
     }
 
     @Test func tokenLife() {
         #expect(AccountText.life(token(nil)) == nil)
-        #expect(AccountText.life(token(31)) == .init(text: "Token còn 31 ngày", level: .good))
-        #expect(AccountText.life(token(30)) == .init(text: "Token còn 30 ngày, nên tạo lại", level: .medium))
-        #expect(AccountText.life(token(0)) == .init(text: "Token đã hết hạn, hãy thay token", level: .low))
+        #expect(AccountText.life(token(31)) == .init(text: "Token has 31 days left", level: .good))
+        #expect(AccountText.life(token(30)) == .init(text: "Token has 30 days left, create a new one soon", level: .medium))
+        #expect(AccountText.life(token(0)) == .init(text: "Token has expired, replace it", level: .low))
         #expect(AccountText.life(token(-3))?.level == .low)
     }
 
@@ -97,30 +104,30 @@ struct AccountTextTests {
         let status = Status(active: "a", accounts: [Account(id: "main", name: "M", kind: .login), token(90), Account(id: "b", name: "B", kind: .token)])
         #expect(!status.accounts[0].hasSecret)
         #expect(status.removalBlock(status.accounts[0]) != nil)
-        #expect(status.removalBlock(status.accounts[1]) == "Đang dùng, hãy chọn account khác trước khi xóa")
+        #expect(status.removalBlock(status.accounts[1]) == "In use, choose another account before you delete it")
         #expect(status.removalBlock(status.accounts[2]) == nil)
     }
 }
 
 struct EventTextTests {
-    let status = Status(active: "a", accounts: [Account(id: "main", name: "Account chính", kind: .login), Account(id: "a", name: "Client A", kind: .token)])
+    let status = Status(active: "a", accounts: [Account(id: "main", name: "Main account", kind: .login), Account(id: "a", name: "Client A", kind: .token)])
 
     @Test func choices() {
         let line = EventText(Event(atMs: 0, kind: "use", from: "main", to: "a", cause: "user"), in: status)
-        #expect(line.title == "Chọn Client A")
-        #expect(line.detail == "Bạn chọn, trước đó là Account chính")
+        #expect(line.title == "Chose Client A")
+        #expect(line.detail == "Chosen by you, before that Main account")
     }
 
     @Test func automaticSwitch() {
         let line = EventText(Event(atMs: 0, kind: "switch", from: "a", to: "gone", cause: "auto"), in: status)
-        #expect(line.title == "Chuyển sang Account đã xóa")
-        #expect(line.detail == "Tự động, trước đó là Client A")
+        #expect(line.title == "Switched to Deleted account")
+        #expect(line.detail == "Automatic, before that Client A")
     }
 
     @Test func errors() {
-        let line = EventText(Event(atMs: 0, kind: "error", from: "a", result: "đăng nhập bị từ chối"), in: status)
-        #expect(line.title == "Lỗi với Client A")
-        #expect(line.detail == "đăng nhập bị từ chối")
+        let line = EventText(Event(atMs: 0, kind: "error", from: "a", result: "sign-in refused"), in: status)
+        #expect(line.title == "Problem with Client A")
+        #expect(line.detail == "sign-in refused")
     }
 
     @Test func newestFirst() {
@@ -135,10 +142,10 @@ struct EventTextTests {
 
     @Test func aPanelRowSaysTheMostImportantThing() {
         let quota = Quota(fiveHour: nil, sevenDay: Window(left: 36, resetsAt: 2000), updatedMs: 0)
-        #expect(AccountText.brief(Account(id: "a", name: "A", kind: .token, daysLeft: 9), quota: quota) == "36% trong 7 ngày")
-        #expect(AccountText.brief(Account(id: "a", name: "A", kind: .token, error: "hỏng", daysLeft: -1), quota: quota) == "Token hết hạn")
-        #expect(AccountText.brief(Account(id: "a", name: "A", kind: .apiKey, error: "hỏng"), quota: nil) == "Có lỗi")
-        #expect(AccountText.brief(Account(id: "a", name: "A", kind: .apiKey), quota: nil) == "Trả tiền")
+        #expect(AccountText.brief(Account(id: "a", name: "A", kind: .token, daysLeft: 9), quota: quota) == "36% of 7 days")
+        #expect(AccountText.brief(Account(id: "a", name: "A", kind: .token, error: "broken", daysLeft: -1), quota: quota) == "Token expired")
+        #expect(AccountText.brief(Account(id: "a", name: "A", kind: .apiKey, error: "broken"), quota: nil) == "Problem")
+        #expect(AccountText.brief(Account(id: "a", name: "A", kind: .apiKey), quota: nil) == "Pay per use")
         #expect(AccountText.brief(Account(id: "a", name: "A", kind: .token), quota: nil) == AccountText.noQuota)
     }
 }

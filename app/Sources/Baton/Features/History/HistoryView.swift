@@ -7,7 +7,7 @@ struct HistoryView: View {
 
     var body: some View {
         if status.events.isEmpty {
-            ContentUnavailableView("Chưa có gì", systemImage: "clock", description: Text("Các lần đổi account sẽ hiện ở đây."))
+            ContentUnavailableView("Nothing yet", systemImage: "clock", description: Text("Account changes will show here."))
         } else {
             Form {
                 ForEach(days, id: \.title) { day in

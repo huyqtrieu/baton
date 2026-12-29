@@ -20,7 +20,7 @@ extension Quota {
     }
 
     func lowWindows(warning: Int) -> [(name: String, window: Window)] {
-        [("5 giờ", fiveHour), ("7 ngày", sevenDay)].compactMap { name, window in
+        [("5-hour window", fiveHour), ("7-day window", sevenDay)].compactMap { name, window in
             guard let window, Level(left: window.left, warning: warning) == .low else { return nil }
             return (name, window)
         }

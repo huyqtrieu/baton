@@ -25,9 +25,9 @@ enum SecretText {
         if text.isEmpty { return nil }
         if kind == .apiKey {
             if text.hasPrefix(keyPrefix) { return nil }
-            return text.hasPrefix(tokenPrefix) ? "Đây là token dài hạn. Hãy chọn loại Token dài hạn." : "API key phải bắt đầu bằng \(keyPrefix)."
+            return text.hasPrefix(tokenPrefix) ? "This is a long-lived token. Choose the type Long-lived token." : "An API key must start with \(keyPrefix)."
         }
         if text.hasPrefix(tokenPrefix) { return nil }
-        return text.hasPrefix(keyPrefix) ? "Đây là API key. Hãy chọn loại API key." : "Token phải bắt đầu bằng \(tokenPrefix)."
+        return text.hasPrefix(keyPrefix) ? "This is an API key. Choose the type API key." : "A token must start with \(tokenPrefix)."
     }
 }

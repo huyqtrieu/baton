@@ -10,12 +10,12 @@ struct SettingsView: View {
                 SettingsForm(status: status)
             } else {
                 ContentUnavailableView(
-                    "Chưa đọc được cài đặt", systemImage: "exclamationmark.triangle", description: Text(store.loadError ?? "Đang đọc…"))
+                    "Could not read the settings", systemImage: "exclamationmark.triangle", description: Text(store.loadError ?? "Reading…"))
             }
         }
         .frame(width: 500)
         .fixedSize(horizontal: false, vertical: true)
-        .navigationTitle("Cài đặt")
+        .navigationTitle("Settings")
     }
 }
 
@@ -34,7 +34,7 @@ private struct SettingsForm: View {
             }
             Section {
                 ThresholdRow(
-                    title: "Cảnh báo khi còn", symbol: "bell.badge.fill", color: .red, note: "Cho cả khung 5 giờ và 7 ngày",
+                    title: "Warn when quota is down to", symbol: "bell.badge.fill", color: .red, note: "For both the 5-hour and the 7-day window",
                     value: status.thresholdLeft, range: 1...50, isRunning: store.isRunning(.warning)
                 ) { left in
                     problem = await store.setWarning(left: left)
@@ -45,34 +45,34 @@ private struct SettingsForm: View {
             ShellSection(state: status.shell)
             Section {
                 Picker(selection: Binding(get: { status.refreshMin }, set: { minutes in Task { problem = await store.setRefresh(minutes: minutes) } })) {
-                    ForEach(intervals, id: \.self) { Text($0 == 0 ? "Tắt" : "Mỗi \($0) phút").tag($0) }
+                    ForEach(intervals, id: \.self) { Text($0 == 0 ? "Off" : "Every \(TimeText.count($0, "minute"))").tag($0) }
                 } label: {
-                    SettingTitle("Tự cập nhật quota", symbol: "arrow.clockwise", color: .blue)
-                    Text("Khi app đang mở. Account chính, Antigravity và Codex không tốn quota. Token tốn một câu rất ngắn mỗi lần, và chỉ khi khung 5 giờ đang chạy.")
+                    SettingTitle("Update quota automatically", symbol: "arrow.clockwise", color: .blue)
+                    Text("While the app is open. This uses no quota for the main account, Antigravity and Codex. A token costs one very short question each time, and only while its 5-hour window is running.")
                 }
                 .disabled(store.isRunning(.interval))
             }
             Section {
                 Toggle(isOn: Binding(get: { status.autoSwitch }, set: { $0 ? (confirming = true) : set(on: false) })) {
-                    SettingTitle("Tự dùng API key cho phiên mới", symbol: "creditcard.fill", color: .green)
+                    SettingTitle("Use the API key automatically", symbol: "creditcard.fill", color: .green)
                     Text(note)
                 }
-                .accessibilityLabel("Tự dùng API key cho phiên mới")
+                .accessibilityLabel("Use the API key automatically")
                 .accessibilityHint(note)
                 .focused($toggleFocused)
                 .disabled(!status.autoSwitch && status.backupAccount == nil || store.isRunning(.auto))
                 if let version = status.pausedClaude {
                     LabeledContent {
-                        Button("Vẫn dùng") { Task { problem = await store.acceptClaude(version) } }
+                        Button("Use anyway") { Task { problem = await store.acceptClaude(version) } }
                             .disabled(store.isRunning(.auto))
                     } label: {
-                        Label("Đang tạm dừng", systemImage: "pause.circle.fill").foregroundStyle(.orange)
-                        Text("Baton chưa được thử với Claude Code \(version). Nếu quota vẫn hiện đúng thì có thể dùng tiếp.")
+                        Label("Paused", systemImage: "pause.circle.fill").foregroundStyle(.orange)
+                        Text("Baton has not been tested with Claude Code \(version). If the quota still looks right, you can go on using it.")
                     }
                 }
                 if status.autoSwitch {
                     ThresholdRow(
-                        title: "Dùng API key khi còn", symbol: "gauge.with.dots.needle.33percent", color: .orange, note: "Chỉ tính khung 5 giờ, không cao hơn mức cảnh báo",
+                        title: "Use the API key when down to", symbol: "gauge.with.dots.needle.33percent", color: .orange, note: "Only for the 5-hour window, not higher than the warning level",
                         value: status.autoLeft, range: 1...max(1, status.thresholdLeft), isRunning: store.isRunning(.auto)
                     ) { left in
                         problem = await store.setAutoThreshold(left: left)
@@ -80,16 +80,16 @@ private struct SettingsForm: View {
                     }
                 }
             } footer: {
-                Text("Baton không bao giờ tự chuyển sang subscription khác.").frame(maxWidth: .infinity, alignment: .leading)
+                Text("Baton never switches to another subscription on its own.").frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .formStyle(.grouped)
         .onReceive(NotificationCenter.default.publisher(for: AppDelegate.willHide)) { _ in confirming = false }
-        .confirmationDialog("Tự dùng API key và tốn tiền?", isPresented: $confirming) {
-            Button("Bật") { set(on: true) }
-            Button("Hủy", role: .cancel) {}
+        .confirmationDialog("Use the API key automatically and pay for it?", isPresented: $confirming) {
+            Button("Turn on") { set(on: true) }
+            Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Khi khung 5 giờ còn \(status.autoLeft)% trở xuống, phiên mới sẽ dùng \(status.backupAccount?.name ?? "API key") đến giờ reset và tính tiền theo lượng dùng. Baton không giới hạn được số tiền: hãy đặt hạn mức chi tiêu trong Claude Console.")
+            Text("When the 5-hour window has \(status.autoLeft)% left or less, new sessions will use \(status.backupAccount?.name ?? "API key") until the reset and cost money for what they use. Baton cannot limit the amount, so set a spending limit in Claude Console.")
         }
     }
 
@@ -97,8 +97,8 @@ private struct SettingsForm: View {
     private var intervals: [Int] { Set([0, 1, 5, 10, 15, 30, 60, status.refreshMin]).sorted() }
 
     private var note: String {
-        guard let key = status.backupAccount else { return "Chưa có API key. Hãy thêm một API key ở màn hình Tài khoản trước." }
-        return "Khi gần hết quota 5 giờ, phiên mới dùng \(key.name) đến giờ reset. Tốn tiền."
+        guard let key = status.backupAccount else { return "No API key yet. Add one on the Accounts screen first." }
+        return "When the 5-hour window is almost used up, new sessions use \(key.name) until the reset. This costs money."
     }
 
     private func set(on: Bool) {

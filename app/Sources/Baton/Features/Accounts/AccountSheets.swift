@@ -51,7 +51,7 @@ struct AccountSheetView: View {
         }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("Hủy") { dismiss() }.disabled(isRunning)
+                Button("Cancel") { dismiss() }.disabled(isRunning)
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button(action) { submit() }.disabled(!canSubmit || isRunning)
@@ -80,8 +80,8 @@ struct AccountSheetView: View {
 
     @ViewBuilder private var addFields: some View {
         Section {
-            Picker("Loại", selection: $form.kind) {
-                Text("Token dài hạn").tag(AccountKind.token)
+            Picker("Type", selection: $form.kind) {
+                Text("Long-lived token").tag(AccountKind.token)
                 Text("API key").tag(AccountKind.apiKey)
             }
             .pickerStyle(.segmented)
@@ -92,12 +92,12 @@ struct AccountSheetView: View {
         }
         if form.kind == .token {
             Section {
-                Toggle("Token tạo từ trước", isOn: $form.knowsCreated)
+                Toggle("Token created earlier", isOn: $form.knowsCreated)
                 if form.knowsCreated {
-                    DatePicker("Ngày tạo", selection: $form.created, in: ...Date(), displayedComponents: .date)
+                    DatePicker("Created on", selection: $form.created, in: ...Date(), displayedComponents: .date)
                 }
             } footer: {
-                Text("Token có hạn 1 năm. Không chọn ngày thì tính từ hôm nay.").frame(maxWidth: .infinity, alignment: .leading)
+                Text("A token is valid for 1 year. Without a date, the year starts today.").frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }
@@ -112,7 +112,7 @@ struct AccountSheetView: View {
     }
 
     private var nameField: some View {
-        TextField("Tên", text: $form.name, prompt: Text("Ví dụ: Gmail phụ")).focused($focus, equals: .name)
+        TextField("Name", text: $form.name, prompt: Text("For example: Second Gmail")).focused($focus, equals: .name)
     }
 
     private var secretField: some View {
@@ -122,11 +122,11 @@ struct AccountSheetView: View {
     private var hint: some View {
         VStack(alignment: .leading, spacing: 4) {
             if form.kind == .apiKey {
-                Text("Tạo API key trong Claude Console. API key tính tiền theo lượng dùng.")
+                Text("Create the API key in Claude Console. An API key costs money for what you use.")
             } else {
-                Text("Chạy \(Text("claude setup-token").monospaced()) trong Terminal, đăng nhập đúng account rồi copy token.")
+                Text("Run \(Text("claude setup-token").monospaced()) in Terminal, sign in to the right account, then copy the token.")
             }
-            Text("Được cất trong Keychain của máy này. App gửi ngay một câu rất ngắn để thử.")
+            Text("Kept in the Keychain of this Mac. The app sends one very short question right away to test it.")
         }
         .textSelection(.enabled)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -134,17 +134,17 @@ struct AccountSheetView: View {
 
     private var title: String {
         switch sheet {
-        case .add: "Thêm account"
-        case .replace(let account): account.kind == .apiKey ? "Thay API key" : "Thay token"
-        case .rename: "Đổi tên account"
+        case .add: "Add account"
+        case .replace(let account): account.kind == .apiKey ? "Replace API key" : "Replace token"
+        case .rename: "Rename account"
         }
     }
 
     private var action: String {
         switch sheet {
-        case .add: "Thêm"
-        case .replace: "Thay"
-        case .rename: "Đổi tên"
+        case .add: "Add"
+        case .replace: "Replace"
+        case .rename: "Rename"
         }
     }
 

@@ -79,13 +79,16 @@ public enum AccountKind: String, Codable, Sendable {
 }
 
 public struct Account: Codable, Equatable, Identifiable, Sendable {
+    /// What the core calls the main login until the user names it.
+    public static let mainName = "Main account"
+
     public var id: String
     public var name: String
     public var kind: AccountKind
     /// The last 3 characters of the secret; empty for the main login.
     public var tail: String
     public var proven: Bool
-    /// A sentence in Vietnamese, or empty.
+    /// A sentence in English, or empty.
     public var error: String
     /// Only for long-lived tokens; zero or less means expired.
     public var daysLeft: Int?
@@ -154,7 +157,7 @@ public struct Login: Codable, Equatable, Identifiable, Sendable {
     /// Empty when nobody is signed in; `problem` then says why.
     public var email: String
     public var current: Bool
-    /// A sentence in Vietnamese, or empty.
+    /// A sentence in English, or empty.
     public var problem: String
     /// Windows that have already reset are left out.
     public var limits: [Limit]

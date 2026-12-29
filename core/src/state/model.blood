@@ -1,7 +1,7 @@
 namespace baton
 
 /// What the main account is called until the user gives it a name.
-const MAIN_NAME: str = "Account chính"
+const MAIN_NAME: str = "Main account"
 
 pub const CONFIG_VERSION: u64 = 1
 pub const SESSION_VERSION: u64 = 1
@@ -95,6 +95,16 @@ pub struct Event {
 pub fn Config.initial() -> Config {
     let main = Account { id: "main", name: MAIN_NAME.clone(), kind: "login", created_ms: 0, tail: "" }
     Config { active: "main", accounts: [main] }
+}
+
+/// Baton used to be in Vietnamese, and a config from that time still holds these texts.
+fn renew_stored_text(mut c: Config) {
+    for a in mut c.accounts {
+        if a.kind == "login" && a.name == "Account chính" { a.name = MAIN_NAME.clone() }
+        if a.error == "đăng nhập bị từ chối" { a.error = account_problem("authentication_failed") }
+        if a.error == "có vấn đề thanh toán" { a.error = account_problem("billing_error") }
+        if a.error == "Claude không dùng key này" { a.error = KEY_UNUSED.clone() }
+    }
 }
 
 fn live_window(w: Option<Window>, now_s: i64) -> Option<Window> {

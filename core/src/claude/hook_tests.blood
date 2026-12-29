@@ -135,7 +135,7 @@ test "a refused sign-in is idle, records an error and proves nothing" {
         on_failed(from("a"), r#"{"session_id":"c1","error":"authentication_failed"}"#, 7)?
         assert !only_session()?.busy
         assert !account_a()?.proven
-        assert account_a()?.error == "đăng nhập bị từ chối"
+        assert account_a()?.error == "sign-in refused"
     }
 }
 
@@ -167,7 +167,7 @@ test "an api key session that shows rate limits is not proven" {
         assert on_statusline(from("a"), STATUS, 8)?.is_none()
         on_idle(from("a"), TURN, 9)?
         assert !account_a()?.proven
-        assert account_a()?.error == "Claude không dùng key này"
+        assert account_a()?.error == "Claude does not use this key"
         assert load_quota("a")?.is_none()
     }
 }

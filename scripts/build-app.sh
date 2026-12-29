@@ -32,8 +32,8 @@ cat > "$app/Contents/Info.plist" <<EOF
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleDevelopmentRegion</key><string>vi</string>
-    <key>CFBundleLocalizations</key><array><string>vi</string></array>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
+    <key>CFBundleLocalizations</key><array><string>en</string></array>
     <key>CFBundleExecutable</key><string>Baton</string>
     <key>CFBundleIconFile</key><string>Baton</string>
     <key>CFBundleIdentifier</key><string>local.baton.app</string>

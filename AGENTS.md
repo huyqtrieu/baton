@@ -8,5 +8,5 @@ Folders group files by feature; `docs/architecture.md` says what goes where.
 - Inner loop: `blood test` in `core/`. Before a commit: `make check && make test`.
 - Everything that depends on Claude Code belongs in `core/src/claude/contract.blood`.
 - A change to `baton status --json` or to a command the app runs also changes `docs/app-contract.md`.
-- Text shown to people is Vietnamese. Code, comments and commits are English.
+- Everything is in English: text people see, documents, code, comments and commits.
 - Tests never use a real token, the real Keychain or the real home directory.

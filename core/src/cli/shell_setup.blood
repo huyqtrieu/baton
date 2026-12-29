@@ -7,7 +7,7 @@ const BLOCK_END: str = "# <<< baton <<<"
 /// Only acts while the command is there, so removing Baton can not break the shell.
 const BLOCK: str = """
 # >>> baton >>>
-# Baton thêm đoạn này để lệnh claude đi qua baton, cả trong Orca. Tắt trong app hoặc chạy: baton shell off
+# Baton added this block so that claude goes through Baton, also in Orca. Turn it off in the app or run: baton shell off
 if [[ -x "$$HOME/.local/bin/baton" ]]; then
   whence -p baton >/dev/null || path+=("$$HOME/.local/bin")
   path=("$$HOME/.local/share/baton/bin" $$path)
@@ -173,7 +173,7 @@ const STAND_IN: str = "baton-stand-in"
 fn claude_wrapper() -> str {
     let text = """
 #!/bin/sh
-# baton-stand-in: đứng trước lệnh claude trong PATH để phiên nào cũng đi qua Baton. Baton tự tạo lại file này.
+# baton-stand-in: comes before the claude command in PATH, so that every session goes through Baton. Baton creates this file again by itself.
 rest=
 set -f
 IFS=:
@@ -190,7 +190,7 @@ case "$$1" in
 esac
 [ ! -x "$$HOME/.local/bin/baton" ] || exec "$$HOME/.local/bin/baton" run "$$@"
 # With another HOME, as in a sandbox, Baton was never set up there and has nothing to say.
-case "$$0" in "$$HOME"/*) echo "Không thấy baton nên mở thẳng Claude, không tách MCP. Mở app Baton để cài lại" >&2 ;; esac
+case "$$0" in "$$HOME"/*) echo "baton was not found, so Claude opens directly and MCP is not separated. Open the Baton app to install it again" >&2 ;; esac
 exec claude "$$@"
 """
     text.replace("OWN", std.text.join(subcommands(), "|")).trim().clone()

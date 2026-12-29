@@ -3,59 +3,59 @@ namespace baton
 const TOKEN_WARN_DAYS: i64 = 30
 const MAX_SECRET: u64 = 512
 
-/// Quản lý nhiều Claude account
+/// Manage several Claude accounts
 @derive(cli.Command)
 @cli.Command(name: "baton", version: "0.1.0")
 pub enum Baton {
-    /// Thêm, xem và sửa account
+    /// Add, list and change accounts
     Account(AccountCommand)
-    /// Mở Claude trong thư mục này bằng account đang dùng
+    /// Open Claude in this folder with the account in use
     Run {
-        /// Tham số chuyển nguyên cho Claude
+        /// Arguments passed to Claude as they are
         @cli.Command(positional: true, trailing_var_arg: true)
         args: Vec<str>
     }
-    /// Chọn account cho các phiên mới
+    /// Choose the account for new sessions
     Use {
         @cli.Command(positional: true)
         name: str
     }
-    /// Cảnh báo khi quota còn từ N% trở xuống
+    /// Warn when N% of the quota or less is left
     WarnAt {
         @cli.Command(positional: true)
         n: u64
     }
-    /// Hỏi Claude quota mới của các account
+    /// Ask Claude for the current quota of the accounts
     Refresh {
-        /// Hỏi ngay, không đợi đến hạn
+        /// Ask now, without waiting for the next time
         now: bool
     }
-    /// App tự hỏi quota mỗi N phút, 0 là tắt
+    /// Set how often the app asks for the quota, in minutes, 0 is off
     RefreshEvery {
         @cli.Command(positional: true)
         n: u64
     }
-    /// Bỏ một account không còn đăng nhập khỏi danh sách
+    /// Take an account that is no longer signed in off the list
     Forget {
-        /// claude, antigravity hoặc codex
+        /// claude, antigravity or codex
         @cli.Command(positional: true)
         tool: str
         @cli.Command(positional: true)
         email: str
     }
-    /// Tự dùng API key cho phiên mới khi gần hết quota
+    /// Use an API key for new sessions when the quota is almost used up
     Auto(AutoCommand)
-    /// Bộ kết nối MCP của từng client
+    /// MCP connections for each client
     Mcp(McpCommand)
-    /// Chọn profile MCP cho một thư mục
+    /// Choose the MCP profile of a folder
     Project(ProjectCommand)
-    /// Cho lệnh `claude` trong terminal đi qua baton
+    /// Use Baton when you type `claude` in a terminal
     Shell(ShellCommand)
-    /// In hàm zsh để lệnh `claude` đi qua baton
+    /// Print the zsh function that sends `claude` through Baton
     ShellInit
-    /// Kiểm tra Claude, hook và Keychain
+    /// Check Claude, the hooks and the Keychain
     Doctor
-    /// In trạng thái cho Baton.app
+    /// Print the status for Baton.app
     @cli.Command(hidden: true)
     Status {
         json: bool
@@ -64,18 +64,18 @@ pub enum Baton {
 
 @derive(cli.Command)
 pub enum AutoCommand {
-    /// Bật, tốn tiền API khi được dùng
+    /// Turn on, costs money whenever the API key is used
     On {
-        /// Dùng API key khi khung 5 giờ còn từ N% trở xuống
+        /// Use the API key when N% of the 5-hour window or less is left
         at: Option<u64>
     }
-    /// Tắt
+    /// Turn off
     Off
-    /// Ngừng dùng API key lần này, vẫn bật cho lần sau
+    /// Stop using the API key this time, stays on for the next time
     Stop
-    /// Vẫn tự dùng API key với bản Claude Code chưa được thử
+    /// Allow this with a Claude Code version that has not been tested
     Accept {
-        /// Mặc định là bản đang cài
+        /// The installed version by default
         @cli.Command(positional: true)
         version: Option<str>
     }
@@ -83,25 +83,25 @@ pub enum AutoCommand {
 
 @derive(cli.Command)
 pub enum ShellCommand {
-    /// Cài lệnh baton và thêm một đoạn vào ~/.zshrc
+    /// Install the baton command and add a block to ~/.zshrc
     On
-    /// Gỡ đoạn đó khỏi ~/.zshrc
+    /// Remove that block from ~/.zshrc
     Off
-    /// Cập nhật lệnh baton theo bản của app
+    /// Update the baton command to the version of the app
     @cli.Command(hidden: true)
     Sync
 }
 
 @derive(cli.Command)
 pub enum ProjectCommand {
-    /// Dùng một profile cho thư mục này và mọi thư mục con
+    /// Use a profile for this folder and every folder in it
     Set {
         @cli.Command(positional: true)
         folder: str
         @cli.Command(positional: true)
         profile: str
     }
-    /// Bỏ profile của thư mục
+    /// Remove the profile of the folder
     Clear {
         @cli.Command(positional: true)
         folder: str
@@ -110,70 +110,70 @@ pub enum ProjectCommand {
 
 @derive(cli.Command)
 pub enum McpCommand {
-    /// Liệt kê profile, kết nối và project
+    /// List profiles, connections and projects
     List
-    /// Tạo profile
+    /// Create a profile
     ProfileAdd {
         @cli.Command(positional: true)
         name: str
     }
-    /// Đổi tên profile
+    /// Rename a profile
     ProfileRename {
         @cli.Command(positional: true)
         name: str
         @cli.Command(positional: true)
         new_name: str
     }
-    /// Xóa profile và mọi đăng nhập của nó
+    /// Delete a profile and all its sign-ins
     ProfileRemove {
         @cli.Command(positional: true)
         name: str
     }
-    /// Thêm kết nối vào profile
+    /// Add a connection to a profile
     Add {
         @cli.Command(positional: true)
         profile: str
-        /// jira, github, notion hoặc custom
+        /// jira, github, notion or custom
         @cli.Command(positional: true)
         service: str
-        /// Tên của kết nối tùy chỉnh
+        /// Name of the custom connection
         name: Option<str>
-        /// Địa chỉ của kết nối tùy chỉnh
+        /// Address of the custom connection
         url: Option<str>
-        /// Account của gh, dạng github.com/tên
+        /// Account of gh, such as github.com/name
         account: Option<str>
     }
-    /// Đăng nhập trong trình duyệt
+    /// Sign in with the browser
     Login {
         @cli.Command(positional: true)
         name: str
     }
-    /// Kiểm tra kết nối còn đăng nhập không
+    /// Check that a connection is still signed in
     Check {
         @cli.Command(positional: true)
         name: str
     }
-    /// Đăng xuất và xóa kết nối
+    /// Sign out and delete the connection
     Remove {
         @cli.Command(positional: true)
         name: str
     }
-    /// Cho một MCP có sẵn của Claude Code hiện trong mọi project có profile
+    /// Show an MCP server you already have in Claude Code in every project with a profile
     Share {
         @cli.Command(positional: true)
         name: str
-        /// Ẩn lại
+        /// Hide again
         off: bool
     }
-    /// Cho connector của claude.ai hiện trong project có profile
+    /// Show the claude.ai connectors in projects with a profile
     Connectors {
-        /// Ẩn lại
+        /// Hide again
         off: bool
     }
-    /// In các account của gh cho Baton.app
+    /// Print the accounts of gh for Baton.app
     @cli.Command(hidden: true)
     GhAccounts
-    /// Claude gọi khi kết nối GitHub
+    /// Called by Claude when it connects to GitHub
     @cli.Command(hidden: true)
     Header {
         @cli.Command(positional: true)
@@ -183,41 +183,41 @@ pub enum McpCommand {
 
 @derive(cli.Command)
 pub enum AccountCommand {
-    /// Thêm một token dài hạn hoặc API key
+    /// Add a long-lived token or an API key
     Add {
         @cli.Command(positional: true)
         name: str
-        /// Token tạo bằng `claude setup-token`
+        /// A token made with `claude setup-token`
         token: bool
-        /// API key của Anthropic
+        /// An API key from Anthropic
         api_key: bool
-        /// Ngày tạo token (YYYY-MM-DD), mặc định hôm nay
+        /// The day the token was created (YYYY-MM-DD), today by default
         created: Option<str>
-        /// Đọc token từ stdin thay vì hỏi
+        /// Read the token from stdin instead of asking
         stdin: bool
     }
-    /// Liệt kê account
+    /// List the accounts
     List
-    /// Thay token hoặc key
+    /// Replace the token or key
     Token {
         @cli.Command(positional: true)
         name: str
-        /// Đọc token từ stdin thay vì hỏi
+        /// Read the token from stdin instead of asking
         stdin: bool
     }
-    /// Thử account bằng một câu rất ngắn (tốn rất ít quota hoặc tiền)
+    /// Test an account with a very short question (uses very little quota or money)
     Test {
         @cli.Command(positional: true)
         name: str
     }
-    /// Đổi tên account
+    /// Rename an account
     Rename {
         @cli.Command(positional: true)
         name: str
         @cli.Command(positional: true)
         new_name: str
     }
-    /// Xóa account
+    /// Delete an account
     Remove {
         @cli.Command(positional: true)
         name: str
@@ -229,26 +229,29 @@ fn kind_of(token: bool, api_key: bool) -> Option<str> {
     .Some(if token { "token" } else { "api_key" })
 }
 
+/// A number with its unit, such as "1 minute" or "2 minutes".
+fn count_text(n: i64, unit: str) -> str { if n == 1 { "1 $unit" } else { "$n ${unit}s" } }
+
 fn ago(ms: i64) -> str {
     let minutes = ms / 60_000
-    if minutes < 1 { return "vừa xong" }
-    if minutes < 60 { return "$minutes phút trước" }
+    if minutes < 1 { return "just now" }
+    if minutes < 60 { return "${count_text(minutes, "minute")} ago" }
     let hours = minutes / 60
-    if hours < 48 { return "$hours giờ trước" }
+    if hours < 48 { return "${count_text(hours, "hour")} ago" }
     let days = hours / 24
-    "$days ngày trước"
+    "${count_text(days, "day")} ago"
 }
 
 fn quota_text(quota: Option<Quota>, now_ms: i64) -> str {
-    let .Some(stored) = quota else { return "chưa có quota" }
+    let .Some(stored) = quota else { return "no quota yet" }
     let q = Quota.live(stored, now_ms / 1000)
     let parts: Vec<str> = []
-    if q.five_hour is .Some(w) { parts.push("${w.left}% (5 giờ)") }
-    if q.seven_day is .Some(w) { parts.push("${w.left}% (7 ngày)") }
-    if parts.is_empty() { return "chưa có quota" }
+    if q.five_hour is .Some(w) { parts.push("${w.left}% of 5 hours left") }
+    if q.seven_day is .Some(w) { parts.push("${w.left}% of 7 days left") }
+    if parts.is_empty() { return "no quota yet" }
     let left = std.text.join(parts, ", ")
     let age = ago(now_ms - q.updated_ms)
-    "còn $left  cập nhật $age"
+    "$left  updated $age"
 }
 
 fn account_line(a: Account, active: bool, quota: Option<Quota>, now_ms: i64) -> str {
@@ -259,21 +262,21 @@ fn account_line(a: Account, active: bool, quota: Option<Quota>, now_ms: i64) -> 
     line.push(quota_text(quota, now_ms))
     if days_left(a, now_ms) is .Some(days) {
         if days <= 0 {
-            line.push("  token đã hết hạn, hãy tạo lại")
+            line.push("  the token has expired, create a new one")
         } else {
-            line.push("  token còn $days ngày")
-            if days <= TOKEN_WARN_DAYS { line.push(", nên tạo lại") }
+            line.push("  the token expires in ${count_text(days, "day")}")
+            if days <= TOKEN_WARN_DAYS { line.push(", create a new one soon") }
         }
     }
-    if !a.error.is_empty() { line.push("  cần kiểm tra: ${a.error}") }
+    if !a.error.is_empty() { line.push("  needs a check: ${a.error}") }
     line
 }
 
 fn now_ms() -> i64 needs { std.sys.Clock } { std.time.wall_ns() / 1_000_000 }
 
 fn ask_secret(kind: str) -> str needs { std.sys.Stdio, std.sys.Tty } fails { std.sys.IoError, std.Malformed } {
-    let what = if kind == "token" { "token dài hạn (sk-ant-oat…)" } else { "API key (sk-ant-api…)" }
-    std.sys.Tty.prompt_no_echo("Dán $what rồi Enter, chữ sẽ không hiện: ", MAX_SECRET)?.to_str()?.trim()
+    let what = if kind == "token" { "long-lived token (sk-ant-oat…)" } else { "API key (sk-ant-api…)" }
+    std.sys.Tty.prompt_no_echo("Paste the $what and press Enter, the text will not be shown: ", MAX_SECRET)?.to_str()?.trim()
 }
 
 /// The secret from the app's pipe, or from the person at the terminal.
@@ -291,14 +294,14 @@ fails { StoreError, AccountError, VaultError, std.sys.IoError, std.Malformed, st
     match cmd {
         .Add { name, token, api_key, created, stdin } => {
             let .Some(kind) = kind_of(token, api_key) else {
-                std.sys.Stdio.eprintln("Chọn đúng một loại: --token hoặc --api-key")
+                std.sys.Stdio.eprintln("Choose exactly one kind: --token or --api-key")
                 return 2
             }
             let made = now_ms()
             if created is .Some(day) { made = std.time.days_from_civil(std.time.parse_date(day)?) * 86_400_000 }
             let _ = free_name(load_config()?, name, "")?
             let a = add_account(name, kind, take_secret(kind, stdin)?, made)?
-            say("Đã thêm ${a.name} (…${a.tail})")?
+            say("Added ${a.name} (…${a.tail})")?
         }
         .List => {
             let c = load_config()?
@@ -308,24 +311,24 @@ fails { StoreError, AccountError, VaultError, std.sys.IoError, std.Malformed, st
             let a = find_account(load_config()?, name)?
             if a.kind == "login" { fail AccountError.IsMain }
             replace_secret(a.id, take_secret(a.kind, stdin)?, now_ms())?
-            say("Đã thay ${a.name}")?
+            say("Replaced the token or key of ${a.name}")?
         }
         .Test { name } => {
             let a = find_account(load_config()?, name)?
             let v = probe_account(a)?
             if !v.works {
-                std.sys.Stdio.eprintln("Không dùng được ${a.name}: ${v.blame}${v.text}")
+                std.sys.Stdio.eprintln("${a.name} does not work: ${v.blame}${v.text}")
                 return 1
             }
-            say("${a.name} hoạt động")?
+            say("${a.name} works")?
         }
         .Rename { name, new_name } => {
             rename_account(find_account(load_config()?, name)?.id, new_name)?
-            say("Đã đổi tên thành ${new_name.trim()}")?
+            say("Renamed to ${new_name.trim()}")?
         }
         .Remove { name } => {
             remove_account(find_account(load_config()?, name)?.id)?
-            say("Đã xóa $name")?
+            say("Deleted $name")?
         }
     }
     0
@@ -333,10 +336,10 @@ fails { StoreError, AccountError, VaultError, std.sys.IoError, std.Malformed, st
 
 fn state_text(state: str) -> str {
     match state {
-        "ok" => "đã kết nối"
-        "sign_in" => "cần đăng nhập"
-        "failed" => "lỗi kết nối"
-        _ => "chưa kiểm tra"
+        "ok" => "connected"
+        "sign_in" => "sign-in needed"
+        "failed" => "connection error"
+        _ => "not checked yet"
     }
 }
 
@@ -350,7 +353,7 @@ fn state_of(all: Vec<McpState>, name: str) -> McpState {
 fn list_mcp() needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { StoreError, std.sys.IoError } {
     let c = load_mcp()?
     let states = load_mcp_states()?
-    if c.profiles.is_empty() { say("Chưa có profile. Tạo: baton mcp profile-add \"Client A\"")? }
+    if c.profiles.is_empty() { say("There are no profiles yet. Create one: baton mcp profile-add \"Client A\"")? }
     for p in c.profiles {
         say(p.name)?
         for s in p.servers {
@@ -358,7 +361,7 @@ fn list_mcp() needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { StoreErro
             say("  ${s.name}  $who  ${state_text(state_of(states, s.name).state)}")?
         }
         for x in c.projects {
-            if x.profile == p.id { say("  thư mục ${x.path}")? }
+            if x.profile == p.id { say("  folder ${x.path}")? }
         }
     }
 }
@@ -368,23 +371,23 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Random, std.sys.Stdio, s
 fails { StoreError, McpError, std.sys.IoError, std.Malformed, std.os.Errno } {
     match cmd {
         .List => list_mcp()?
-        .ProfileAdd { name } => say("Đã tạo profile ${add_profile(name)?.name}")?
+        .ProfileAdd { name } => say("Created the profile ${add_profile(name)?.name}")?
         .ProfileRename { name, new_name } => {
             rename_profile(name, new_name)?
-            say("Đã đổi tên thành ${new_name.trim()}")?
+            say("Renamed to ${new_name.trim()}")?
         }
         .ProfileRemove { name } => {
             remove_profile(name)?
-            say("Đã xóa profile $name")?
+            say("Deleted the profile $name")?
         }
         .Add { profile, service, name, url, account } => {
             let s = add_server(profile, service, name ?? "", url ?? "", account ?? "")?
-            say(if s.service == "github" { "Đã thêm ${s.name}" } else { "Đã thêm ${s.name}. Đăng nhập: baton mcp login ${s.name}" })?
+            say(if s.service == "github" { "Added ${s.name}" } else { "Added ${s.name}. Sign in: baton mcp login ${s.name}" })?
         }
         .Login { name } => {
-            std.sys.Stdio.eprintln("Đang mở trang đăng nhập trong trình duyệt. Hãy chọn đúng tài khoản của client này.")
+            std.sys.Stdio.eprintln("Opening the sign-in page in the browser. Choose the account that belongs to this client.")
             login_server(name)?
-            say("Đã kết nối $name")?
+            say("Connected $name")?
         }
         .Check { name } => {
             check_server(name)?
@@ -392,15 +395,15 @@ fails { StoreError, McpError, std.sys.IoError, std.Malformed, std.os.Errno } {
         }
         .Remove { name } => {
             remove_server(name)?
-            say("Đã xóa $name")?
+            say("Deleted $name")?
         }
         .Share { name, off } => {
             share_server(name, !off)?
-            say(if off { "Project có profile sẽ không thấy $name" } else { "Project có profile sẽ thấy $name" })?
+            say(if off { "Projects with a profile will not see $name" } else { "Projects with a profile will see $name" })?
         }
         .Connectors { off } => {
             update_mcp { mut c => c.connectors = !off }?
-            say(if off { "Project có profile sẽ không thấy connector của claude.ai" } else { "Project có profile sẽ thấy connector của claude.ai" })?
+            say(if off { "Projects with a profile will not see the claude.ai connectors" } else { "Projects with a profile will see the claude.ai connectors" })?
         }
         .GhAccounts => say(std.json.encode(gh_accounts()?))?
         .Header { name } => say(header_json(name)?)?
@@ -416,73 +419,73 @@ fails { StoreError, AccountError, VaultError, AutoError, McpError, ShellError, s
         .Mcp(sub) => run_mcp(sub)?
         .Project(.Set { folder, profile }) => {
             set_project(folder, profile)?
-            say("Phiên mới trong thư mục này sẽ dùng profile $profile")?
+            say("New sessions in this folder will use the profile $profile")?
             0
         }
         .Project(.Clear { folder }) => {
             set_project(folder, "")?
-            say("Đã bỏ profile của thư mục")?
+            say("Removed the profile of the folder")?
             0
         }
         .Run { args } => run(args)?
         .WarnAt { n } => {
             set_warning(n)?
-            say("Sẽ cảnh báo khi quota còn từ $n% trở xuống")?
+            say("Baton will warn you when $n% of the quota or less is left")?
             0
         }
         .Refresh { now } => {
-            say("Đã cập nhật quota của ${refresh_quota(now)?} account")?
+            say("Updated the quota of ${count_text(refresh_quota(now)?.to_i64(), "account")}")?
             0
         }
         .Forget { tool, email } => {
             if !forget_login(tool, email)? {
-                std.sys.Stdio.eprintln("Không có account này, hoặc account vẫn đang đăng nhập")
+                std.sys.Stdio.eprintln("There is no such account, or it is still signed in")
                 return 1
             }
-            say("Đã bỏ khỏi danh sách")?
+            say("Removed from the list")?
             0
         }
         .RefreshEvery { n } => {
             if !set_refresh(n)? {
-                std.sys.Stdio.eprintln("Số phút phải từ 0 đến 60")
+                std.sys.Stdio.eprintln("The number of minutes must be from 0 to 60")
                 return 1
             }
-            say(if n == 0 { "Đã tắt tự cập nhật quota" } else { "App sẽ cập nhật quota mỗi $n phút khi đang mở" })?
+            say(if n == 0 { "The app no longer updates the quota by itself" } else { "The app will update the quota every ${count_text(n.to_i64(), "minute")} while it is open" })?
             0
         }
         .Auto(.On { at }) => {
             set_auto(true, at)?
-            say("Đã bật. Khi khung 5 giờ còn từ ${load_config()?.auto_left}% trở xuống, phiên mới dùng API key và tính tiền API. Hãy đặt trần chi tiêu trong Claude Console.")?
+            say("Turned on. When ${load_config()?.auto_left}% of the 5-hour window or less is left, new sessions use the API key, which costs money. Set a spending limit in Claude Console.")?
             0
         }
         .Auto(.Stop) => {
             stop_fallback()?
-            say("Phiên mới dùng lại account đang chọn.")?
+            say("New sessions use the chosen account again.")?
             0
         }
         .Auto(.Accept { version }) => {
             let chosen = if version.is_some() { version.clone() } else { claude_version() }
             let .Some(v) = chosen else {
-                std.sys.Stdio.eprintln("Không tìm thấy lệnh claude")
+                std.sys.Stdio.eprintln("The claude command was not found")
                 return 1
             }
             accept_claude(v)?
-            say("Tự chuyển sẽ chạy với Claude Code $v. Nếu quota hiện sai, hãy tắt: baton auto off")?
+            say("Automatic switching will work with Claude Code $v. If the quota looks wrong, turn it off: baton auto off")?
             0
         }
         .Auto(.Off) => {
             set_auto(false, .None)?
-            say("Đã tắt. Phiên mới dùng lại account đang chọn.")?
+            say("Turned off. New sessions use the chosen account again.")?
             0
         }
         .Shell(.On) => {
             shell_on()?
-            say("Đã bật. Mở tab terminal mới rồi gõ claude như cũ.")?
+            say("Turned on. Open a new terminal tab and type claude as before.")?
             0
         }
         .Shell(.Off) => {
             shell_off()?
-            say("Đã tắt. Tab đang mở vẫn dùng baton cho đến khi đóng.")?
+            say("Turned off. Open tabs keep using Baton until you close them.")?
             0
         }
         .Shell(.Sync) => {
@@ -502,7 +505,7 @@ fails { StoreError, AccountError, VaultError, AutoError, McpError, ShellError, s
         .Use { name } => {
             let a = find_account(load_config()?, name)?
             use_account(a.id)?
-            say("Đang dùng ${a.name}. Phiên đang chạy giữ account cũ.")?
+            say("Now using ${a.name}. Running sessions keep their account.")?
             0
         }
     }
@@ -512,43 +515,43 @@ fails { StoreError, AccountError, VaultError, AutoError, McpError, ShellError, s
 fn answer(cmd: Baton) -> u8
 needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.Tty, std.sys.Process, std.sys.Signals, Terminal, Vault, Notify } {
     let problem = try { return run_command(cmd)? } catch {
-        StoreError.Corrupt { path } => "File bị hỏng, hãy sửa hoặc xóa: $path"
-        StoreError.TooNew { path, found } => "File thuộc bản Baton mới hơn (phiên bản $found): $path"
-        StoreError.Busy { path } => "Baton khác đang giữ khóa, hãy thử lại: $path"
-        StoreError.Io { path } => "Không đọc hoặc ghi được: $path"
-        AccountError.NotFound => "Không có account này. Xem: baton account list"
-        AccountError.NameTaken => "Tên này đã có"
-        AccountError.BadName => "Tên không hợp lệ"
-        AccountError.InUse => "Account đang dùng. Chọn account khác trước: baton use TÊN"
-        AccountError.IsMain => "Không làm được với account chính. Hãy dùng /login trong Claude"
-        VaultError.Missing { .. } => "Không thấy token trong Keychain. Thêm lại: baton account token TÊN"
-        VaultError.Denied { .. } => "Keychain từ chối. Hãy mở khóa Keychain rồi thử lại"
-        VaultError.WrongKind { expected } => "Sai loại hoặc thiếu ký tự: phải bắt đầu bằng $expected"
-        VaultError.BadCharacters => "Có ký tự lạ, hãy copy lại"
-        AutoError.NoBackup => "Chưa có API key. Thêm trước: baton account add TÊN --api-key"
-        AutoError.NotProven { name } => "Mở Claude bằng $name một lần trước: baton use $name && baton run"
-        AutoError.AboveWarning => "Ngưỡng tự chuyển không được lớn hơn ngưỡng cảnh báo"
-        AutoError.OutOfRange => "Ngưỡng phải từ 1 đến 50"
-        McpError.NoProfile => "Không có profile này. Xem: baton mcp list"
-        McpError.NoServer => "Không có kết nối này. Xem: baton mcp list"
-        McpError.NameTaken => "Tên này đã có"
-        McpError.BadName => "Tên không hợp lệ"
-        McpError.BadService => "Loại kết nối phải là jira, github, notion hoặc custom"
-        McpError.BadUrl => "Địa chỉ phải bắt đầu bằng https:// và không chứa tài khoản hay mật khẩu"
-        McpError.BadAccount => "Account GitHub phải có dạng github.com/tên. Xem: gh auth status"
-        McpError.BadFolder => "Không có thư mục này"
-        McpError.Unreadable => "Không đọc được danh sách MCP của Claude Code nên không tách riêng được. Hãy kiểm tra ~/.claude.json"
+        StoreError.Corrupt { path } => "This file is damaged, repair or delete it: $path"
+        StoreError.TooNew { path, found } => "This file is from a newer version of Baton (version $found): $path"
+        StoreError.Busy { path } => "Another Baton is holding the lock, try again: $path"
+        StoreError.Io { path } => "Cannot read or write: $path"
+        AccountError.NotFound => "There is no such account. See: baton account list"
+        AccountError.NameTaken => "This name is taken"
+        AccountError.BadName => "This name is not valid"
+        AccountError.InUse => "This account is in use. Choose another one first: baton use NAME"
+        AccountError.IsMain => "This does not work with the main account. Use /login in Claude"
+        VaultError.Missing { .. } => "The token is not in the Keychain. Add it again: baton account token NAME"
+        VaultError.Denied { .. } => "The Keychain refused. Unlock the Keychain, then try again"
+        VaultError.WrongKind { expected } => "Wrong kind or missing characters: it must start with $expected"
+        VaultError.BadCharacters => "There are unexpected characters, copy it again"
+        AutoError.NoBackup => "There is no API key yet. Add one first: baton account add NAME --api-key"
+        AutoError.NotProven { name } => "Open Claude with $name once first: baton use $name && baton run"
+        AutoError.AboveWarning => "The limit for automatic switching must not be higher than the warning limit"
+        AutoError.OutOfRange => "The limit must be from 1 to 50"
+        McpError.NoProfile => "There is no such profile. See: baton mcp list"
+        McpError.NoServer => "There is no such connection. See: baton mcp list"
+        McpError.NameTaken => "This name is taken"
+        McpError.BadName => "This name is not valid"
+        McpError.BadService => "The kind of connection must be jira, github, notion or custom"
+        McpError.BadUrl => "The address must start with https:// and must not contain a user name or password"
+        McpError.BadAccount => "The GitHub account must look like github.com/name. See: gh auth status"
+        McpError.BadFolder => "There is no such folder"
+        McpError.Unreadable => "The MCP list of Claude Code cannot be read, so MCP cannot be kept separate. Check ~/.claude.json"
         McpError.Refused { text } => text.clone()
-        ShellError.NotZsh => "Mới hỗ trợ zsh. Với shell khác, hãy mở phiên bằng baton run"
-        ShellError.Unwritable => "Không đọc hoặc ghi được ~/.zshrc"
-        ShellError.Manual => "Bạn đã tự thêm dòng baton shell-init vào ~/.zshrc. Hãy tự xóa dòng đó"
-        ShellError.Taken => "Đã có một file khác ở ~/.local/bin/baton. Hãy dời file đó đi trước"
-        ShellError.Damaged => "Đoạn của Baton trong .zshrc bị hỏng. Hãy mở file, xóa các dòng từ >>> baton >>> đến <<< baton <<< rồi thử lại"
-        ShellError.NotSeen => "Đã thử nhưng terminal mới không thấy đoạn của Baton, nên đã gỡ ra. Hãy xem .zshrc có return hoặc exit giữa chừng không"
-        ShellError.NotInstalled => "Không cài được lệnh baton vào ~/.local/bin"
-        std.sys.IoError { .. } => "Không nhập được. Hãy chạy lệnh này trong Terminal"
-        std.Malformed { .. } => "Dữ liệu nhập không hợp lệ. Ngày phải có dạng YYYY-MM-DD"
-        std.os.Errno { .. } => "macOS không tạo được mã ngẫu nhiên"
+        ShellError.NotZsh => "Only zsh is supported for now. In another shell, start a session with baton run"
+        ShellError.Unwritable => "Cannot read or write ~/.zshrc"
+        ShellError.Manual => "You added the baton shell-init line to ~/.zshrc yourself. Delete that line yourself"
+        ShellError.Taken => "There is another file at ~/.local/bin/baton. Move it away first"
+        ShellError.Damaged => "The Baton block in .zshrc is damaged. Open the file, delete the lines from >>> baton >>> to <<< baton <<<, then try again"
+        ShellError.NotSeen => "A new terminal does not see the Baton block, so it was removed again. Check whether .zshrc has a return or exit in the middle"
+        ShellError.NotInstalled => "Could not install the baton command in ~/.local/bin"
+        std.sys.IoError { .. } => "Cannot read your input. Run this command in Terminal"
+        std.Malformed { .. } => "The input is not valid. A date must look like YYYY-MM-DD"
+        std.os.Errno { .. } => "macOS could not create a random number"
     }
     std.sys.Stdio.eprintln(problem)
     1

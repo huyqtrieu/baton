@@ -12,7 +12,7 @@ enum McpText {
             case .jira: "Jira"
             case .github: "GitHub"
             case .notion: "Notion"
-            case .custom: "Tùy chỉnh"
+            case .custom: "Custom"
             }
         }
 
@@ -46,12 +46,12 @@ enum McpText {
 
     /// For GitHub only the sign-in of `gh` is known, not whether GitHub's MCP server takes it.
     static func detail(_ server: Mcp.Server, now: Date) -> String {
-        let age = server.checkedMs > 0 ? ", kiểm tra \(TimeText().ago(server.checked, now: now))" : ""
+        let age = server.checkedMs > 0 ? ", checked \(TimeText().ago(server.checked, now: now))" : ""
         return switch server.state {
-        case "ok": (server.service == "github" ? "gh đã đăng nhập \(server.account)" : "Đã kết nối") + age
-        case "sign_in": server.service == "github" ? "gh chưa đăng nhập \(server.account)" : "Chưa đăng nhập"
-        case "failed": "Không kết nối được. Xem lại mạng và địa chỉ" + age
-        default: server.account.isEmpty ? "Chưa kết nối" : server.account
+        case "ok": (server.service == "github" ? "gh is signed in to \(server.account)" : "Connected") + age
+        case "sign_in": server.service == "github" ? "gh is not signed in to \(server.account)" : "Not signed in"
+        case "failed": "Could not connect. Look at the network and the address" + age
+        default: server.account.isEmpty ? "Not connected" : server.account
         }
     }
 
@@ -61,7 +61,7 @@ enum McpText {
 
     static func usage(of profile: Mcp.Profile, in mcp: Mcp) -> String {
         let names = projects(of: profile, in: mcp)
-        return names.isEmpty ? "Chưa có project nào dùng" : "Dùng ở \(names.joined(separator: ", "))"
+        return names.isEmpty ? "Not used by any project yet" : "Used in \(names.joined(separator: ", "))"
     }
 
     static func color(_ profile: Mcp.Profile, in mcp: Mcp) -> Color {

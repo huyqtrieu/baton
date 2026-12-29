@@ -16,11 +16,11 @@ struct MenuPanel: View {
                 }
                 let others = status.accounts.filter { $0.id != status.active }
                 if !others.isEmpty {
-                    PanelSection(title: "Đổi cho phiên mới") { OtherAccounts(accounts: others, status: status) }
+                    PanelSection(title: "Change for new sessions") { OtherAccounts(accounts: others, status: status) }
                 }
                 let tools = status.otherLogins.filter(\.current)
                 if !tools.isEmpty {
-                    PanelSection(title: "Công cụ khác") {
+                    PanelSection(title: "Other tools") {
                         VStack(alignment: .leading, spacing: 14) {
                             ForEach(tools) { ToolPanel(login: $0, warning: status.thresholdLeft) }
                         }
@@ -29,7 +29,7 @@ struct MenuPanel: View {
                     }
                 }
             } else if store.loadError == nil {
-                ProgressView("Đang đọc trạng thái…").frame(maxWidth: .infinity).padding(32)
+                ProgressView("Reading the status…").frame(maxWidth: .infinity).padding(32)
             }
             Divider()
             PanelFooter(quit: quit)
@@ -42,15 +42,15 @@ struct MenuPanel: View {
         if let problem = store.actionError ?? store.loadError {
             notice(problem, symbol: "exclamationmark.triangle.fill", color: .red) {
                 if store.actionError != nil {
-                    Button("Đóng", systemImage: "xmark") { store.dismissActionError() }.labelStyle(.iconOnly).buttonStyle(.borderless)
+                    Button("Close", systemImage: "xmark") { store.dismissActionError() }.labelStyle(.iconOnly).buttonStyle(.borderless)
                 } else {
-                    Button("Thử lại") { Task { await store.refresh() } }
+                    Button("Try again") { Task { await store.refresh() } }
                 }
             }
         }
         if let key {
-            notice("Phiên mới đang dùng \(key.name) và tính tiền", symbol: "creditcard.fill", color: .orange) {
-                Button("Ngừng dùng") { Task { await store.stopFallback() } }.disabled(store.isRunning(.stop))
+            notice("New sessions use \(key.name) and cost money", symbol: "creditcard.fill", color: .orange) {
+                Button("Stop using it") { Task { await store.stopFallback() } }.disabled(store.isRunning(.stop))
             }
         }
     }
@@ -100,13 +100,13 @@ private struct ActivePanel: View {
                     Text(caption).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(caption)
                 }
                 if account.kind == .apiKey {
-                    Text("Trả tiền theo lượng dùng").font(.callout)
+                    Text("Pay per use").font(.callout)
                 } else if quota == nil {
                     Text(AccountText.noQuota).font(.callout)
                 } else {
                     Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 3) {
-                        line(quota?.fiveHour, name: "5 giờ")
-                        line(quota?.sevenDay, name: "7 ngày")
+                        line(quota?.fiveHour, name: "5 hours")
+                        line(quota?.sevenDay, name: "7 days")
                     }
                 }
             }
@@ -163,9 +163,9 @@ private struct OtherAccounts: View {
                 Button { choose(account) } label: { row(account) }
                     .buttonStyle(PanelRowStyle())
                     .disabled(store.isRunning(.use(account.id)))
-                    .help("Dùng \(account.name) cho phiên mới")
-                    .accessibilityLabel("Dùng \(account.name)")
-                    .accessibilityValue(account.kind == .apiKey ? "Trả tiền theo lượng dùng" : AccountText.spoken(account.quota?.live(at: store.now)))
+                    .help("Use \(account.name) for new sessions")
+                    .accessibilityLabel("Use \(account.name)")
+                    .accessibilityValue(account.kind == .apiKey ? "Pay per use" : AccountText.spoken(account.quota?.live(at: store.now)))
             }
         }
     }
@@ -197,11 +197,11 @@ private struct OtherAccounts: View {
     /// An alert, because the panel closes as soon as something else is in front.
     private func confirmsPaying(_ account: Account) -> Bool {
         let alert = NSAlert()
-        alert.messageText = "Dùng \(account.name) cho phiên mới?"
+        alert.messageText = "Use \(account.name) for new sessions?"
         alert.informativeText = AccountText.paying
         // The first button is the default one, so a stray Enter never agrees.
-        alert.addButton(withTitle: "Hủy")
-        alert.addButton(withTitle: "Dùng và trả tiền")
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Use and pay")
         NSApp.activate()
         return alert.runModal() == .alertSecondButtonReturn
     }
@@ -267,11 +267,11 @@ private struct ToolPanel: View {
 
     private func line(_ limit: Limit) -> some View {
         let color: AnyShapeStyle = limit.left <= warning ? AnyShapeStyle(.red) : AnyShapeStyle(.primary)
-        return Text("\(Text("\(limit.left)%").fontWeight(.semibold).foregroundStyle(color)) \(LoginText.span(limit.minutes))")
+        return Text("\(Text("\(limit.left)%").fontWeight(.semibold).foregroundStyle(color)) of \(LoginText.span(limit.minutes))")
             .font(.caption)
             .monospacedDigit()
             .foregroundStyle(.secondary)
-            .accessibilityLabel("Còn \(limit.left)% trong \(LoginText.span(limit.minutes))")
+            .accessibilityLabel("\(limit.left)% left in the \(LoginText.window(limit.minutes))")
     }
 }
 
@@ -287,7 +287,7 @@ private struct PanelFooter: View {
                 HStack(spacing: 6) {
                     if store.isRunning(.quota) {
                         ProgressView().controlSize(.small)
-                        Text("Đang cập nhật…")
+                        Text("Updating…")
                     } else {
                         Image(systemName: "arrow.clockwise")
                         Text(age)
@@ -298,18 +298,18 @@ private struct PanelFooter: View {
             }
             .disabled(store.isRunning(.quota))
             .keyboardShortcut("r")
-            .help("Cập nhật quota của mọi công cụ (⌘R)")
-            .accessibilityLabel("Cập nhật quota")
+            .help("Update the quota of all tools (⌘R)")
+            .accessibilityLabel("Update quota")
             Spacer()
-            icon("Mở Baton", "macwindow", key: "o") {
+            icon("Open Baton", "macwindow", key: "o") {
                 openWindow(id: "main")
                 NSApp.activate()
             }
-            icon("Cài đặt", "gearshape", key: ",") {
+            icon("Settings", "gearshape", key: ",") {
                 openSettings()
                 NSApp.activate()
             }
-            icon("Thoát hẳn Baton (⌥⌘Q)", "power", key: "q", modifiers: [.command, .option], action: quit)
+            icon("Quit Baton completely (⌥⌘Q)", "power", key: "q", modifiers: [.command, .option], action: quit)
         }
         .buttonStyle(PanelRowStyle())
         .foregroundStyle(.secondary)
@@ -318,8 +318,8 @@ private struct PanelFooter: View {
     }
 
     private var age: String {
-        guard let updated = store.status?.activeAccount?.quota?.updated else { return "Cập nhật" }
-        return "Cập nhật \(TimeText().ago(updated, now: store.now))"
+        guard let updated = store.status?.activeAccount?.quota?.updated else { return "Update" }
+        return "Updated \(TimeText().ago(updated, now: store.now))"
     }
 
     private func icon(_ title: String, _ symbol: String, key: KeyEquivalent, modifiers: EventModifiers = .command, action: @escaping () -> Void) -> some View {

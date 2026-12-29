@@ -12,10 +12,18 @@ enum LoginText {
     }
 
     static func span(_ minutes: Int) -> String {
-        if minutes <= 0 { return "khung hiện tại" }
-        if minutes % 1440 == 0 { return "\(minutes / 1440) ngày" }
-        if minutes % 60 == 0 { return "\(minutes / 60) giờ" }
-        return "\(minutes) phút"
+        if minutes <= 0 { return "the current window" }
+        if minutes % 1440 == 0 { return TimeText.count(minutes / 1440, "day") }
+        if minutes % 60 == 0 { return TimeText.count(minutes / 60, "hour") }
+        return TimeText.count(minutes, "minute")
+    }
+
+    /// The same as a name: "5-hour window".
+    static func window(_ minutes: Int) -> String {
+        if minutes <= 0 { return "current window" }
+        if minutes % 1440 == 0 { return "\(minutes / 1440)-day window" }
+        if minutes % 60 == 0 { return "\(minutes / 60)-hour window" }
+        return "\(minutes)-minute window"
     }
 }
 
@@ -49,7 +57,7 @@ extension Status {
     var mainEmail: String { logins.first { $0.tool == "claude" && $0.current }?.email ?? "" }
     /// The main account goes by its email, unless the user named it.
     func shownName(_ account: Account) -> String {
-        account.kind == .login && account.name == "Account chính" && !mainEmail.isEmpty ? mainEmail : account.name
+        account.kind == .login && account.name == Account.mainName && !mainEmail.isEmpty ? mainEmail : account.name
     }
     var mainProblem: String { logins.first { $0.tool == "claude" && $0.current }?.problem ?? "" }
 }

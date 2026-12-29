@@ -8,12 +8,12 @@ fn tool_name(tool: str) -> str {
     }
 }
 
-/// A length in the largest unit that fits, such as "5 giờ" or "7 ngày".
+/// Names a window by its length in the largest unit that fits, such as "5-hour window" or "7-day window".
 fn span_text(minutes: u64) -> str {
-    if minutes == 0 { return "khung hiện tại" }
-    if minutes % 1440 == 0 { return "${minutes / 1440} ngày" }
-    if minutes % 60 == 0 { return "${minutes / 60} giờ" }
-    "$minutes phút"
+    if minutes == 0 { return "current window" }
+    if minutes % 1440 == 0 { return "${minutes / 1440}-day window" }
+    if minutes % 60 == 0 { return "${minutes / 60}-hour window" }
+    "$minutes-minute window"
 }
 
 /// Warns once per window and reset, like `warn_low` does for Claude.
@@ -23,8 +23,8 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock, Notify } fails { StoreError } {
     for x in live_limits(l, now_s) {
         if x.left > threshold || x.resets_at == 0 { continue }
         if !first_alert("${l.tool} ${l.email}", "${x.group} ${x.minutes}", x.resets_at)? { continue }
-        let group = if x.group.is_empty() { "" } else { "${x.group} " }
-        Notify.send("${tool_name(l.tool)} sắp hết quota", "${group}còn ${x.left}% trong ${span_text(x.minutes)}, reset lúc ${local_text(x.resets_at, "%H:%M ngày %d/%m")}")
+        let group = if x.group.is_empty() { "" } else { "${x.group}: " }
+        Notify.send("${tool_name(l.tool)} is almost out of quota", "${group}${x.left}% left in the ${span_text(x.minutes)}, resets at ${day_text(x.resets_at)}")
     }
 }
 

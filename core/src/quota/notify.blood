@@ -7,7 +7,7 @@ const ASK_MARGIN_S: u64 = 10
 const SEND_SCRIPT: str = "on run argv\ndisplay notification (item 2 of argv) with title (item 1 of argv)\nend run"
 
 /// Cancel is the default button, so a stray Enter never agrees. Pressing it makes osascript fail.
-const ASK_SCRIPT: str = "on run argv\nset r to display dialog (item 2 of argv) with title (item 1 of argv) buttons {\"Hủy\", item 3 of argv} default button \"Hủy\" cancel button \"Hủy\" giving up after ((item 4 of argv) as integer)\nif gave up of r then return \"timeout\"\nreturn \"now\"\nend run"
+const ASK_SCRIPT: str = "on run argv\nset r to display dialog (item 2 of argv) with title (item 1 of argv) buttons {\"Cancel\", item 3 of argv} default button \"Cancel\" cancel button \"Cancel\" giving up after ((item 4 of argv) as integer)\nif gave up of r then return \"timeout\"\nreturn \"now\"\nend run"
 
 @derive(Copy, Eq, Show)
 pub enum Answer {
@@ -19,7 +19,7 @@ pub enum Answer {
 pub service Notify {
     /// Best effort: a message that can not be shown is dropped.
     fn send(title: str, body: str)
-    /// Asks with the buttons `Hủy` and `ok`, and closes by itself after `seconds`.
+    /// Asks with the buttons `Cancel` and `ok`, and closes by itself after `seconds`.
     fn ask(title: str, body: str, ok: str, seconds: u64) -> Answer
 }
 
@@ -67,12 +67,18 @@ fn local_text(at_s: i64, format: str) -> str needs { std.sys.Clock } {
     }
 }
 
+/// A time that may be on another day, such as "01:00 on Jan 3".
+fn day_text(at_s: i64) -> str needs { std.sys.Clock } {
+    // `%e` pads a short day with a space.
+    local_text(at_s, "%H:%M on %b %e").replace("  ", " ")
+}
+
 pub fn clock_text(at_s: i64) -> str needs { std.sys.Clock } { local_text(at_s, "%H:%M") }
 
 fn warn_window(a: Account, w: Window, key: str, span: str, reset: str)
 needs { std.sys.Fs, std.sys.Env, std.sys.Clock, Notify } fails { StoreError } {
     if !first_alert(a.id, key, w.resets_at)? { return }
-    Notify.send("${known_name(a)?} sắp hết quota", "Còn ${w.left}% trong $span, reset lúc $reset.\nXem các account: baton account list")
+    Notify.send("${known_name(a)?} is almost out of quota", "${w.left}% left in the $span, resets at $reset.\nSee all accounts: baton account list")
 }
 
 /// Warns once per window and reset time when `account` is at or under the warning threshold.
@@ -81,9 +87,9 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock, Notify } fails { StoreError } {
     let limit = load_config()?.threshold_left
     let live = Quota.live(q, now_ms / 1000)
     if live.five_hour is .Some(w) && w.left <= limit {
-        warn_window(account, w, "5h", "5 giờ", clock_text(w.resets_at))?
+        warn_window(account, w, "5h", "5-hour window", clock_text(w.resets_at))?
     }
     if live.seven_day is .Some(w) && w.left <= limit {
-        warn_window(account, w, "7d", "7 ngày", local_text(w.resets_at, "%H:%M ngày %d/%m"))?
+        warn_window(account, w, "7d", "7-day window", day_text(w.resets_at))?
     }
 }

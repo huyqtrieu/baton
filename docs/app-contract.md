@@ -1,41 +1,41 @@
-# Hợp đồng giữa Baton.app và lõi `baton`
+# Contract between Baton.app and the `baton` core
 
-App chạy file `baton` bằng danh sách tham số, không qua shell. Mã thoát `0` là xong. Khác `0` thì stderr là một câu tiếng Việt, app hiện nguyên câu đó.
+The app runs the `baton` binary with an argument list, not through a shell. Exit code `0` means success. For any other code, stderr is one sentence in English, and the app shows it unchanged.
 
-| Lệnh | Việc |
+| Command | Purpose |
 |---|---|
-| `baton status --json` | In trạng thái. Mẫu: `app/Tests/BatonKitTests/Fixtures/status.json` |
-| `baton use ID` | Chọn account |
-| `baton account add TÊN --token --stdin [--created YYYY-MM-DD]` | Thêm token, đọc bí mật từ stdin |
-| `baton account add TÊN --api-key --stdin` | Thêm API key |
-| `baton account token ID --stdin` | Thay token hoặc key |
-| `baton account test ID` | Gửi một câu rất ngắn qua Claude bằng account đó. Có thể mất tới 60 giây |
-| `baton account rename ID TÊN`, `baton account remove ID` | Đổi tên, xóa |
-| `baton warn-at N` | Ngưỡng cảnh báo, 1 đến 50 |
-| `baton refresh [--now]` | Hỏi Claude quota của các account đến hạn; `--now` không đợi đến hạn. Lần nào cũng kiểm tra ai đang đăng nhập Claude, Antigravity và Codex. Có thể mất vài giây mỗi account |
-| `baton forget CÔNG_CỤ EMAIL` | Bỏ một gói không còn đăng nhập khỏi `logins` |
-| `baton refresh-every N` | Số phút giữa hai lần hỏi, 0 đến 60. App tự gọi `refresh` theo `refresh_min` |
-| `baton auto stop` | Ngừng dùng API key lần này, vẫn bật cho lần sau |
-| `baton auto accept BẢN` | Cho tự chuyển chạy với một bản Claude Code chưa được thử |
-| `baton auto on [--at N]`, `baton auto off` | Tự dùng API key cho phiên mới |
-| `baton mcp profile-add TÊN`, `profile-rename ID TÊN`, `profile-remove ID` | Tạo, đổi tên, xóa profile. Xóa thì đăng xuất mọi kết nối, có thể mất vài giây mỗi cái |
-| `baton mcp add ID DỊCH_VỤ [--name=…] [--url=…] [--account=…]` | Thêm kết nối: `jira`, `github`, `notion`, `custom` |
-| `baton mcp login TÊN` | Mở trình duyệt và đợi tới 5 phút. Gửi `SIGTERM` để hủy |
-| `baton mcp check TÊN`, `baton mcp remove TÊN` | Kiểm tra; đăng xuất và xóa |
-| `baton mcp share TÊN [--off]`, `baton mcp connectors [--off]` | MCP có sẵn và connector claude.ai có hiện trong project có profile không |
-| `baton mcp gh-accounts` | In mảng JSON `"host/tên"` các account của `gh` dùng được với MCP. Báo lỗi khi chưa có `gh` hoặc `gh` quá cũ |
-| `baton shell on`, `baton shell off` | Cài lệnh `baton` và thêm hoặc gỡ đoạn trong `~/.zshrc` |
-| `baton shell sync` | App gọi khi mở: cập nhật lệnh `baton` nếu đã từng cài, không bao giờ thay bản mới hơn |
-| `baton project set THƯ_MỤC ID`, `baton project clear THƯ_MỤC` | Gắn, bỏ profile |
+| `baton status --json` | Prints the status. Sample: `app/Tests/BatonKitTests/Fixtures/status.json` |
+| `baton use ID` | Selects an account |
+| `baton account add NAME --token --stdin [--created YYYY-MM-DD]` | Adds a token, reading the secret from stdin |
+| `baton account add NAME --api-key --stdin` | Adds an API key |
+| `baton account token ID --stdin` | Replaces a token or key |
+| `baton account test ID` | Sends a very short prompt through Claude with that account. Can take up to 60 seconds |
+| `baton account rename ID NAME`, `baton account remove ID` | Renames, removes |
+| `baton warn-at N` | Warning threshold, 1 to 50 |
+| `baton refresh [--now]` | Asks Claude for the quota of accounts that are due; `--now` does not wait until they are due. Every run also checks who is signed in to Claude, Antigravity and Codex. Can take a few seconds per account |
+| `baton forget TOOL EMAIL` | Removes a plan that is no longer signed in from `logins` |
+| `baton refresh-every N` | Minutes between two checks, 0 to 60. The app calls `refresh` itself, following `refresh_min` |
+| `baton auto stop` | Stops using the API key this time; stays on for next time |
+| `baton auto accept VERSION` | Allows automatic switching with a Claude Code version that has not been tested |
+| `baton auto on [--at N]`, `baton auto off` | Uses the API key automatically for new sessions |
+| `baton mcp profile-add NAME`, `profile-rename ID NAME`, `profile-remove ID` | Creates, renames, removes a profile. Removing signs out of every connection, which can take a few seconds each |
+| `baton mcp add ID SERVICE [--name=…] [--url=…] [--account=…]` | Adds a connection: `jira`, `github`, `notion`, `custom` |
+| `baton mcp login NAME` | Opens the browser and waits up to 5 minutes. Send `SIGTERM` to cancel |
+| `baton mcp check NAME`, `baton mcp remove NAME` | Checks; signs out and removes |
+| `baton mcp share NAME [--off]`, `baton mcp connectors [--off]` | Whether existing MCP servers and claude.ai connectors appear in projects with a profile |
+| `baton mcp gh-accounts` | Prints a JSON array of `"host/name"` with the `gh` accounts that work with MCP. Fails when `gh` is missing or too old |
+| `baton shell on`, `baton shell off` | Installs the `baton` command and adds or removes the block in `~/.zshrc` |
+| `baton shell sync` | Called by the app when it opens: updates the `baton` command if it was ever installed, and never replaces a newer version |
+| `baton project set FOLDER ID`, `baton project clear FOLDER` | Assigns, clears a profile |
 
-- `mcp.profiles[].servers[].state` là `ok`, `sign_in`, `failed`, hoặc rỗng khi chưa kiểm tra. Đây là kết quả lần cuối, lúc `checked_ms`, không phải trạng thái tức thời. Với GitHub, `ok` chỉ nghĩa là `gh` đã đăng nhập.
-- `shell` là `on`, `off`, hoặc `manual` khi người dùng tự thêm dòng `baton shell-init`. `shell_chosen` là `false` khi chưa ai từng bật hay tắt; chỉ lúc đó app mới tự bật.
-- `mcp.everywhere` là các MCP Claude Code hiện ở mọi project; `shared` cho biết project có profile có thấy không.
-- Tên bắt đầu bằng `-` phải đứng sau `--`, cùng mọi tham số vị trí khác: `baton account add --token --stdin -- -tên`.
-- `version` lớn hơn `1`: app báo cần cập nhật app, không đoán.
-- `fallback` có `to` và `until` khi phiên mới đang tạm dùng API key thay cho `active`. App phải hiện rõ điều này.
-- `logins` là các gói đang (`current`) hoặc từng đăng nhập. `email` rỗng nghĩa là không có gói nào, `problem` nói lý do; app ẩn các dòng này, trừ Claude. Trong `limits`, `minutes` bằng 0 là không rõ độ dài khung, `resets_at` bằng 0 là khung chưa bắt đầu. Dòng `claude` đang đăng nhập chính là account `main`; quota của nó nằm trong `accounts`.
-- `paused_claude` là bản Claude Code chưa được thử đang làm tự chuyển tạm dừng. App hiện điều này và cho người dùng chọn dùng tiếp.
-- Trường vắng mặt nghĩa là không có: `fallback`, `paused_claude`, `days_left`, `quota`, `five_hour`, `seven_day`.
-- Trạng thái đổi khi có file đổi trong `state_dir` hoặc `~/.config/baton`. App theo dõi hai thư mục này rồi gọi lại `status`; không tự đọc file bên trong.
-- Bí mật chỉ đi qua stdin, theo một chiều. Lõi chỉ trả về 3 ký tự cuối.
+- `mcp.profiles[].servers[].state` is `ok`, `sign_in`, `failed`, or empty when not checked yet. It is the last result, from `checked_ms`, not the live state. For GitHub, `ok` only means that `gh` is signed in.
+- `shell` is `on`, `off`, or `manual` when the user added the `baton shell-init` line themselves. `shell_chosen` is `false` when nobody has ever turned it on or off; only then does the app turn it on by itself.
+- `mcp.everywhere` lists the MCP servers Claude Code shows in every project; `shared` says whether projects with a profile can see them.
+- A name starting with `-` must come after `--`, along with every other positional argument: `baton account add --token --stdin -- -name`.
+- If `version` is greater than `1`, the app says it needs an update and does not guess.
+- `fallback` has `to` and `until` when new sessions are temporarily using an API key instead of `active`. The app must show this clearly.
+- `logins` lists the plans that are (`current`) or were signed in. An empty `email` means there is no plan, and `problem` says why; the app hides these rows, except for Claude. In `limits`, `minutes` of 0 means the window length is unknown, and `resets_at` of 0 means the window has not started. The signed-in `claude` row is the `main` account; its quota is in `accounts`.
+- `paused_claude` is the untested Claude Code version that is keeping automatic switching paused. The app shows this and lets the user choose to continue.
+- A missing field means there is no value: `fallback`, `paused_claude`, `days_left`, `quota`, `five_hour`, `seven_day`.
+- The status changes when a file changes in `state_dir` or `~/.config/baton`. The app watches these two directories and calls `status` again; it does not read the files inside.
+- Secrets travel only over stdin, in one direction. The core returns only the last 3 characters.

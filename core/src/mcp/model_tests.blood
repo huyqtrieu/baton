@@ -50,7 +50,7 @@ test "a session gets its profile, and the rest is denied by name" {
     let l = mcp_launch(c, c.profiles[0], ["notion", "atlassian", "jira-client-a"], "/b")
     assert l.args == ["--mcp-config", r#"{"mcpServers":{"jira-client-a":{"type":"http","url":"https://j/mcp"}}}"#]
     assert with_fields("{\"a\":1}", l.fields) == r#"{"a":1,"deniedMcpServers":[{"serverName":"atlassian"}],"disableClaudeAiConnectors":true}"#
-    assert l.note == "MCP: Client A (jira-client-a). Đang ẩn: atlassian"
+    assert l.note == "MCP: Client A (jira-client-a). Hidden: atlassian"
     let open = McpConfig { connectors: true, ..mcp_sample() }
     let empty = mcp_launch(open, open.profiles[1], [], "/b")
     assert empty.args.is_empty()

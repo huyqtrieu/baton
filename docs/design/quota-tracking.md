@@ -1,89 +1,89 @@
-# Theo dõi quota nhiều công cụ
+# Tracking quota across tools
 
-Trạng thái (2026-12-28): đã duyệt và đã xây. Chưa thử với gói ChatGPT của Codex và với việc đổi account thật.
+Status (2026-12-28): approved and built. Not yet tested with a ChatGPT plan in Codex or with a real account change.
 
-## Mục đích
+## Purpose
 
-Mở app là thấy quota của mọi gói đang dùng trên máy: Claude, Antigravity (`agy`) và Codex. Người dùng dùng mỗi công cụ cho việc riêng và bàn giao bằng file, nên không cần chuyển qua lại tự động.
+Opening the app shows the quota of every plan in use on the machine: Claude, Antigravity (`agy`) and Codex. The user uses each tool for its own kind of work and hands over through files, so automatic switching between them is not needed.
 
-## Người dùng đã chốt
+## Decided by the user
 
-- Khi mở, app tự kiểm tra các account subscription **đang đăng nhập trên máy**.
-- Token và API key chỉ được kiểm tra khi người dùng **thêm vào**.
-- Làm theo dõi quota trước, các việc khác sau.
+- When it opens, the app checks the subscription accounts **signed in on the machine** by itself.
+- Tokens and API keys are only checked when the user **adds** them.
+- Quota tracking comes first, everything else later.
 
-## Cách đã cân nhắc
+## Alternatives considered
 
-| Cách | Được | Mất |
+| Approach | Pros | Cons |
 |---|---|---|
-| **Hỏi account đang đăng nhập** (người dùng chọn) | Không phải cài gì; Baton không giữ thêm token | Mỗi công cụ chỉ có một account có số mới |
-| Mỗi account một thư mục riêng | Mọi account luôn có số mới | Đăng nhập lại từng account; với agy phải đổi `HOME`, không chính thức |
-| Lấy token rồi tự gọi server | Nhanh | Trái điều khoản của Google; đã loại |
+| **Ask the signed-in account** (the user's choice) | Nothing to set up; Baton holds no additional tokens | Only one account per tool has fresh numbers |
+| A separate folder per account | Every account always has fresh numbers | Each account has to sign in again; agy needs a different `HOME`, which is not official |
+| Take the token and call the server directly | Fast | Violates Google's terms; rejected |
 
-## Hỏi từng công cụ
+## Asking each tool
 
-| Công cụ | Ai đang đăng nhập | Quota | Đã thử |
+| Tool | Who is signed in | Quota | Tested |
 |---|---|---|---|
-| Claude | `claude auth status` | `claude -p "/usage"` | Có, không tốn quota |
-| Antigravity | `agy login --status` | `agy -p "/usage" --output-format json` | Có, 0 token |
-| Codex | `codex app-server`, `account/read` | `account/rateLimits/read` | Mới thử tới bước báo "cần đăng nhập ChatGPT", vì máy đang dùng API key |
+| Claude | `claude auth status` | `claude -p "/usage"` | Yes, uses no quota |
+| Antigravity | `agy login --status` | `agy -p "/usage" --output-format json` | Yes, 0 tokens |
+| Codex | `codex app-server`, `account/read` | `account/rateLimits/read` | Only up to the "ChatGPT sign-in required" answer, because the machine uses an API key |
 
-- Theo lịch cập nhật quota đang có, mặc định 5 phút. Nút "Cập nhật quota ngay" hỏi tất cả.
-- Chỉ chạy lệnh chính thức. Không đọc file đăng nhập hay Keychain của công cụ khác.
-- Công cụ không cài thì không hiện. Cài mà chưa đăng nhập, bị lỗi, hoặc đăng nhập bằng API key thì hiện một dòng nói rõ lý do.
-- App mở từ Finder có PATH rất ngắn, trong khi `codex` có thể nằm trong thư mục của nvm. Phải tìm được nó như trong Terminal.
+- Follows the existing quota update schedule, 5 minutes by default. The "Update quota" button asks all of them.
+- Only official commands are run. Baton does not read the sign-in files or Keychain items of other tools.
+- A tool that is not installed is not shown. One that is installed but not signed in, fails, or is signed in with an API key is hidden as well, because it has no account to show.
+- An app opened from Finder has a very short PATH, while `codex` may be in an nvm folder. It must be found just as it is in Terminal.
 
-## Nhiều account của cùng một công cụ
+## Several accounts of one tool
 
-Nhận biết account bằng email. Account không còn đăng nhập vẫn ở trong danh sách kèm giờ cập nhật. Khung nào đã qua giờ reset thì không hiện số cũ. Có nút "Bỏ khỏi danh sách".
+Accounts are identified by email. An account that is no longer signed in stays in the list with the time of its last update. A window that is past its reset time does not show the old number. There is a "Remove from list" button.
 
-## Khi người dùng đăng nhập account khác
+## When the user signs in to another account
 
-Áp dụng cho cả ba công cụ, gồm cả account chính của Claude.
+This applies to all three tools, including the main Claude account.
 
-- Mỗi lần hỏi quota, app hỏi luôn email đang đăng nhập. Hỏi khi mở app, khi cửa sổ được đưa lên trước, khi bấm "Cập nhật quota ngay", và theo lịch.
-- Email đổi từ A sang B: B thành account đang đăng nhập và bắt đầu với số của chính nó. A giữ số cuối cùng và ghi "Không còn đăng nhập". Đăng nhập lại A thì dùng lại đúng dòng cũ.
-- Hỏi email trước và sau khi hỏi quota. Hai lần khác nhau thì bỏ kết quả, để số của A không bao giờ ghi vào B.
-- Account chính của Claude hiện thêm email. Nó vẫn là một lựa chọn duy nhất cho `baton run`, luôn dùng account Claude đang đăng nhập. A chỉ còn để xem, không chọn được.
-- Đổi account chính thì lịch sử ghi một dòng, không kèm email.
-- Phiên Claude mở từ trước khi đổi có thể vẫn gửi quota của A. Phiên ghi lại account lúc mở, và số từ phiên không khớp thì bỏ qua. Cách này an toàn dù phiên đang chạy giữ A hay chuyển sang B sau `/login`; nếu chuyển sang B thì số mới đến từ lần hỏi theo lịch.
+- Every time the app asks for quota, it also asks for the signed-in email. It asks when the app opens, when the window comes to the front, when "Update quota" is pressed, and on the schedule.
+- The email changes from A to B: B becomes the signed-in account and starts with its own numbers. A keeps its last numbers and is marked "No longer signed in". Signing in to A again reuses the same row.
+- The email is asked for before and after the quota, except for Codex, which answers both in one run. If the two differ, the result is dropped, so that A's numbers are never written to B.
+- The main Claude account also shows its email. It is still a single choice for `baton run`, and always uses the Claude account that is signed in. A is kept for viewing only and cannot be chosen.
+- When the main account changes, the history gets one line, without the email.
+- A Claude session opened before the change may still send A's quota. Each session records its account when it opens, and numbers from a session that does not match are ignored. This is safe whether a running session stays on A or moves to B after `/login`; if it moves to B, fresh numbers come from the next scheduled check.
 
-## Token và API key của Claude
+## Claude tokens and API keys
 
-- Bấm Thêm hoặc Thay là app lưu rồi kiểm tra ngay, không cần bấm "Kiểm tra kết nối".
-- Kiểm tra không đạt thì vẫn giữ account và hiện lý do, vì có thể chỉ do mất mạng.
-- Baton không tự dò token hay API key có sẵn trên máy.
-- Sau khi thêm, token tiếp tục được cập nhật theo lịch như hiện nay. API key không bao giờ bị hỏi theo lịch.
+- Pressing "Add" or "Replace" makes the app save and then check right away, with no need to press "Check connection".
+- If the check fails, the account is kept and the reason is shown, because the network may simply be down.
+- Baton does not search the machine for existing tokens or API keys.
+- Once added, a token keeps being updated on the schedule as it is today. An API key is never asked on the schedule.
 
-## Giao diện
+## Interface
 
-Màn hình Tài khoản giữ nguyên phần Claude, thêm phần "Công cụ khác" bên dưới:
+The "Accounts" screen keeps its Claude part and gets an "Other tools" section below it:
 
 ```text
-Công cụ khác
-  Antigravity   a@example.com                     2 phút trước
-                Gemini       5 giờ 100%   7 ngày 100%
-                Claude/GPT   5 giờ 100%   7 ngày 100%
-  Antigravity   b@example.com   Không còn đăng nhập    hôm qua
-                Gemini       7 ngày 40%
+Other tools
+  Antigravity   a@example.com                     2 minutes ago
+                Gemini       5 hours 100%   7 days 100%
+                Claude/GPT   5 hours 100%   7 days 100%
+  Antigravity   b@example.com   No longer signed in   26 hours ago
+                Gemini       7 days 40%
 ```
 
-- Chỉ hiện công cụ có account. Công cụ chưa cài, chưa đăng nhập, dùng API key hoặc không trả lời được thì ẩn; không có công cụ nào thì ẩn cả phần này. Account đã biết mà tạm thời không hỏi được thì vẫn hiện số cũ.
-- Các dòng này không có nút "Dùng": app chỉ xem, không đổi account của agy hay Codex.
-- Cảnh báo quota thấp dùng chung ngưỡng hiện có, mỗi khung báo một lần cho đến khi reset.
-- Thanh menu vẫn hiện quota của account Claude đang dùng; mở menu ra thì thấy thêm các công cụ khác.
+- Only tools with an account are shown. A tool that is not installed, not signed in, uses an API key or cannot answer is hidden; if there are no tools, the whole section is hidden. A known account that temporarily cannot be asked still shows its old numbers.
+- These rows have no "Use" button: the app only displays them and does not change the account of agy or Codex.
+- Low-quota warnings share the existing threshold, and each window warns once until it resets.
+- The menu bar still shows the quota of the Claude account in use; opening the menu also shows the other tools.
 
-## Quy tắc
+## Rules
 
-- Lưu tách khỏi danh sách account của Claude, để `baton run`, `baton use` và tự chuyển không bao giờ chọn nhầm account của công cụ khác.
-- Email chỉ lưu trong thư mục trạng thái trên máy, quyền `0600`, không ghi vào lịch sử hay lỗi.
-- Số khung và độ dài khung theo đúng công cụ trả về, không ép vào 5 giờ và 7 ngày.
-- Một công cụ hỏng hoặc chậm không làm các công cụ khác mất số.
+- Stored apart from the list of Claude accounts, so that `baton run`, `baton use` and automatic switching can never pick another tool's account by mistake.
+- Emails are stored only in the state folder on the machine, with `0600` permissions, and are not written to the history or to errors.
+- The number and length of the windows follow what the tool returns and are not forced into 5 hours and 7 days.
+- A broken or slow tool does not make the other tools lose their numbers.
 
-## Không làm trong bản này
+## Not in this version
 
-Đổi hoặc mở phiên agy, Codex; tự chuyển giữa các công cụ; danh sách phiên đang chờ; chi phí API; công cụ khác ngoài ba công cụ trên.
+Changing accounts or opening sessions for agy or Codex; automatic switching between tools; a list of waiting sessions; API costs; tools other than the three above.
 
-## Để người xây quyết
+## Left to the implementer
 
-Tên file, cấu trúc JSON trong `baton status`, cách tìm lệnh trong PATH, chạy lần lượt hay song song, thời gian chờ từng lệnh.
+File names, the JSON structure in `baton status`, how commands are found in PATH, whether to run one after another or in parallel, and the timeout of each command.

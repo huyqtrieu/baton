@@ -32,7 +32,7 @@ struct AccountFormTests {
 struct PreviewCoreTests {
     @Test func behavesLikeACoreAndKeepsOnlyTheTail() async throws {
         let core = PreviewCore(delay: .zero)
-        try await core.add(name: "Mới", kind: .apiKey, secret: "sk-sk-ant-oat01-CANARY-xyz", created: nil)
+        try await core.add(name: "New", kind: .apiKey, secret: "sk-sk-ant-oat01-CANARY-xyz", created: nil)
         let status = try await core.status()
         #expect(status.accounts.last?.tail == "xyz")
         #expect(!String(describing: status).contains("CANARY"))

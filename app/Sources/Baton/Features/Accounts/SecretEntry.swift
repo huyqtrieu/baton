@@ -10,16 +10,16 @@ struct SecretEntry: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            SecureField(kind == .apiKey ? "API key" : "Token", text: $secret, prompt: Text("Dán vào đây"))
-            Button(showsEnds ? "Ẩn" : "Hiện hai đầu", systemImage: showsEnds ? "eye.slash" : "eye") { showsEnds.toggle() }
+            SecureField(kind == .apiKey ? "API key" : "Token", text: $secret, prompt: Text("Paste it here"))
+            Button(showsEnds ? "Hide" : "Show both ends", systemImage: showsEnds ? "eye.slash" : "eye") { showsEnds.toggle() }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
                 .disabled(secret.isEmpty)
-                .help(showsEnds ? "Ẩn" : "Hiện phần đầu và 3 ký tự cuối")
+                .help(showsEnds ? "Hide" : "Show the start and the last 3 characters")
         }
         .background(CaptureShield())
         if showsEnds, !secret.isEmpty {
-            LabeledContent("Đã dán") { Text(SecretText.masked(secret)).monospaced().textSelection(.disabled) }
+            LabeledContent("Pasted") { Text(SecretText.masked(secret)).monospaced().textSelection(.disabled) }
         }
         if let problem = SecretText.problem(secret, kind: kind) {
             Label(problem, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.orange)

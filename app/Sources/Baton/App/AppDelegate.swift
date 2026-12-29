@@ -30,7 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         center.addObserver(self, selector: #selector(letQuit), name: NSWindow.didBecomeKeyNotification, object: nil)
         center.addObserver(self, selector: #selector(letQuit), name: NSWindow.willBeginSheetNotification, object: nil)
-        activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Theo dõi quota")
+        activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Tracking quota")
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {

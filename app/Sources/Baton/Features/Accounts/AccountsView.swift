@@ -26,8 +26,8 @@ struct AccountsView: View {
             }
             Section {
                 if others.isEmpty {
-                    LabeledContent("Thêm token dài hạn hoặc API key để đổi qua lại khi cần.") {
-                        Button("Thêm account…") { sheet = .add }
+                    LabeledContent("Add a long-lived token or an API key to switch when you need to.") {
+                        Button("Add account…") { sheet = .add }
                     }
                 }
                 ForEach(others) { account in
@@ -35,9 +35,9 @@ struct AccountsView: View {
                         .contextMenu { menu(account) }
                 }
             } header: {
-                Text("Account Claude khác")
+                Text("Other Claude accounts")
             } footer: {
-                Text("Vòng ngoài là quota 5 giờ, vòng trong là 7 ngày, đều là phần còn lại. Account không chạy thì hiện số của lần dùng gần nhất.")
+                Text("The outer ring is the 5-hour window, the inner ring is the 7-day window. Both show what is left. An account that is not running shows the numbers of its last use.")
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             ToolsSection(status: status)
@@ -46,16 +46,16 @@ struct AccountsView: View {
         .toolbar {
             Button { Task { await store.refreshQuotaNow() } } label: {
                 if store.isRunning(.quota) {
-                    ProgressView().controlSize(.small).accessibilityLabel("Đang cập nhật quota")
+                    ProgressView().controlSize(.small).accessibilityLabel("Updating quota")
                 } else {
-                    Label("Cập nhật quota", systemImage: "arrow.clockwise")
+                    Label("Update quota", systemImage: "arrow.clockwise")
                 }
             }
-            .help("Cập nhật quota của mọi công cụ (⌘R)")
+            .help("Update the quota of all tools (⌘R)")
             .keyboardShortcut("r")
             .disabled(store.isRunning(.quota))
-            Button("Thêm account", systemImage: "plus") { sheet = .add }
-                .help("Thêm account (⌘N)")
+            Button("Add account", systemImage: "plus") { sheet = .add }
+                .help("Add account (⌘N)")
                 .keyboardShortcut("n")
         }
         .onReceive(NotificationCenter.default.publisher(for: AppDelegate.willHide)) { _ in
@@ -65,26 +65,26 @@ struct AccountsView: View {
         }
         .sheet(item: $sheet) { AccountSheetView(sheet: $0) }
         .confirmationDialog(
-            "Dùng \(paying?.name ?? "API key") cho phiên mới?",
+            "Use \(paying?.name ?? "API key") for new sessions?",
             isPresented: Binding(get: { paying != nil }, set: { if !$0 { paying = nil } }),
             presenting: paying
         ) { account in
-            Button("Dùng và trả tiền") { use(account) }
-            Button("Hủy", role: .cancel) {}
+            Button("Use and pay") { use(account) }
+            Button("Cancel", role: .cancel) {}
         } message: { _ in
             Text(AccountText.paying)
         }
         .confirmationDialog(
-            "Xóa \(removing?.name ?? "account")?",
+            "Delete \(removing?.name ?? "account")?",
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
             presenting: removing
         ) { account in
-            Button("Xóa account", role: .destructive) { remove(account) }
-            Button("Hủy", role: .cancel) {}
+            Button("Delete account", role: .destructive) { remove(account) }
+            Button("Cancel", role: .cancel) {}
         } message: { account in
             Text(account.id == status.backupKey
-                ? "Token hoặc key cũng bị xóa khỏi Keychain. Đây là API key dự phòng, nên phần tự dùng API key sẽ tắt."
-                : "Token hoặc key cũng bị xóa khỏi Keychain. Không hoàn tác được.")
+                ? "The token or key is also deleted from the Keychain. This is the backup API key, so automatic use of the API key turns off."
+                : "The token or key is also deleted from the Keychain. This cannot be undone.")
         }
     }
 
@@ -96,19 +96,19 @@ struct AccountsView: View {
                 HStack(spacing: 12) {
                     Image(systemName: "exclamationmark.triangle.fill").font(.title2).foregroundStyle(.red).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("\(status.shownName(account)) sắp hết quota").fontWeight(.semibold)
+                        Text("\(status.shownName(account)) is almost out of quota").fontWeight(.semibold)
                         ForEach(low, id: \.name) { item in
-                            Text("Còn \(item.window.left)% trong \(item.name), \(TimeText().reset(item.window.resetDate, now: store.now)).")
+                            Text("\(item.window.left)% left in the \(item.name), \(TimeText().reset(item.window.resetDate, now: store.now)).")
                                 .font(.callout).foregroundStyle(.secondary)
                         }
                     }
                     .accessibilityElement(children: .combine)
                     Spacer()
-                    Button("Để sau") { hushed.formUnion(low.map { warningKey(account, $0.name, $0.window) }) }
+                    Button("Later") { hushed.formUnion(low.map { warningKey(account, $0.name, $0.window) }) }
                     if let key = status.backupAccount {
-                        Button("Dùng API key…") { choose(key) }
+                        Button("Use API key…") { choose(key) }
                             .disabled(store.isRunning(.use(key.id)))
-                            .help("Phiên mới sẽ trả tiền theo lượng dùng")
+                            .help("New sessions will cost money for what they use")
                     }
                 }
             }
@@ -120,15 +120,15 @@ struct AccountsView: View {
     }
 
     @ViewBuilder private func menu(_ account: Account) -> some View {
-        Button("Kiểm tra kết nối", systemImage: "bolt.horizontal") { Task { await store.test(account.id) } }
+        Button("Test connection", systemImage: "bolt.horizontal") { Task { await store.test(account.id) } }
             .disabled(store.isRunning(.test(account.id)))
             .help(ConnectionStatus.note)
-        Button("Đổi tên…", systemImage: "pencil") { sheet = .rename(account) }
+        Button("Rename…", systemImage: "pencil") { sheet = .rename(account) }
         if account.hasSecret {
-            Button(account.kind == .apiKey ? "Thay API key…" : "Thay token…", systemImage: "arrow.triangle.2.circlepath") { sheet = .replace(account) }
+            Button(account.kind == .apiKey ? "Replace API key…" : "Replace token…", systemImage: "arrow.triangle.2.circlepath") { sheet = .replace(account) }
             Divider()
             let block = status.removalBlock(account)
-            Button("Xóa…", systemImage: "trash", role: .destructive) { removing = account }
+            Button("Delete…", systemImage: "trash", role: .destructive) { removing = account }
                 .disabled(block != nil || store.isRunning(.remove(account.id)))
             if let block { Text(block) }
         }
@@ -141,13 +141,13 @@ struct AccountsView: View {
                 HStack(spacing: 12) {
                     Image(systemName: "creditcard.fill").font(.title2).foregroundStyle(.orange).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Phiên mới đang dùng \(key.name) và tính tiền").fontWeight(.semibold)
-                        Text("Đến khi quota \(TimeText().reset(Date(timeIntervalSince1970: Double(until)), now: store.now)).")
+                        Text("New sessions use \(key.name) and cost money").fontWeight(.semibold)
+                        Text("Until the quota \(TimeText().reset(Date(timeIntervalSince1970: Double(until)), now: store.now)).")
                             .font(.callout).foregroundStyle(.secondary)
                     }
                     .accessibilityElement(children: .combine)
                     Spacer()
-                    Button("Ngừng dùng") { Task { await store.stopFallback() } }.disabled(store.isRunning(.stop))
+                    Button("Stop using it") { Task { await store.stopFallback() } }.disabled(store.isRunning(.stop))
                 }
             }
         }
@@ -161,7 +161,7 @@ struct AccountsView: View {
     private func use(_ account: Account) {
         Task {
             guard await store.use(account.id) else { return }
-            AccessibilityNotification.Announcement("Đang dùng \(account.name) cho phiên mới").post()
+            AccessibilityNotification.Announcement("Using \(account.name) for new sessions").post()
             focusActive()
         }
     }

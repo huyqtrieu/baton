@@ -24,29 +24,29 @@ fails { StoreError, std.sys.IoError } {
     if claude_version() is .Some(v) {
         let known = v == TESTED_CLAUDE
         let paused = paused_for(load_config()?, v)
-        check_line(true, if known { "Claude Code $v" } else { "Claude Code $v (baton đã thử với $TESTED_CLAUDE)" })?
-        if paused { check_line(false, "Tự chuyển đang tạm dừng với bản này. Vẫn dùng tiếp: baton auto accept")? }
+        check_line(true, if known { "Claude Code $v" } else { "Claude Code $v (Baton was tested with $TESTED_CLAUDE)" })?
+        if paused { check_line(false, "Automatic switching is paused with this version. To use it anyway: baton auto accept")? }
     } else {
-        check_line(false, "Không tìm thấy lệnh claude")?
+        check_line(false, "The claude command was not found")?
         healthy = false
     }
     if refused_env(std.sys.Env.snapshot()) is .Some(name) {
-        check_line(false, "Biến $name đang được đặt và có thể gửi token đi nơi khác")?
+        check_line(false, "The variable $name is set and could send the token somewhere else")?
         healthy = false
     }
     let paths = settings_paths(config_dir()?, std.sys.Fs.resolve(".")?)
     let off = hooks_disabled(paths)
-    check_line(!off, if off { "Hook: đang tắt, không theo dõi được quota" } else { "Hook: bật" })?
+    check_line(!off, if off { "Hook: off, the quota cannot be tracked" } else { "Hook: on" })?
     if off { healthy = false }
     if credential_override(paths) is .Some(found) {
-        check_line(false, "Cài đặt ghi đè account: $found")?
+        check_line(false, "A setting overrides the account: $found")?
         healthy = false
     }
     for a in load_config()?.accounts {
         if a.kind == "login" { continue }
         let secret: Option<str> = try Vault.read(a.id)
         let ok = secret.is_some()
-        check_line(ok, if ok { "${a.name}: Keychain đọc được" } else { "${a.name}: không đọc được token" })?
+        check_line(ok, if ok { "${a.name}: the Keychain can be read" } else { "${a.name}: the token cannot be read" })?
         if !ok { healthy = false }
     }
     if healthy { 0 } else { 1 }

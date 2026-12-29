@@ -1,212 +1,214 @@
-# Claude Accounts: bản thiết kế
+# Claude Accounts: design
 
-Trạng thái (2026-12-28): đã xây account, quota, cảnh báo, API key cho phiên mới và app native. Chưa xây: MCP theo profile (4.6), chuyển phiên đang chạy (một phần 4.4 và 4.5), ước tính chi phí API. Những gì đang chạy thật nằm ở [kiến trúc](../architecture.md); tài liệu này giữ lý do và phần còn lại.
+Status (2026-12-28): accounts, quota, warnings, API key for new sessions and the native app are built. MCP by profile exists in a first version that works differently from section 4.6: see [MCP per project](mcp-profiles.md). Not built yet: switching running sessions (part of 4.4 and 4.5), API cost estimates. What actually runs today is described in [architecture](../architecture.md); this document keeps the reasons and the remaining work.
 
-**[Bạn]**: người dùng đã nói hoặc đã chốt. **[Đề xuất]**: quyết định của người viết, có thể đổi.
+**[User]**: the user said it or decided it. **[Proposed]**: the author's decision, open to change.
 
-## 1. Mục đích
-**[Bạn]** Một lập trình viên tự trả tiền cho nhiều Claude account với email khác nhau: 1 account đăng nhập sẵn trong Claude Code, nhiều token dài hạn (`claude setup-token`) và 1 API key. Cần một app macOS native (giao diện SwiftUI/AppKit, không dùng web), lõi viết bằng Blood, để thêm nhiều account rồi dùng, cảnh báo khi gần hết quota, chuyển account, và quản lý MCP Jira, GitHub, Gmail, Slack, Notion và MCP tùy chỉnh theo từng client.
+## 1. Purpose
+**[User]** A developer pays for several Claude accounts under different emails: 1 account signed in to Claude Code, several long-lived tokens (`claude setup-token`) and 1 API key. They need a native macOS app (SwiftUI/AppKit interface, no web), with a core written in Blood, to add several accounts and use them, get a warning when quota is nearly used up, switch accounts, and manage Jira, GitHub, Gmail, Slack, Notion and custom MCP servers for each client.
 
-**[Bạn]** Không quan tâm Claude account nào dùng cho project nào. Riêng MCP thì mỗi project dùng một profile.
+**[User]** It does not matter which Claude account is used for which project. For MCP, however, each project uses one profile.
 
-Thành công: nhìn một màn hình là biết đang dùng account nào và còn bao nhiêu quota; đổi account bằng một cú bấm; đổi xong vẫn còn MCP.
+Success: one look at one screen shows which account is in use and how much quota is left; switching accounts takes one click; MCP still works after the switch.
 
-## 2. Phạm vi
-Có: danh sách account; một account "đang dùng"; mở Claude bằng account đó; quota 5 giờ và 7 ngày; cảnh báo; chuyển tay; tự chuyển sang API key; lịch sử chuyển; profile MCP và gắn project với profile.
+## 2. Scope
+Included: account list; one account "in use"; opening Claude with that account; 5-hour and 7-day quota; warnings; manual switching; automatic switching to an API key; switch history; MCP profiles and assigning a profile to a project.
 
-Không có trong bản đầu: gắn Claude account với project, tự tạo token, chợ MCP có sẵn để tìm và cài, đồng bộ nhiều máy, App Store, Windows và Linux.
+Not in the first version: tying a Claude account to a project, creating tokens automatically, a built-in MCP marketplace to search and install from, syncing between machines, App Store, Windows and Linux.
 
-Không được xảy ra:
-- **[Bạn]** Đổi account làm ảnh hưởng phiên đang chạy khi người dùng chưa đồng ý.
-- Project của client này thấy Jira, Gmail hoặc Slack của client khác.
-- App tự xoay vòng giữa các subscription. Tự động **chỉ** chuyển sang API key; sang subscription khác luôn do người dùng bấm.
-- Token, key hoặc secret nằm trong file, log, tham số dòng lệnh, hay được lõi gửi ngược về giao diện.
-- App tự tiêu tiền API khi người dùng chưa bật tự chuyển.
-- App sửa `~/.claude/settings.json` hoặc đăng nhập của account chính.
+Must never happen:
+- **[User]** Switching accounts affects a running session without the user's consent.
+- A project of one client sees the Jira, Gmail or Slack of another client.
+- The app rotates between subscriptions on its own. Automatic switching goes **only** to an API key; moving to another subscription always takes a click from the user.
+- A token, key or secret ends up in a file, a log or a command-line argument, or is sent back from the core to the interface.
+- The app spends API money when the user has not turned on automatic switching.
+- The app changes `~/.claude/settings.json` or the main account's login.
 
-## 3. Các cách đã cân nhắc
-| Cách | Được | Mất |
+## 3. Options considered
+| Option | Pros | Cons |
 |---|---|---|
-| **1. Lõi Blood, app SwiftUI/AppKit** (chọn) | App macOS thật: Liquid Glass, thanh menu, thông báo và phím tắt của hệ thống; không cần server | Hai ngôn ngữ; cần Xcode để build |
-| 1b. Lõi Blood, giao diện web chạy trên máy | Dựng nhanh bằng HTML | Mở trong trình duyệt, phải bảo vệ server; người dùng đã loại ngày 2026-12-28 |
-| 2. Lõi Blood, cửa sổ riêng bằng `pkg/ui` | Giống app thật | Chưa biết có đạt giao diện mong muốn không |
-| 3. Proxy tráo token theo từng request | Đổi ngầm, không mở lại phiên | Token đi qua lớp trung gian; đã loại |
-| 4. Mỗi account một `CLAUDE_CONFIG_DIR`, đăng nhập đầy đủ | Cách Anthropic có tài liệu, nhiều khả năng có quota | Cài đặt, lịch sử và MCP tách riêng từng account. Là phương án dự phòng nếu token không trả về quota |
-| 5. Dùng CCS cho account | Có sẵn: nhiều account, quota, dashboard | Không thấy có profile MCP theo project; tự đổi account đi qua proxy. Là phương án dự phòng nếu cách 4 cũng không được |
+| **1. Blood core, SwiftUI/AppKit app** (chosen) | A real macOS app: Liquid Glass, menu bar, system notifications and shortcuts; no server needed | Two languages; needs Xcode to build |
+| 1b. Blood core, web interface running locally | Quick to build with HTML | Opens in a browser, the server must be protected; the user ruled it out on 2026-12-28 |
+| 2. Blood core, its own window with `pkg/ui` | Feels like a real app | Unknown whether it can reach the desired look |
+| 3. Proxy that swaps the token on each request | Switches silently, no need to reopen the session | The token passes through a middle layer; ruled out |
+| 4. One `CLAUDE_CONFIG_DIR` per account, with a full login | Documented by Anthropic, most likely has quota | Settings, history and MCP are separate for each account. This is the fallback if tokens do not return quota |
+| 5. Use CCS for accounts | Already available: multiple accounts, quota, dashboard | No sign of MCP profiles by project; automatic account switching goes through a proxy. This is the fallback if option 4 does not work either |
 
-**[Bạn]** Cách 1: giao diện là app native bằng SwiftUI/AppKit, không dùng web. **[Đề xuất]** Mọi quy tắc nằm trong lõi Blood; app chỉ hiển thị và gọi lõi.
+**[User]** Option 1: the interface is a native SwiftUI/AppKit app, no web. **[Proposed]** All rules live in the Blood core; the app only displays and calls the core.
 
-## 4. Các phần
-`Baton.app` (SwiftUI) và một file chạy tên `baton` (Blood) nằm sẵn trong app **[Đề xuất]**:
+## 4. Parts
+`Baton.app` (SwiftUI) and an executable named `baton` (Blood) that ships inside the app **[Proposed]**:
 
-| Lệnh | Việc |
+| Command | Purpose |
 |---|---|
-| `baton` | Mở `Baton.app` |
-| `baton status --json` | Lệnh cho app: account, quota, phiên, cài đặt trong một lần đọc |
-| `baton run [tham số claude]` | Chạy Claude trong thư mục hiện tại bằng account đang dùng |
-| `baton mcp-header <tên>` | Lệnh nội bộ để Claude Code lấy token Jira hoặc GitHub lúc kết nối |
-| `baton mcp-exec <tên>` | Lệnh nội bộ để chạy MCP tùy chỉnh kèm biến bí mật |
-| `baton hook <loại>` | Lệnh nội bộ để Claude Code báo quota và trạng thái |
+| `baton` | Opens `Baton.app` |
+| `baton status --json` | Command for the app: accounts, quota, sessions and settings in one read |
+| `baton run [claude arguments]` | Runs Claude in the current folder with the account in use |
+| `baton mcp-header <name>` | Internal command that lets Claude Code get the Jira or GitHub token when it connects |
+| `baton mcp-exec <name>` | Internal command that runs a custom MCP server with its secret variables |
+| `baton hook <type>` | Internal command that lets Claude Code report quota and state |
 
-### 4.1 Dữ liệu
-- `~/.config/baton/config.json`: account (id, tên, loại, ngày tạo token, 3 ký tự cuối), account đang dùng, API key dự phòng, ngưỡng, công tắc tự chuyển.
-- `~/.config/baton/mcp.json`: profile MCP, project và profile đã chọn.
-- `~/.local/state/baton/`: quota từng account, phiên đang chạy, lịch sử chuyển.
-- Token và key: Keychain, tên `baton-<account>`, ghi bằng `security -i` qua stdin.
-- Ghi file tạm rồi đổi tên, quyền 0600. File có số phiên bản; gặp phiên bản mới hơn thì chỉ đọc, không ghi.
-- Chỉ `baton run` thực hiện việc chuyển. App và lệnh khác chỉ ghi yêu cầu.
-- Bản cài nằm theo phiên bản trong `~/.local/share/baton`, có quay lại bản trước, gỡ cài đặt và `baton doctor`.
+### 4.1 Data
+- `~/.config/baton/config.json`: accounts (id, name, type, token creation date, last 3 characters), the account in use, the backup API key, thresholds, the automatic switching toggle.
+- `~/.config/baton/mcp.json`: MCP profiles, projects and their chosen profile.
+- `~/.local/state/baton/`: quota of each account, running sessions, switch history.
+- Tokens and keys: Keychain, named `baton-<account>`, written with `security -i` through stdin.
+- Files are written to a temporary file and then renamed, with mode 0600. Files carry a version number; when the version is newer than expected, the file is only read, never written.
+- Only `baton run` performs a switch. The app and other commands only record a request.
+- Installed copies are kept by version in `~/.local/share/baton`, with rollback to the previous version, uninstall and `baton doctor`.
 
 ### 4.2 `baton run`
-1. Kiểm tra cài đặt Claude của người dùng và thư mục hiện tại có `apiKeyHelper` hoặc biến đăng nhập trong `env` không. Nếu có thì không mở và chỉ rõ file, để tránh dùng nhầm account.
-2. Xóa `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN` khỏi môi trường. Token dài hạn đặt `CLAUDE_CODE_OAUTH_TOKEN`; API key đặt `ANTHROPIC_API_KEY`; account chính không đặt gì. Từ chối mở khi môi trường có biến đổi địa chỉ hoặc nhà cung cấp, như `ANTHROPIC_BASE_URL`, vì token có thể bị gửi sang nơi khác.
-3. Chạy `claude` là tiến trình con dùng chung terminal, kèm `--settings` để gắn status line và hook cho riêng phiên này.
-4. Khi có yêu cầu chuyển và phiên đã rảnh: dừng Claude, chạy lại với account mới và `--resume <session id>` trong cùng cửa sổ. Giữ mọi giới hạn quyền của phiên cũ; gặp cờ lạ thì không chuyển. Mở lại không được thì quay về account cũ và báo.
-5. Người dùng tự thoát Claude thì thoát theo, trả đúng mã thoát.
+1. Check whether the user's Claude settings and those of the current folder contain `apiKeyHelper` or login variables in `env`. If so, do not open Claude and name the file, to avoid using the wrong account.
+2. Remove `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and `CLAUDE_CODE_OAUTH_TOKEN` from the environment. A long-lived token sets `CLAUDE_CODE_OAUTH_TOKEN`; an API key sets `ANTHROPIC_API_KEY`; the main account sets nothing. Refuse to open when the environment has a variable that changes the address or the provider, such as `ANTHROPIC_BASE_URL`, because the token could be sent somewhere else.
+3. Run `claude` as a child process that shares the terminal, with `--settings` to attach the status line and hooks to this session only.
+4. When a switch is requested and the session is idle: stop Claude, then run it again with the new account and `--resume <session id>` in the same window. Keep all permission limits of the old session; if there is an unknown flag, do not switch. If the session cannot be reopened, go back to the old account and say so.
+5. When the user quits Claude, quit too and return the same exit code.
 
 ### 4.3 `baton hook`
-- **Status line:** lưu `rate_limits` và `session_id`, rồi chạy script status line sẵn có của người dùng với cùng đầu vào và in lại kết quả.
-- **Bận/rảnh:** `UserPromptSubmit` là bận, `Stop` là rảnh, `Interrupt` (bấm Esc) là rảnh, `StopFailure` là rảnh kèm lỗi và không bao giờ được tính là "key dùng được".
-- Lỗi trong hook không được làm hỏng phiên Claude.
+- **Status line:** save `rate_limits` and `session_id`, then run the user's existing status line script with the same input and print its output.
+- **Busy/idle:** `UserPromptSubmit` means busy, `Stop` means idle, `Interrupt` (Esc pressed) means idle, `StopFailure` means idle with an error and never counts as "the key works".
+- An error in a hook must not break the Claude session.
 
-### 4.4 Chuyển account
-**[Đề xuất]** Làm theo hai bước: đổi account cho phiên mới trước; chuyển phiên đang chạy là kế hoạch riêng, sau khi bản thử cho thấy Claude Code cho phép.
-- **[Bạn]** Bấm "Dùng" chỉ đổi account cho phiên mở **sau đó**. Phiên đang chạy giữ nguyên account cũ.
-- Nếu có phiên đang chạy, app hỏi: "Chuyển cả N phiên" hoặc "Chỉ dùng cho phiên mới". Đóng hộp thoại nghĩa là chỉ dùng cho phiên mới.
-- Phiên được chuyển luôn chờ xong lượt hiện tại. Hộp thoại nói trước: chữ đang gõ dở sẽ mất, lệnh chạy nền có thể dừng.
-- Nhiều phiên có thể chạy cùng lúc bằng các account khác nhau.
+### 4.4 Switching accounts
+**[Proposed]** Done in two steps: first switch the account for new sessions; switching running sessions is a separate plan, once a spike shows that Claude Code allows it.
+- **[User]** Clicking "Use" only changes the account for sessions opened **afterwards**. Running sessions keep the old account.
+- If sessions are running, the app asks: "Switch all N sessions" or "Use for new sessions only". Closing the dialog means new sessions only.
+- A session being switched always waits for the current turn to finish. The dialog says in advance that text being typed will be lost and background commands may stop.
+- Several sessions can run at the same time with different accounts.
 
-### 4.5 Cảnh báo và tự chuyển
-- Ngưỡng **cảnh báo** mặc định là còn 10%, ngưỡng **tự chuyển** riêng mặc định là còn 5% và không lớn hơn ngưỡng cảnh báo. Cảnh báo tính cho cả khung 5 giờ và 7 ngày; mỗi khung báo một lần cho đến khi reset. Thông báo macOS gửi từ hook nên vẫn chạy khi đã đóng app.
-- **Tự chuyển mặc định tắt**, chỉ theo khung **5 giờ**. Khi bật có hai mức: (1) phiên **mở mới** dùng API key dự phòng đến giờ reset; (2) phiên **đang chạy** cũng chuyển sau khi xong lượt, có công tắc riêng, mặc định tắt, chỉ khi bản thử cho thấy Claude Code cho phép êm. Khung 7 ngày chỉ cảnh báo, vì tự chuyển có thể tốn tiền nhiều ngày liền. **[Đề xuất]**
-- Người dùng chọn account trong lúc đang hỏi thì lựa chọn đó thắng.
-- Mức (2): khi phiên **rảnh**, hiện hộp thoại 30 giây có Hủy và Chuyển ngay, nói rõ sẽ tốn tiền và mất chữ đang gõ. Người dùng gửi thêm yêu cầu thì đợi hết lượt mới. Hủy áp dụng cho mọi phiên của account đó đến lúc reset.
-- Quota đã reset trước khi kịp chuyển thì không chuyển nữa. Tắt tự chuyển, hoặc tự chọn một account, thì mọi thay thế tạm thời hết hiệu lực ngay.
-- Khi quota reset, nhắc phiên còn đang dùng API key và cho chuyển lại.
-- Tự chuyển là tạm thời: phiên mở mới dùng API key đến giờ reset, rồi trở lại account cũ. Phiên đang chạy không bị đổi ngược.
-- Nhiều API key: chọn một key dự phòng, mặc định là key đầu tiên. Chưa có key thì khóa công tắc và nói lý do.
+### 4.5 Warnings and automatic switching
+- The **warning** threshold defaults to 10% left. The separate **automatic switching** threshold defaults to 5% left and cannot be higher than the warning threshold. Warnings cover both the 5-hour and 7-day windows; each window warns once until it resets. macOS notifications are sent from the hook, so they still work when the app is closed.
+- **Automatic switching is off by default** and follows only the **5-hour** window. When on, it has two levels: (1) **newly opened** sessions use the backup API key until the reset time; (2) **running** sessions also switch after finishing their turn, with a separate toggle, off by default, only if a spike shows that Claude Code allows it smoothly. The 7-day window only warns, because automatic switching could cost money for many days in a row. **[Proposed]**
+- If the user picks an account while the question is open, that choice wins.
+- Level (2): when the session is **idle**, show a 30-second dialog with Cancel and Switch now, stating clearly that it will cost money and lose the text being typed. If the user sends another request, wait for the new turn to finish. Cancel applies to all sessions of that account until the reset.
+- If quota resets before the switch happens, do not switch. Turning off automatic switching, or picking an account, ends every temporary replacement immediately.
+- When quota resets, remind sessions that still use the API key and offer to switch back.
+- Automatic switching is temporary: newly opened sessions use the API key until the reset time, then go back to the old account. Running sessions are not switched back.
+- Several API keys: choose one backup key; the default is the first key. With no key, the toggle is locked and the reason is shown.
 
-### 4.6 MCP theo profile
-**[Bạn]** Quản lý MCP Jira, GitHub, Gmail, Slack, Notion và MCP tùy chỉnh như Google Chrome; nhiều client thì mỗi project dùng một bộ riêng.
+### 4.6 MCP by profile
+> This is the original plan. What was built passes the servers to each session at launch and adds nothing to the repo: see [MCP per project](mcp-profiles.md).
 
-- **Profile** là một bộ kết nối của một client: tối đa một Jira, một GitHub, một Gmail, một Slack, một Notion, cộng số MCP tùy chỉnh bất kỳ. Ví dụ "Client A", "Cá nhân".
-- **Project** là một thư mục trên máy và chọn **một** profile, hoặc không chọn. Nhiều project dùng chung một profile được.
-- **Dùng chung** là MCP mọi project đều thấy, ví dụ Notion cá nhân.
-- Profile MCP độc lập với Claude account: đổi account không đổi MCP, và ngược lại.
-- Đổi profile của project chỉ áp dụng cho phiên Claude mở sau đó. Phiên cũ đang giữ profile trước thì không cho chuyển account, vì mở lại sẽ nạp profile mới; app nói rõ và để người dùng tự mở phiên mới.
-- Thư mục chưa được Claude Code tin cậy thì token Jira và GitHub không được nạp. App hiện "Cần tin cậy thư mục", không báo nhầm là lỗi đăng nhập.
-- Dữ liệu MCP nằm ở file riêng `mcp.json`, để thao tác account không bao giờ ghi đè.
+**[User]** Manage Jira, GitHub, Gmail, Slack, Notion and custom MCP servers such as Google Chrome; with several clients, each project uses its own set.
 
-| MCP | Địa chỉ | Đăng nhập |
+- A **profile** is one client's set of connections: at most one Jira, one GitHub, one Gmail, one Slack and one Notion, plus any number of custom MCP servers. For example "Client A", "Personal".
+- A **project** is a folder on the machine that uses **one** profile, or none. Several projects can share a profile.
+- **Shared** means MCP servers that every project sees, for example a personal Notion.
+- MCP profiles are independent of Claude accounts: switching accounts does not change MCP, and the other way round.
+- Changing a project's profile applies only to Claude sessions opened afterwards. An old session that still holds the previous profile cannot switch accounts, because reopening it would load the new profile; the app says so and leaves it to the user to open a new session.
+- In a folder that Claude Code does not trust yet, the Jira and GitHub tokens are not loaded. The app shows "Folder needs to be trusted" and does not misreport it as a login error.
+- MCP data lives in its own file, `mcp.json`, so account operations never overwrite it.
+
+| MCP | Address | Login |
 |---|---|---|
-| Jira | `https://mcp.atlassian.com/v2/mcp` | OAuth một nút (mặc định), hoặc API token nếu admin của client đã bật |
-| GitHub | `https://api.githubcopilot.com/mcp`; với ghe.com là `https://copilot-api.<tên>.ghe.com/mcp` | Chọn account đã đăng nhập trong `gh`. Token lấy lúc kết nối bằng `gh auth token --user`, không lưu thêm bản nào. Account mới đăng nhập qua `gh auth login --web` |
-| Gmail | `https://gmailmcp.googleapis.com/mcp/v1` | Chỉ OAuth. Lần đầu cần Google Cloud project và OAuth client; Google chưa có hướng dẫn cho Claude Code |
-| Slack | `https://mcp.slack.com/mcp` | OAuth một nút, dùng client ID Slack công bố cho Claude Code (`slackapi/slack-mcp-plugin`), cổng 3118; workspace có thể đòi admin duyệt |
-| Notion | `https://mcp.notion.com/mcp` | OAuth, không cần chuẩn bị |
-| Google Chrome | Lệnh `npx -y chrome-devtools-mcp@<phiên bản> --isolated --no-usage-statistics` | Không cần. Mở một Chrome riêng, không dùng tab và đăng nhập hiện tại |
-| Tùy chỉnh | Địa chỉ web hoặc lệnh do người dùng nhập | OAuth, token hoặc biến bí mật cất trong Keychain |
+| Jira | `https://mcp.atlassian.com/v2/mcp` | One-click OAuth (default), or an API token if the client's admin has enabled it |
+| GitHub | `https://api.githubcopilot.com/mcp`; for ghe.com it is `https://copilot-api.<name>.ghe.com/mcp` | Choose an account already signed in to `gh`. The token is fetched at connection time with `gh auth token --user`; no extra copy is stored. New accounts sign in with `gh auth login --web` |
+| Gmail | `https://gmailmcp.googleapis.com/mcp/v1` | OAuth only. The first time needs a Google Cloud project and an OAuth client; Google has no instructions for Claude Code yet |
+| Slack | `https://mcp.slack.com/mcp` | One-click OAuth, using the client ID that Slack publishes for Claude Code (`slackapi/slack-mcp-plugin`), port 3118; the workspace may require admin approval |
+| Notion | `https://mcp.notion.com/mcp` | OAuth, no preparation needed |
+| Google Chrome | Command `npx -y chrome-devtools-mcp@<version> --isolated --no-usage-statistics` | Not needed. Opens a separate Chrome and does not use current tabs or logins |
+| Custom | Web address or command entered by the user | OAuth, a token or secret variables stored in Keychain |
 
-**Phiên Claude nhận MCP bằng cách nào**
-- App ghi sẵn vào cấu hình của Claude Code (`~/.claude.json`) qua lệnh chính thức. Claude tự đọc theo thư mục lúc khởi động; không cần app đang mở, không cần viết hướng dẫn trong `CLAUDE.md`.
-- Agent con dùng MCP của phiên cha, trừ khi file agent đó tự giới hạn công cụ. Công cụ khác Claude Code (Codex, Cursor) không đọc cấu hình này.
-- Đã thử với Claude Code 2.1.358, cấu hình tạm: MCP cài ở gốc một repo git thấy được từ thư mục con và worktree của repo đó, không thấy từ thư mục khác.
-- Cũng đã thử: MCP cài ở thư mục cha **không phải repo** thì thư mục con và repo bên trong **không thấy**. Vì vậy khi project là thư mục cha chứa nhiều repo, app tìm các repo bên trong và áp dụng profile cho từng repo.
-- Repo mới clone: `baton run` kiểm tra và bổ sung MCP trước khi mở Claude; app cũng quét lại khi mở. Gõ thẳng `claude` trong repo chưa quét thì chưa có MCP của profile.
-- Đổi profile thì gỡ kết nối cũ khỏi mọi repo của project rồi thêm kết nối mới. Chỉ gỡ kết nối do app tạo.
+**How a Claude session gets its MCP servers**
+- The app writes them in advance to Claude Code's configuration (`~/.claude.json`) through the official command. Claude reads them by folder at startup; the app does not have to be open, and no instructions are needed in `CLAUDE.md`.
+- Subagents use the MCP servers of the parent session, unless the agent file limits its own tools. Tools other than Claude Code (Codex, Cursor) do not read this configuration.
+- Tested with Claude Code 2.1.358 and a temporary configuration: an MCP server installed at the root of a git repo is visible from that repo's subfolders and worktrees, and not from other folders.
+- Also tested: when an MCP server is installed in a parent folder that is **not a repo**, its subfolders and the repos inside **do not see it**. So when a project is a parent folder with several repos, the app finds the repos inside and applies the profile to each one.
+- Newly cloned repos: `baton run` checks and adds missing MCP servers before opening Claude; the app also rescans when opened. Typing `claude` directly in a repo that has not been scanned gives no profile MCP servers.
+- Changing the profile removes the old connections from every repo of the project, then adds the new ones. Only connections created by the app are removed.
 
-Cách làm:
-- Mỗi kết nối có tên riêng, ví dụ `jira-client-a`. Kết nối của profile được cài ở phạm vi `local` của từng repo trong project; MCP dùng chung ở phạm vi `user`.
-- Chỉ dùng lệnh chính thức `claude mcp add`, `add-json`, `login`, `logout`, `remove`. Không tự sửa file cấu hình.
-- **Jira API token** nằm trong Keychain. Cấu hình dùng `headersHelper` gọi `baton mcp-header <tên>` để lấy lúc kết nối, nên token không nằm trong file.
-- **[Bạn]** Bấm kết nối là mở thẳng trang đăng nhập. App chạy `claude mcp login <tên>` ở nền, lệnh này tự mở trình duyệt và nhận kết quả. App hiện màn hình chờ, có Hủy và Mở lại trang, rồi tự đóng khi xong.
-- Trước khi mở trang, nhắc chọn đúng tài khoản của client, vì trình duyệt có thể đang đăng nhập client khác. Xong thì hiện site hoặc email vừa kết nối nếu đọc được; nếu không thì hỏi người dùng tên hiển thị.
-- Mỗi lúc chỉ một lần đăng nhập, vì Slack dùng cổng cố định 3118.
-- Riêng Gmail: client secret nhập một lần trong Terminal để Claude Code tự hỏi; app không nhận hay lưu.
-- Token Jira không gắn với một site. App hiện site của từng kết nối và cảnh báo khi hai profile dùng cùng email Jira.
-- Connector claude.ai của account chính thấy ở mọi project nên có thể lẫn client. **[Đề xuất]** `baton run` tắt chúng cho phiên nằm trong project có profile; đổi được trong Cài đặt.
-- MCP tùy chỉnh chạy với quyền của người dùng: hiện nguyên lệnh hoặc địa chỉ để xác nhận trước khi thêm. Biến bí mật không ghi thẳng vào cấu hình; app bọc lệnh bằng `baton mcp-exec <tên>` để nạp từ Keychain.
-- **Cách ly client:** trước khi bật profile đầu tiên, app liệt kê Jira, GitHub, Gmail, Slack đang thấy ở mọi project và bắt người dùng chọn cho từng cái: chuyển vào profile, hay cố ý dùng chung. Chưa chọn xong thì project hiện "Chưa tách riêng". Chỉ bảo đảm cách ly cho phiên mở qua `baton`.
-- **Nhiều repo:** hiện danh sách repo tìm được để chọn, tiến độ, và lỗi từng repo kèm Thử lại. Gỡ hết kết nối cũ trước khi thêm mới; repo đổi dở thì `baton run` không mở. Nếu bản thử M7 đạt, dùng `--mcp-config` lúc mở thay cho cài từng repo.
-- Bí mật của MCP gắn với đúng địa chỉ hoặc lệnh đã xác nhận; sửa địa chỉ hoặc lệnh thì phải xác nhận lại.
-- Thứ tự làm: GitHub và Jira trước, rồi Slack, Notion, tùy chỉnh; Gmail cuối cùng.
-- MCP có sẵn trên máy (ví dụ `notion`) hiện ở mục Dùng chung và được giữ nguyên. App chỉ chuyển vào profile khi người dùng đồng ý.
-- Ngắt kết nối hoặc xóa profile đang được dùng phải xác nhận, kèm tên các project bị ảnh hưởng.
-- Client chặn kết nối thì app hiện lỗi, không tìm cách vượt qua.
+How it works:
+- Each connection has its own name, for example `jira-client-a`. A profile's connections are installed in the `local` scope of each repo in the project; shared MCP servers use the `user` scope.
+- Use only the official commands `claude mcp add`, `add-json`, `login`, `logout`, `remove`. Never edit configuration files directly.
+- The **Jira API token** is in Keychain. The configuration uses `headersHelper` to call `baton mcp-header <name>` at connection time, so the token is not in the file.
+- **[User]** Clicking connect opens the login page directly. The app runs `claude mcp login <name>` in the background; that command opens the browser itself and receives the result. The app shows a waiting screen with Cancel and Reopen page, and closes it when done.
+- Before opening the page, remind the user to choose the client's account, because the browser may be signed in to another client. Afterwards, show the site or email just connected if it can be read; if not, ask the user for a display name.
+- Only one login at a time, because Slack uses the fixed port 3118.
+- Gmail only: the client secret is entered once in Terminal, where Claude Code asks for it; the app neither receives nor stores it.
+- A Jira token is not tied to one site. The app shows the site of each connection and warns when two profiles use the same Jira email.
+- The main account's claude.ai connectors are visible in every project, so clients can get mixed up. **[Proposed]** `baton run` turns them off for sessions in a project with a profile; this can be changed in Settings.
+- Custom MCP servers run with the user's permissions: show the full command or address for confirmation before adding one. Secret variables are not written to the configuration; the app wraps the command in `baton mcp-exec <name>` to load them from Keychain.
+- **Client isolation:** before the first profile is turned on, the app lists the Jira, GitHub, Gmail and Slack servers currently visible in every project and makes the user choose for each one: move it into a profile, or share it on purpose. Until every choice is made, the project shows "Not isolated yet". Isolation is guaranteed only for sessions opened through `baton`.
+- **Multiple repos:** show the list of repos found to choose from, progress, and each repo's errors with Retry. Remove all old connections before adding new ones; `baton run` does not open Claude in a repo that is only partly changed. If spike M7 succeeds, use `--mcp-config` at launch instead of installing into each repo.
+- An MCP server's secrets are tied to the exact address or command that was confirmed; changing the address or command requires confirming again.
+- Order of work: GitHub and Jira first, then Slack, Notion and custom; Gmail last.
+- MCP servers already on the machine (for example `notion`) appear under Shared and are left as they are. The app moves one into a profile only when the user agrees.
+- Disconnecting a connection or deleting a profile that is in use requires confirmation, with the names of the affected projects.
+- If a client blocks the connection, the app shows the error and does not try to get around it.
 
-### 4.7 Giao diện
-**[Bạn]** App native bằng SwiftUI/AppKit, theo ngôn ngữ thiết kế mới nhất của Apple, dễ dùng. Nút, danh sách, sidebar, bảng chọn dùng thành phần của hệ thống.
+### 4.7 Interface
+**[User]** A native SwiftUI/AppKit app that follows Apple's latest design language and is easy to use. Buttons, lists, the sidebar and pickers use system components.
 
-| Màn hình | Việc chính |
+| Screen | Main purpose |
 |---|---|
-| Tài khoản | Xem account đang dùng, quota còn lại, đổi account |
-| Phiên đang chạy | Đổi account cho đúng một phiên |
-| Project | Chọn profile MCP cho từng thư mục |
-| Profile MCP | Kết nối Jira, GitHub, Gmail, Slack của từng client; thêm MCP tùy chỉnh |
-| Lịch sử | Các lần chuyển, do bạn hay tự động |
-| Cài đặt | Ngưỡng cảnh báo, tự chuyển, connector claude.ai, sáng/tối |
+| Accounts | See the account in use and the quota left, switch accounts |
+| Running sessions | Switch the account of a single session |
+| Projects | Choose the MCP profile for each folder |
+| MCP profiles | Connect each client's Jira, GitHub, Gmail and Slack; add custom MCP servers |
+| History | Past switches, made by you or automatically |
+| Settings | Warning threshold, automatic switching, claude.ai connectors, light/dark |
 
-- Quota hiển thị là phần **còn lại**. Vòng ngoài 5 giờ, vòng trong 7 ngày. Xanh khi còn nhiều, cam từ 40% trở xuống, đỏ khi chạm ngưỡng. Luôn kèm con số, không chỉ dựa vào màu.
-- Sidebar sát mép, toolbar liền khối. Hiệu ứng trong mờ chỉ dùng cho điều hướng, không dùng cho nội dung.
-- Sáng/tối theo macOS, dùng được bằng bàn phím, tôn trọng cài đặt giảm chuyển động và giảm trong suốt.
-- **[Đề xuất]** SwiftUI cho mọi màn hình. AppKit chỉ dùng khi SwiftUI không làm được, ví dụ chỉnh cửa sổ hoặc thanh menu.
-- **[Đề xuất]** Thêm biểu tượng trên thanh menu: quota còn lại của account đang dùng, bấm vào để đổi account.
-- **[Đề xuất]** Yêu cầu macOS 26 trở lên, là bản đầu có Liquid Glass.
-- Account chưa có số liệu thì ghi rõ. Số cũ kèm giờ cập nhật; qua giờ reset thì không hiện số cũ nữa.
-- Token dài hạn: hỏi ngày tạo, tính hạn 1 năm, nhắc khi còn 30 ngày.
-- Đổi tên, thay token, xóa account. Không xóa được account đang dùng trước khi chọn account khác.
-- Chi phí API là ước tính từ các phiên chạy qua app.
+- Quota is shown as the amount **left**. The outer ring is 5 hours, the inner ring 7 days. Green when plenty is left, orange at 40% or below, red when it reaches the threshold. Always show the number; never rely on color alone.
+- Edge-to-edge sidebar, unified toolbar. Translucent effects are used only for navigation, not for content.
+- Light/dark follows macOS, the app can be used from the keyboard, and the reduce motion and reduce transparency settings are respected.
+- **[Proposed]** SwiftUI for every screen. AppKit only where SwiftUI cannot do the job, for example window adjustments or the menu bar.
+- **[Proposed]** Add a menu bar icon: quota left for the account in use, click to switch accounts.
+- **[Proposed]** Require macOS 26 or later, the first version with Liquid Glass.
+- Accounts without data say so. Old numbers come with the time they were updated; after the reset time, old numbers are no longer shown.
+- Long-lived tokens: ask for the creation date, count 1 year to expiry, remind when 30 days are left.
+- Rename an account, replace its token, delete it. The account in use cannot be deleted until another one is chosen.
+- API cost is an estimate based on sessions run through the app.
 
-**App phải có:**
-- Cảnh báo cho mọi account đang có phiên chạy, không chỉ account đang chọn, kèm tên phiên.
-- Phiên: đang chờ chuyển (có Hủy), kẹt giữa lượt (có Chuyển ngay), chuyển lỗi; hỏi xác nhận trước khi đổi account của một phiên; "Tạm dùng API key đến 15:40".
-- Account: Đổi tên, Thay token, Xóa; token sắp hết hạn được làm nổi bật; token bị từ chối.
-- Cài đặt: ngưỡng tự chuyển riêng. Profile: thêm Notion.
-- MCP: cần đăng nhập lại, đăng nhập quá hạn, chờ admin duyệt, sai tài khoản; hướng dẫn từng bước cho Gmail.
-- Ghi rõ account đang chọn chỉ áp dụng cho phiên mở qua `baton`, kèm lệnh `baton run` và cách bật hàm `claude` trong shell.
-- Giữ vị trí con trỏ bàn phím sau mỗi thao tác, đặt tên cho hộp thoại, không đọc đếm ngược mỗi giây.
+**The app must have:**
+- Warnings for every account with a running session, not only the selected one, with the session name.
+- Sessions: waiting to switch (with Cancel), stuck mid-turn (with Switch now), switch failed; confirmation before changing a session's account; "Using the API key until 15:40".
+- Accounts: Rename, Replace token, Delete; tokens about to expire are highlighted; token rejected.
+- Settings: a separate automatic switching threshold. Profiles: add Notion.
+- MCP: login needed again, login timed out, waiting for admin approval, wrong account; step-by-step instructions for Gmail.
+- State clearly that the selected account applies only to sessions opened through `baton`, with the `baton run` command and how to enable the `claude` function in the shell.
+- Keep the keyboard focus position after each action, give dialogs a name, do not read the countdown aloud every second.
 
-### 4.8 App nói chuyện với lõi
-**[Đề xuất]** Không có server và không mở cổng mạng nào.
-- App chạy file `baton` nằm trong chính nó, với tham số riêng lẻ, không qua shell. Kết quả đọc bằng `--json`, có số phiên bản; lệnh lỗi trả mã lỗi và một câu tiếng Việt.
-- Token và key chỉ đi một chiều qua stdin của `baton`, không qua tham số. Lõi chỉ trả về 3 ký tự cuối. App không tự đọc Keychain và không giữ token sau khi gửi.
-- App theo dõi thư mục trạng thái để cập nhật ngay khi quota hoặc phiên đổi, rồi gọi lại `baton status --json`. App không tự đọc hay ghi các file đó.
-- App không chạy trong sandbox, vì phải gọi `claude`, `gh` và `security`. Ký để chạy trên máy này; phát hành cho người khác cần ký và công chứng riêng.
-- Đăng nhập MCP vẫn mở trang của Jira, Slack... trong trình duyệt, vì đó là cách các dịch vụ này cho đăng nhập.
+### 4.8 How the app talks to the core
+**[Proposed]** There is no server and no network port is opened.
+- The app runs the `baton` file inside its own bundle, with separate arguments and no shell. Results are read with `--json` and carry a version number; a failed command returns an error code and one sentence in English.
+- Tokens and keys go one way only, through the stdin of `baton`, never through arguments. The core returns only the last 3 characters. The app never reads Keychain itself and does not keep a token after sending it.
+- The app watches the state folder so it can update as soon as quota or sessions change, then calls `baton status --json` again. The app does not read or write those files itself.
+- The app is not sandboxed, because it has to call `claude`, `gh` and `security`. It is signed to run on this machine; distributing it to others needs separate signing and notarization.
+- MCP login still opens the Jira, Slack and similar pages in the browser, because that is how these services let users sign in.
 
-## 5. Giới hạn đã biết
-- Claude Code chỉ báo quota của phiên đang chạy, sau phản hồi đầu tiên. Account nghỉ chỉ có số lần cuối.
-- Chỉ theo dõi và chuyển được phiên mở qua `baton`.
-- Token dài hạn không có Remote Control và connector claude.ai.
-- Hết quota giữa lượt: phiên có thể không báo rảnh; vẫn chuyển tay được, có hỏi xác nhận.
-- **Chương trình chạy bằng quyền của bạn, kể cả lệnh do Claude chạy, có thể đọc được token** qua lệnh `security` hoặc môi trường. Keychain ở đây chống lộ ra file, không chống phần mềm đang chạy trên máy. Bản thử S6 đo mức độ, người dùng quyết định chấp nhận hay không.
-- Gõ thẳng `claude` sẽ dùng account chính, trừ khi người dùng bật hàm `baton shell-init`. Claude mở từ IDE hoặc app desktop không được quản lý.
-- Trần chi tiêu thật phải đặt trong Claude Console.
-- Blood còn pre-alpha: khóa một phiên bản compiler.
-- Claude Code cập nhật có thể đổi hook hoặc trường dữ liệu. Phiên bản chưa thử thì tạm dừng phần tự động và báo cho người dùng.
+## 5. Known limits
+- Claude Code reports quota only for a running session, after the first response. An idle account has only its last numbers.
+- Only sessions opened through `baton` can be tracked and switched.
+- Long-lived tokens have no Remote Control and no claude.ai connectors.
+- Quota runs out mid-turn: the session may not report that it is idle; it can still be switched manually, with confirmation.
+- **Programs running with your permissions, including commands run by Claude, may be able to read tokens** through the `security` command or the environment. Keychain here protects against leaking into files, not against software running on the machine. Spike S6 measures how far this goes, and the user decides whether to accept it.
+- Typing `claude` directly uses the main account, unless the user enables the `baton shell-init` function. Claude opened from an IDE or the desktop app is not managed.
+- A real spending cap must be set in Claude Console.
+- Blood is still pre-alpha: pin one compiler version.
+- Claude Code updates can change hooks or data fields. With an untested version, the automatic part is paused and the user is told.
 
-## 6. Phải thử trước khi xây
-| Câu hỏi | Nếu không được |
+## 6. To test before building
+| Question | If not |
 |---|---|
-| Token dài hạn có trả về `rate_limits` không? | Hỏi người dùng: cảnh báo chỉ còn chạy cho account chính |
-| `--resume` có chạy khi đổi account và đổi sang API key không? | Claude Code có chặn đổi account khi resume (`--allow-account-switch` chỉ chạy với `--print`). Bị hỏi: chỉ chuyển tay. Bị từ chối: bỏ chuyển phiên đang chạy, giữ đổi cho phiên mới. Hỏi người dùng ở cả hai trường hợp |
-| MCP đã đăng nhập có dùng được ở mọi account không? | Đăng nhập lại theo account |
-| Hai Jira hoặc hai Gmail cùng địa chỉ, khác tên, có giữ đăng nhập tách nhau không? | Hỏi người dùng: đây là nền của profile |
-| `claude mcp login` có chạy được ở nền, không cần Terminal không? | Mở Terminal cho bước đăng nhập, trình duyệt vẫn tự mở |
-| Token của `gh` có dùng được với GitHub MCP, cả github.com và ghe.com không? | Dùng personal access token, cất trong Keychain |
-| Đăng nhập một lần có dùng chung cho cùng một tên MCP ở nhiều repo không? | Hỏi người dùng: đăng nhập từng repo là không chấp nhận được với client nhiều repo |
-| `headersHelper` lấy được Jira token từ Keychain không? | Dùng OAuth cho Jira |
-| Gmail và Slack có đăng nhập được từ Claude Code không? | Bản đầu chỉ có Jira và Notion, hỏi người dùng về hai cái còn lại |
-| Claude có hỏi xác nhận khi gặp API key lần đầu không? | Hướng dẫn xác nhận khi thêm key; chưa xong thì chưa cho bật tự chuyển |
-| `--settings` có gắn được status line và hook cho riêng một phiên không? | Hỏi người dùng trước khi sửa cài đặt chung |
-| Blood có chạy được `claude` dùng chung terminal, dừng và mở lại không? | Dùng script shell nhỏ cho phần này |
-| App SwiftUI có gọi được `baton` nằm trong app, đọc JSON và gửi token qua stdin không? | Hỏi người dùng trước khi đổi cách nối |
+| Do long-lived tokens return `rate_limits`? | Ask the user: warnings would work only for the main account |
+| Does `--resume` work when switching accounts and when switching to an API key? | Claude Code has a block on switching accounts on resume (`--allow-account-switch` works only with `--print`). If it asks: manual switching only. If it refuses: drop switching of running sessions, keep switching for new sessions. Ask the user in both cases |
+| Does a logged-in MCP server work with every account? | Log in again for each account |
+| Do two Jira or two Gmail connections with the same address but different names keep separate logins? | Ask the user: this is the foundation of profiles |
+| Can `claude mcp login` run in the background, without Terminal? | Open Terminal for the login step; the browser still opens by itself |
+| Does the `gh` token work with GitHub MCP, on both github.com and ghe.com? | Use a personal access token, stored in Keychain |
+| Is one login shared by the same MCP name across several repos? | Ask the user: logging in for each repo is not acceptable for a client with many repos |
+| Can `headersHelper` get the Jira token from Keychain? | Use OAuth for Jira |
+| Can Gmail and Slack log in from Claude Code? | The first version has only Jira and Notion; ask the user about the other two |
+| Does Claude ask for confirmation when it first sees an API key? | Guide the user through confirming when the key is added; until that is done, automatic switching cannot be turned on |
+| Can `--settings` attach a status line and hooks to a single session? | Ask the user before changing the global settings |
+| Can Blood run `claude` in a shared terminal, stop it and reopen it? | Use a small shell script for this part |
+| Can the SwiftUI app call the `baton` inside it, read JSON and send a token through stdin? | Ask the user before changing how they connect |
 
-Bản thử dùng xong bỏ. Câu nào đã thử thì kết quả nằm ở [spikes.md](../spikes.md).
+Spike code is thrown away after use. For questions already tested, the results are in [spikes.md](../spikes.md).
 
-## 7. Kiểm thử
-- Tự động với `claude` giả: chọn biến môi trường, không đụng phiên đang chạy khi đổi account, ngưỡng và báo một lần, chuyển tạm rồi trở lại, JSON thiếu trường, lệnh MCP được gọi đúng thư mục và đúng profile, token không lọt ra file, log hay JSON trả cho app.
-- Thử tay với account và MCP thật: người dùng tự nhập token và đăng nhập.
+## 7. Testing
+- Automated, with a fake `claude`: choice of environment variables, running sessions left alone when the account changes, thresholds and warning only once, temporary switch and return, JSON with missing fields, MCP commands called in the right folder with the right profile, no token leaking into files, logs or the JSON returned to the app.
+- By hand, with real accounts and MCP servers: the user enters tokens and logs in themselves.
 
-## 8. Để người xây quyết
-Cách chia module, API nội bộ, cách cập nhật giao diện, thư viện Blood cụ thể, cách mở Terminal (mặc định Terminal.app).
+## 8. Left to the builder
+How to split modules, internal APIs, how the interface updates, specific Blood libraries, how Terminal is opened (Terminal.app by default).

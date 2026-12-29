@@ -23,7 +23,7 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { StoreError, McpError,
     let all: Vec<str> = ["claude", "mcp"]
     for w in words { all.push(w.clone()) }
     let done = run_tool_in(mcp_home()?, all, plain_env()?, TOOL_LIMIT_NS)?
-    if done.missing { fail McpError.Refused { text: "Không tìm thấy lệnh claude. Đăng nhập MCP do Claude Code giữ, nên hãy cài lại Claude Code trước" } }
+    if done.missing { fail McpError.Refused { text: "The claude command was not found. Claude Code keeps the MCP sign-ins, so install Claude Code again first" } }
     done
 }
 
@@ -47,10 +47,10 @@ fails { StoreError, McpError, std.sys.IoError, std.Malformed } {
     let child = std.sys.spawn_io(cmd, opts)?
     let out: Option<Option<str>> = try wait_for_login(mut child, signals)
     std.sys.IoChild.abort(move child)
-    let .Some(answer) = out ?? .Some("") else { fail McpError.Refused { text: "Đã hủy đăng nhập ${s.name}" } }
+    let .Some(answer) = out ?? .Some("") else { fail McpError.Refused { text: "The sign-in to ${s.name} was cancelled" } }
     if !answer.contains("Authenticated with") {
         note_mcp_state(s.name, "sign_in")?
-        fail McpError.Refused { text: "Chưa đăng nhập được ${s.name}. Hãy thử lại" }
+        fail McpError.Refused { text: "Could not sign in to ${s.name}. Try again" }
     }
     note_mcp_state(s.name, "ok")?
 }
@@ -93,7 +93,7 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process } fails { StoreE
         let done = claude_mcp(["remove", "--scope", "local", s.name.clone()])?
         // Only a clear answer counts, because a sign-in left behind would come back with the next
         // connection of this name.
-        if !done.ok && !claude_mcp(["get", s.name.clone()])?.out.contains("No MCP server") { fail McpError.Refused { text: "Claude chưa xóa được đăng nhập của ${s.name}, nên kết nối vẫn còn. Hãy thử lại" } }
+        if !done.ok && !claude_mcp(["get", s.name.clone()])?.out.contains("No MCP server") { fail McpError.Refused { text: "Claude could not delete the sign-in of ${s.name}, so the connection is still there. Try again" } }
     }
     drop_server(s.name)?
 }
@@ -121,7 +121,7 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { StoreError, std.sys.I
 pub fn header_json(name: str) -> str
 needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { StoreError, McpError, std.sys.IoError, std.Malformed } {
     let s = find_server(load_mcp()?, name)?
-    let .Some(token) = gh_token(s.account)? else { fail McpError.Refused { text: "gh chưa đăng nhập ${s.account}. Chạy: gh auth login --web" } }
+    let .Some(token) = gh_token(s.account)? else { fail McpError.Refused { text: "gh is not signed in to ${s.account}. Run: gh auth login --web" } }
     "{\"Authorization\":${std.json.encode("Bearer $token")}}"
 }
 
@@ -129,8 +129,8 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { StoreError, McpError,
 pub fn gh_accounts() -> Vec<str>
 needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { StoreError, McpError, std.sys.IoError, std.Malformed } {
     let asked = run_tool_in(mcp_home()?, ["gh", "auth", "status", "--json", "hosts"], plain_env()?, TOOL_LIMIT_NS)?
-    if asked.missing { fail McpError.Refused { text: "Chưa có lệnh gh. Cài bằng: brew install gh, rồi chạy: gh auth login --web" } }
-    if asked.out.contains("unknown flag") { fail McpError.Refused { text: "Lệnh gh quá cũ. Cập nhật bằng: brew upgrade gh" } }
+    if asked.missing { fail McpError.Refused { text: "The gh command is not installed. Install it: brew install gh, then run: gh auth login --web" } }
+    if asked.out.contains("unknown flag") { fail McpError.Refused { text: "The gh command is too old. Update it: brew upgrade gh" } }
     let found: Vec<str> = []
     let parsed: Option<std.json.Value> = try std.json.Value.parse(asked.out)
     let .Some(root) = parsed else { return found }

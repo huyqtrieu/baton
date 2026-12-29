@@ -117,7 +117,7 @@ fn account_text(a: Account, who: SignIn) -> str needs { std.sys.Fs, std.sys.Env 
     match who {
         .Plan { email } => shown_name(a, email)
         .Broken => known_name(a)?
-        _ => if a.name == MAIN_NAME { "đăng nhập của Claude Code" } else { a.name.clone() }
+        _ => if a.name == MAIN_NAME { "the Claude Code sign-in" } else { a.name.clone() }
     }
 }
 
@@ -126,20 +126,20 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Random, std.sys.Stdio, s
 fails { StoreError, AccountError, VaultError, McpError, std.sys.IoError, std.Malformed, std.os.Errno } {
     let base = std.sys.Env.snapshot()
     if refused_env(base) is .Some(name) {
-        return refuse("Không mở Claude: biến $name đang được đặt và có thể gửi token đi nơi khác. Hãy bỏ biến này rồi thử lại")
+        return refuse("Claude was not opened: the variable $name is set and could send the token somewhere else. Remove it, then try again")
     }
-    if sends_settings_later(args) { return refuse("Không mở Claude: chương trình này truyền cài đặt theo cách mới mà Baton chưa hỗ trợ. Trong Orca, hãy để trống ô Command của Claude Code") }
+    if sends_settings_later(args) { return refuse("Claude was not opened: this program passes settings in a new way that Baton does not support yet. In Orca, leave the Command field of Claude Code empty") }
     let theirs: Option<str> = .None
     for value in take_settings(args, "").values {
         // Claude reads the last one, so only that one counts here too.
         theirs = settings_text(value)
-        if theirs.is_none() { return refuse("Không mở Claude: không đọc được nội dung của --settings") }
+        if theirs.is_none() { return refuse("Claude was not opened: the content of --settings cannot be read") }
     }
-    if theirs is .Some(text) && override_in(text) is .Some(key) { return refuse("Không mở Claude: --settings có $key, sẽ ghi đè account của baton") }
+    if theirs is .Some(text) && override_in(text) is .Some(key) { return refuse("Claude was not opened: --settings has $key, which would override the account from Baton") }
     let cwd = std.sys.Fs.resolve(".")?
     let paths = settings_paths(config_dir()?, cwd)
     if credential_override(paths) is .Some(found) {
-        return refuse("Không mở Claude: cài đặt này sẽ ghi đè account của baton\n  $found")
+        return refuse("Claude was not opened: this setting would override the account from Baton\n  $found")
     }
     prune_sessions({ pid => is_alive(pid) })?
     // Before the account is chosen, because another sign-in ends a fallback to the API key.
@@ -148,7 +148,7 @@ fails { StoreError, AccountError, VaultError, McpError, std.sys.IoError, std.Mal
     let a = find_account(c, effective_account(c, load_overrides()?, now_ms() / 1000))?
     let secret = try { secret_of(a)? } catch {
         VaultError.Missing { .. } => {
-            return refuse("Không tìm thấy token của ${a.name}. Thêm lại bằng: baton account token ${a.name}")
+            return refuse("The token of ${a.name} was not found. Add it again: baton account token ${a.name}")
         }
         _ => ?
     }
@@ -171,7 +171,7 @@ fails { StoreError, AccountError, VaultError, McpError, std.sys.IoError, std.Mal
         plan.settings = with_fields(plan.settings, m.fields)
     }
     if theirs is .Some(text) {
-        let .Some(both) = merged_settings(text, plan.settings) else { return refuse("Không mở Claude: nội dung của --settings không phải JSON") }
+        let .Some(both) = merged_settings(text, plan.settings) else { return refuse("Claude was not opened: the content of --settings is not JSON") }
         plan.settings = both
         if status_line_in(text) is .Some(command) { env = std.sys.EnvMap.set(move env, STATUS_LINE_VAR, command)? }
     }
@@ -180,7 +180,7 @@ fails { StoreError, AccountError, VaultError, McpError, std.sys.IoError, std.Mal
         std.sys.Stdio.eprintln("Account: ${account_text(a, who)?}")
         if temporary is .Some(o) { std.sys.Stdio.eprintln(fallback_text(c, o)) }
         if mcp is .Some(m) { std.sys.Stdio.eprintln(m.note) }
-        if hooks_disabled(paths) { std.sys.Stdio.eprintln("Không theo dõi được quota vì hook đang tắt") }
+        if hooks_disabled(paths) { std.sys.Stdio.eprintln("The quota cannot be tracked because hooks are turned off") }
     }
     let program = real_claude()?
     put_session(s)?
@@ -194,7 +194,7 @@ fails { StoreError, AccountError, VaultError, McpError, std.sys.IoError, std.Mal
     }
     let code = try { supervise(program, first_args(plan), env, s, foreground)? } catch {
         std.sys.IoError { kind: .NotFound, .. } => {
-            std.sys.Stdio.eprintln("Không tìm thấy lệnh claude")
+            std.sys.Stdio.eprintln("The claude command was not found")
             NOT_FOUND
         }
         _ => ?

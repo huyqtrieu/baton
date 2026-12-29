@@ -9,23 +9,36 @@ fn sample(kind: str) -> Account {
 test "the active account is starred and shows its quota" {
     let q = Quota { five_hour: .Some(Window { left: 40, resets_at: 2_000_000_000 }), seven_day: .Some(Window { left: 42, resets_at: 2_000_000_000 }), updated_ms: NOW_MS - 120_000 }
     let line = account_line(sample("token"), true, .Some(q), NOW_MS)
-    assert line == "* Work  …7Qx  còn 40% (5 giờ), 42% (7 ngày)  cập nhật 2 phút trước  token còn 365 ngày"
+    assert line == "* Work  …7Qx  40% of 5 hours left, 42% of 7 days left  updated 2 minutes ago  the token expires in 365 days"
+}
+
+test "a number of one has a singular unit" {
+    assert count_text(0, "account") == "0 accounts"
+    assert count_text(1, "account") == "1 account"
+    assert count_text(2, "account") == "2 accounts"
+    assert ago(59_999) == "just now"
+    assert ago(60_000) == "1 minute ago"
+    assert ago(3_600_000) == "1 hour ago"
+    assert ago(47 * 3_600_000) == "47 hours ago"
+    assert ago(48 * 3_600_000) == "2 days ago"
+    let last_day = NOW_MS + 364 * 86_400_000
+    assert account_line(sample("token"), false, .None, last_day).ends_with("the token expires in 1 day, create a new one soon")
 }
 
 test "an account with no quota yet says so" {
-    assert account_line(sample("api_key"), false, .None, NOW_MS) == "  Work  …7Qx  chưa có quota"
+    assert account_line(sample("api_key"), false, .None, NOW_MS) == "  Work  …7Qx  no quota yet"
 }
 
 test "a token close to its end asks for a new one" {
     let soon = NOW_MS + 335 * 86_400_000
     let late = NOW_MS + 366 * 86_400_000
-    assert account_line(sample("token"), false, .None, soon).ends_with("token còn 30 ngày, nên tạo lại")
-    assert account_line(sample("token"), false, .None, late).ends_with("token đã hết hạn, hãy tạo lại")
+    assert account_line(sample("token"), false, .None, soon).ends_with("the token expires in 30 days, create a new one soon")
+    assert account_line(sample("token"), false, .None, late).ends_with("the token has expired, create a new one")
 }
 
 test "a window that has reset is not shown" {
     let q = Quota { five_hour: .Some(Window { left: 3, resets_at: 1 }), seven_day: .None, updated_ms: NOW_MS }
-    assert account_line(sample("api_key"), false, .Some(q), NOW_MS) == "  Work  …7Qx  chưa có quota"
+    assert account_line(sample("api_key"), false, .Some(q), NOW_MS) == "  Work  …7Qx  no quota yet"
 }
 
 test "account commands are parsed" {
@@ -42,8 +55,8 @@ test "a token needs exactly one kind" {
 }
 
 test "an account with an error asks to be checked" {
-    let a = Account { error: "đăng nhập bị từ chối", ..sample("api_key") }
-    assert account_line(a, false, .None, NOW_MS).ends_with("  cần kiểm tra: đăng nhập bị từ chối")
+    let a = Account { error: "sign-in refused", ..sample("api_key") }
+    assert account_line(a, false, .None, NOW_MS).ends_with("  needs a check: sign-in refused")
 }
 
 test "the shell function sends only claude's own commands past baton" {
@@ -51,5 +64,5 @@ test "the shell function sends only claude's own commands past baton" {
     assert text.contains("mcp|")
     assert text.contains("command claude \"$@\"")
     assert text.contains("baton run \"$@\"")
-    assert text.contains("Không thấy baton nên mở thẳng Claude")
+    assert text.contains("baton was not found, so Claude opens directly")
 }

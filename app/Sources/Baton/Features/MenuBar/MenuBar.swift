@@ -19,11 +19,11 @@ struct MenuBarLabel: View {
         }
         .task { ready { openWindow(id: "main") } }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(store.isStale ? "Baton. Số liệu cũ. \(spoken)" : "Baton. \(spoken)")
+        .accessibilityLabel(store.isStale ? "Baton. Old numbers. \(spoken)" : "Baton. \(spoken)")
     }
 
     private var spoken: String {
-        if let key = store.status?.fallbackAccount(at: store.now) { return "Phiên mới đang dùng \(key.name) và tính tiền" }
+        if let key = store.status?.fallbackAccount(at: store.now) { return "New sessions use \(key.name) and cost money" }
         guard let account = store.status?.activeAccount else { return AccountText.noQuota }
         return "\(account.name). \(AccountText.spoken(account.quota?.live(at: store.now)))"
     }

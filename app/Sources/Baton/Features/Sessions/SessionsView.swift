@@ -8,16 +8,16 @@ struct SessionsView: View {
     var body: some View {
         if status.sessions.isEmpty {
             ContentUnavailableView {
-                Label("Không có phiên nào", systemImage: "terminal")
+                Label("No sessions", systemImage: "terminal")
             } description: {
-                Text("Phiên mở bằng \(Text("baton run").monospaced()) sẽ hiện ở đây.")
+                Text("Claude sessions opened through Baton will show here.")
             }
         } else {
             Form {
                 Section {
                     ForEach(status.sessions) { row($0) }
                 } footer: {
-                    Text("Mỗi phiên giữ account từ lúc mở. Chỉ thấy phiên mở bằng \(Text("baton run").monospaced()).")
+                    Text("A session keeps the account it was opened with. Only sessions opened through Baton show here.")
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
@@ -48,9 +48,9 @@ struct SessionsView: View {
     }
 
     private func state(_ session: Session) -> String {
-        if session.busy { return "Đang trả lời" }
-        if session.idleSinceMs <= 0 { return "Đang rảnh" }
+        if session.busy { return "Answering" }
+        if session.idleSinceMs <= 0 { return "Idle" }
         let since = Date(timeIntervalSince1970: TimeInterval(session.idleSinceMs) / 1000)
-        return "Rảnh từ \(TimeText().ago(since, now: store.now))"
+        return "Last active \(TimeText().ago(since, now: store.now))"
     }
 }

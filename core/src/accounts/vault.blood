@@ -35,7 +35,7 @@ pub fn check_secret(kind: str, secret: str) -> str fails { VaultError } {
     let prefix = match kind {
         "token" => "sk-ant-oat"
         "api_key" => "sk-ant-api"
-        _ => fail VaultError.WrongKind { expected: "sk-ant-oat hoặc sk-ant-api" }
+        _ => fail VaultError.WrongKind { expected: "sk-ant-oat or sk-ant-api" }
     }
     if !secret.starts_with(prefix) { fail VaultError.WrongKind { expected: prefix.clone() } }
     if !is_plain(secret) { fail VaultError.BadCharacters }

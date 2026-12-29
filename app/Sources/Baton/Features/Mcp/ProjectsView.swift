@@ -13,21 +13,21 @@ struct ProjectsView: View {
         Group {
             if mcp.profiles.isEmpty {
                 ContentUnavailableView {
-                    Label("Cần một profile trước", systemImage: "folder.badge.gearshape")
+                    Label("You need a profile first", systemImage: "folder.badge.gearshape")
                 } description: {
-                    Text("Tạo profile MCP cho client, rồi chọn thư mục dùng profile đó.")
+                    Text("Create an MCP profile for the client, then choose the folder that uses it.")
                 } actions: {
-                    Button("Mở Profile MCP", action: openProfiles).buttonStyle(.borderedProminent)
+                    Button("Open MCP profiles", action: openProfiles).buttonStyle(.borderedProminent)
                 }
             } else {
                 Form {
                     Section {
                         if mcp.projects.isEmpty {
-                            LabeledContent("Chọn thư mục của client để Claude dùng đúng MCP ở đó.") { Button("Thêm thư mục…") { picking = true } }
+                            LabeledContent("Choose the client's folder, so that Claude uses the right MCP there.") { Button("Add folder…") { picking = true } }
                         }
                         ForEach(mcp.projects) { ProjectRow(project: $0, mcp: mcp) }
                     } footer: {
-                        Text("Áp dụng cho mọi thư mục con và worktree, từ phiên mở sau đó.").frame(maxWidth: .infinity, alignment: .leading)
+                        Text("Applies to all subfolders and worktrees, in sessions you open from now on.").frame(maxWidth: .infinity, alignment: .leading)
                     }
                     if let status = store.status { ShellSection(state: status.shell) }
                 }
@@ -35,18 +35,18 @@ struct ProjectsView: View {
             }
         }
         .toolbar {
-            Button("Thêm thư mục", systemImage: "plus") { picking = true }
-                .help("Thêm thư mục (⌘N)").keyboardShortcut("n").disabled(mcp.profiles.isEmpty)
+            Button("Add folder", systemImage: "plus") { picking = true }
+                .help("Add folder (⌘N)").keyboardShortcut("n").disabled(mcp.profiles.isEmpty)
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { result in
             guard case .success(let folder) = result else { return }
             if mcp.profiles.count == 1 { assign(folder, to: mcp.profiles[0]) } else { picked = folder }
         }
         .confirmationDialog(
-            "\(picked?.lastPathComponent ?? "Thư mục") dùng profile nào?", isPresented: Binding(get: { picked != nil }, set: { if !$0 { picked = nil } }), presenting: picked
+            "Which profile should \(picked?.lastPathComponent ?? "this folder") use?", isPresented: Binding(get: { picked != nil }, set: { if !$0 { picked = nil } }), presenting: picked
         ) { folder in
             ForEach(mcp.profiles) { profile in Button(profile.name) { assign(folder, to: profile) } }
-            Button("Hủy", role: .cancel) {}
+            Button("Cancel", role: .cancel) {}
         }
         .onReceive(NotificationCenter.default.publisher(for: AppDelegate.willHide)) { _ in
             picking = false
@@ -74,7 +74,7 @@ private struct ProjectRow: View {
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 12)
-            Picker("Profile của \(URL(filePath: project.path).lastPathComponent)", selection: Binding(get: { project.profile }, set: { id in
+            Picker("Profile of \(URL(filePath: project.path).lastPathComponent)", selection: Binding(get: { project.profile }, set: { id in
                 Task { await store.changeShowingError(.setProject(project.path, profile: id)) }
             })) {
                 ForEach(mcp.profiles) { Text($0.name).tag($0.id) }
@@ -82,11 +82,11 @@ private struct ProjectRow: View {
             .labelsHidden()
             .fixedSize()
             .disabled(store.isMoving(project))
-            Button("Bỏ khỏi danh sách", systemImage: "minus.circle") { Task { await store.changeShowingError(.clearProject(project.path)) } }
+            Button("Remove from the list", systemImage: "minus.circle") { Task { await store.changeShowingError(.clearProject(project.path)) } }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
-                .help("Bỏ khỏi danh sách. Thư mục không bị xóa.")
-                .accessibilityLabel("Bỏ \(URL(filePath: project.path).lastPathComponent) khỏi danh sách")
+                .help("Remove from the list. The folder is not deleted.")
+                .accessibilityLabel("Remove \(URL(filePath: project.path).lastPathComponent) from the list")
                 .disabled(store.isMoving(project))
         }
         .padding(.vertical, 4)

@@ -8,7 +8,7 @@ const TOKEN_VAR: str = "CLAUDE_CODE_OAUTH_TOKEN"
 const KEY_VAR: str = "ANTHROPIC_API_KEY"
 
 /// Recorded when an API key session turns out to run on another sign-in.
-const KEY_UNUSED: str = "Claude không dùng key này"
+const KEY_UNUSED: str = "Claude does not use this key"
 
 /// Settings an administrator gives every user of this Mac. No other file can override them.
 const MANAGED_SETTINGS: str = "/Library/Application Support/ClaudeCode/managed-settings.json"
@@ -32,8 +32,8 @@ fn hook_events() -> Vec<(str, str)> {
 /// What a `StopFailure` error says about the account; empty when it is not the account's fault.
 fn account_problem(error: str) -> str {
     match error {
-        "authentication_failed" => "đăng nhập bị từ chối"
-        "billing_error" => "có vấn đề thanh toán"
+        "authentication_failed" => "sign-in refused"
+        "billing_error" => "billing problem"
         _ => ""
     }
 }

@@ -9,14 +9,14 @@ struct LoginItemSection: View {
     var body: some View {
         Section {
             Toggle(isOn: Binding(get: { state == .enabled || state == .requiresApproval }, set: set)) {
-                SettingTitle("Mở khi đăng nhập Mac", symbol: "power", color: .gray)
-                Text("Baton chạy nền trên thanh menu, không mở cửa sổ.")
+                SettingTitle("Open when you log in to the Mac", symbol: "power", color: .gray)
+                Text("Baton runs in the menu bar and opens no window.")
             }
             if state == .requiresApproval {
                 LabeledContent {
-                    Button("Mở Cài đặt hệ thống") { SMAppService.openSystemSettingsLoginItems() }
+                    Button("Open System Settings") { SMAppService.openSystemSettingsLoginItems() }
                 } label: {
-                    Label("macOS đang chặn. Hãy cho phép Baton trong Mục đăng nhập.", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    Label("macOS is blocking this. Allow Baton in Login Items.", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                 }
             }
             if let problem { Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red) }
@@ -29,7 +29,7 @@ struct LoginItemSection: View {
         do {
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
         } catch {
-            problem = "macOS không cho đổi. Hãy thử trong Cài đặt hệ thống, phần Mục đăng nhập."
+            problem = "macOS did not allow the change. Try it in System Settings, under Login Items."
         }
         state = SMAppService.mainApp.status
         if state == .requiresApproval { problem = nil }

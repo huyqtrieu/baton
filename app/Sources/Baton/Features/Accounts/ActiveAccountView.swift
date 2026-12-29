@@ -16,7 +16,7 @@ struct ActiveAccountView<MenuItems: View>: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Đang dùng cho phiên mới").font(.callout).foregroundStyle(.secondary)
+                        Text("In use for new sessions").font(.callout).foregroundStyle(.secondary)
                         HStack(spacing: 8) {
                             ToolIcon(tool: "claude", size: 30)
                             Text(account.name).font(.title.bold()).lineLimit(2)
@@ -31,13 +31,13 @@ struct ActiveAccountView<MenuItems: View>: View {
                 numbers(quota)
                 AccountProblems(account: account)
                 ConnectionStatus(account: account)
-                Text("Chỉ áp dụng cho phiên mới mở bằng \(Text("baton run").monospaced()). Phiên đang chạy giữ account cũ.")
+                Text("Only applies to sessions you open from now on. Running sessions keep their account.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                 if status.autoSwitch, let key = status.backupAccount, account.kind != .apiKey {
-                    Text("Khi 5 giờ còn \(status.autoLeft)% trở xuống, phiên mới sẽ dùng \(key.name) và tốn tiền.")
+                    Text("When the 5-hour window has \(status.autoLeft)% left or less, new sessions will use \(key.name) and cost money.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -50,14 +50,14 @@ struct ActiveAccountView<MenuItems: View>: View {
     @ViewBuilder private func numbers(_ quota: Quota?) -> some View {
         if let quota {
             VStack(alignment: .leading, spacing: 6) {
-                line(quota.fiveHour, name: "5 giờ")
-                line(quota.sevenDay, name: "7 ngày")
-                Text("Cập nhật \(TimeText().ago(quota.updated, now: store.now))").font(.callout).foregroundStyle(.secondary)
+                line(quota.fiveHour, name: "5-hour window")
+                line(quota.sevenDay, name: "7-day window")
+                Text("Updated \(TimeText().ago(quota.updated, now: store.now))").font(.callout).foregroundStyle(.secondary)
             }
         } else if account.kind == .apiKey {
-            Text("API key không có quota.")
+            Text("An API key has no quota.")
         } else {
-            Text("\(AccountText.noQuota). Mở Claude bằng account này một lần để xem quota.")
+            Text("\(AccountText.noQuota). Open Claude with this account once to see it.")
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -67,11 +67,11 @@ struct ActiveAccountView<MenuItems: View>: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Circle().fill(Level(left: window.left, warning: status.thresholdLeft).color).frame(width: 9, height: 9).accessibilityHidden(true)
                 Text("\(window.left)%").font(.title2.weight(.semibold)).monospacedDigit()
-                Text("còn trong \(name), \(TimeText().reset(window.resetDate, now: store.now))").foregroundStyle(.secondary)
+                Text("left in the \(name), \(TimeText().reset(window.resetDate, now: store.now))").foregroundStyle(.secondary)
             }
             .accessibilityElement(children: .combine)
         } else {
-            Text("Khung \(name): chưa có số liệu").foregroundStyle(.secondary)
+            Text("\(name): no data yet").foregroundStyle(.secondary)
         }
     }
 }
@@ -88,7 +88,7 @@ struct AccountProblems: View {
                 warning(life.text, level: life.level)
             }
         }
-        if !account.error.isEmpty { warning("Lỗi: \(account.error)", level: .low) }
+        if !account.error.isEmpty { warning("Error: \(account.error)", level: .low) }
     }
 
     private func warning(_ text: String, level: Level) -> some View {
@@ -110,31 +110,31 @@ struct ConnectionStatus: View {
         if store.isRunning(.test(account.id)) {
             HStack(spacing: 6) {
                 ProgressView().controlSize(.small)
-                Text("Đang kiểm tra kết nối…").foregroundStyle(.secondary)
+                Text("Testing the connection…").foregroundStyle(.secondary)
             }
             .font(.callout)
         } else if let check = store.checks[account.id] {
             switch check {
             case .works:
-                Label { Text("Kết nối hoạt động") } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }.font(.callout)
+                Label { Text("The connection works") } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }.font(.callout)
             case .failed(let reason):
                 Label { Text(reason).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "xmark.circle.fill").foregroundStyle(.red) }.font(.callout)
             }
         } else if !account.proven, account.error.isEmpty {
-            Button("Kiểm tra kết nối") { Task { await store.test(account.id) } }
+            Button("Test connection") { Task { await store.test(account.id) } }
                 .buttonStyle(.link)
                 .font(.callout)
                 .help(Self.note)
-                .accessibilityLabel("Kiểm tra kết nối \(account.name)")
+                .accessibilityLabel("Test the connection of \(account.name)")
         }
     }
 
-    static let note = "Gửi một câu rất ngắn qua Claude, tốn rất ít quota hoặc tiền"
+    static let note = "Sends one very short question to Claude, which uses very little quota or money"
 }
 
 struct AccountMenu<Items: View>: View {
     var name: String
-    var help = "Kiểm tra kết nối, đổi tên, thay token, xóa"
+    var help = "Test connection, rename, replace token, delete"
     @ViewBuilder var items: Items
 
     var body: some View {
@@ -144,7 +144,7 @@ struct AccountMenu<Items: View>: View {
             Image(systemName: "ellipsis")
                 .frame(width: 24, height: 24)
                 .contentShape(.rect)
-                .accessibilityLabel("Thao tác với \(name)")
+                .accessibilityLabel("Actions for \(name)")
         }
         .menuStyle(.button)
         .buttonStyle(.borderless)

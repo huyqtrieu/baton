@@ -31,7 +31,7 @@ public protocol Core: Sendable {
     func githubAccounts() async throws -> [String]
 }
 
-/// The core refused or failed; `message` is one Vietnamese sentence to show as it is.
+/// The core refused or failed; `message` is one English sentence to show as it is.
 public struct CoreError: Error, Equatable, LocalizedError, Sendable {
     public var message: String
     public init(_ message: String) { self.message = message }

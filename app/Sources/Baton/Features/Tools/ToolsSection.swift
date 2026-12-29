@@ -11,9 +11,9 @@ struct ToolsSection: View {
             Section {
                 ForEach(status.otherLogins) { LoginRow(login: $0, warning: status.thresholdLeft) }
             } header: {
-                Text("Công cụ khác")
+                Text("Other tools")
             } footer: {
-                Text("Các gói đang đăng nhập trên máy này. Baton chỉ xem quota, không đổi account của công cụ khác.")
+                Text("The plans signed in on this Mac. Baton only reads their quota and does not change the accounts of other tools.")
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -34,7 +34,7 @@ private struct LoginRow: View {
                 if !login.email.isEmpty {
                     Text(login.email).lineLimit(1).truncationMode(.middle).help(login.email)
                 }
-                if !login.current { Label("Không còn đăng nhập", systemImage: "person.slash") }
+                if !login.current { Label("No longer signed in", systemImage: "person.slash") }
                 if !login.problem.isEmpty { Text(login.problem).fixedSize(horizontal: false, vertical: true) }
                 if login.updatedMs > 0 { Text(TimeText().ago(login.updated, now: store.now)) }
             }
@@ -53,8 +53,8 @@ private struct LoginRow: View {
                 .opacity(login.current ? 1 : 0.6)
             }
             if !login.current {
-                AccountMenu(name: "\(LoginText.tool(login)) \(login.email)", help: "Bỏ khỏi danh sách") {
-                    Button("Bỏ khỏi danh sách", systemImage: "minus.circle") { Task { await store.forget(login) } }
+                AccountMenu(name: "\(LoginText.tool(login)) \(login.email)", help: "Remove from the list") {
+                    Button("Remove from the list", systemImage: "minus.circle") { Task { await store.forget(login) } }
                         .disabled(store.isRunning(.forget(login.id)))
                 }
             }
@@ -78,11 +78,11 @@ private struct LoginRow: View {
 
     private func line(_ limit: Limit) -> some View {
         let color: AnyShapeStyle = limit.left <= warning ? AnyShapeStyle(.red) : AnyShapeStyle(.primary)
-        return Text("\(Text("\(limit.left)%").fontWeight(.semibold).foregroundStyle(color)) \(LoginText.span(limit.minutes))")
+        return Text("\(Text("\(limit.left)%").fontWeight(.semibold).foregroundStyle(color)) of \(LoginText.span(limit.minutes))")
             .font(.callout)
             .monospacedDigit()
             .foregroundStyle(.secondary)
-            .help(limit.resetsAt == 0 ? "Khung này chưa bắt đầu" : TimeText().reset(Date(timeIntervalSince1970: Double(limit.resetsAt)), now: store.now))
-            .accessibilityLabel("Còn \(limit.left)% trong \(LoginText.span(limit.minutes))")
+            .help(limit.resetsAt == 0 ? "This window has not started" : TimeText().reset(Date(timeIntervalSince1970: Double(limit.resetsAt)), now: store.now))
+            .accessibilityLabel("\(limit.left)% left in the \(LoginText.window(limit.minutes))")
     }
 }

@@ -11,7 +11,7 @@ final class AppStore {
 
     enum Check: Equatable { case works, failed(String) }
 
-    static let unknownFailure = "Không gọi được lõi Baton. Hãy thử lại."
+    static let unknownFailure = "Could not reach the Baton core. Try again."
 
     /// The last good answer. It is out of date while `loadError` is set.
     private(set) var status: Status?
@@ -93,7 +93,7 @@ final class AppStore {
         do {
             let loaded = try await core.status()
             if loaded.version > 1 {
-                problem = "Dữ liệu thuộc bản Baton mới hơn. Hãy cập nhật app."
+                problem = "This data is from a newer Baton. Update the app."
             } else {
                 answer = loaded
             }
@@ -212,7 +212,7 @@ final class AppStore {
     var isSigningIn: Bool { running.contains { if case .mcp(.signIn) = $0 { true } else { false } } }
 
     func signIn(_ name: String) async {
-        guard !isSigningIn else { return actionError = "Đang chờ một đăng nhập khác. Hãy xong hoặc hủy nó trước." }
+        guard !isSigningIn else { return actionError = "Another sign-in is still waiting. Finish or cancel it first." }
         // A task of its own, so that cancelling it does not stop the reload afterwards.
         let task = Task { [core] in try await core.changeMcp(.signIn(name)) }
         signingIn = task
@@ -259,7 +259,7 @@ final class AppStore {
 
     /// The request counts as running until the new state is loaded, so a control never shows the old value as done.
     private func run(_ request: Request, _ body: (any Core) async throws -> Void) async -> String? {
-        guard running.insert(request).inserted else { return "Đang làm, hãy đợi một chút." }
+        guard running.insert(request).inserted else { return "Still working, wait a moment." }
         defer { running.remove(request) }
         var problem: String?
         do { try await body(core) } catch is CancellationError {} catch { problem = Self.sentence(error) }

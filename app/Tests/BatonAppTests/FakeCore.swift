@@ -4,7 +4,7 @@ import Foundation
 /// A core driven by the test: it answers from `current`, or waits for `answer` when `manual` is on.
 @MainActor
 final class FakeCore: Core {
-    var current = Status(active: "main", accounts: [Account(id: "main", name: "Account chính", kind: .login)])
+    var current = Status(active: "main", accounts: [Account(id: "main", name: "Main account", kind: .login)])
     var failure: (any Error)?
     var shellFailure: CoreError?
     var githubFailure: CoreError?

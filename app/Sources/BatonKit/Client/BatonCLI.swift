@@ -13,12 +13,12 @@ public struct BatonCLI: Core {
     static let signInTimeout = Duration.seconds(330)
     /// The core asks a new zsh twice, and waits up to 10 seconds each time.
     static let shellTimeout = Duration.seconds(60)
-    static let failed = "Baton gặp lỗi. Hãy thử lại."
-    static let timedOut = "Baton không trả lời. Hãy thử lại."
-    static let damaged = "App Baton bị hỏng. Hãy cài lại app."
-    static let outdated = "Dữ liệu thuộc bản Baton mới hơn. Hãy cập nhật app."
-    static let unreadable = "Không đọc được trạng thái của Baton. Hãy thử lại."
-    static let mainLogin = "Không thêm được account chính. Hãy dùng /login trong Claude."
+    static let failed = "Something went wrong in Baton. Try again."
+    static let timedOut = "Baton does not answer. Try again."
+    static let damaged = "The Baton app is damaged. Install it again."
+    static let outdated = "This data is from a newer Baton. Update the app."
+    static let unreadable = "Could not read the Baton status. Try again."
+    static let mainLogin = "The main account cannot be added. Use /login in Claude."
 
     private let executable: URL
     private let environment: [String: String]?

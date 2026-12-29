@@ -11,21 +11,21 @@ struct McpTests {
         projects: [.init(path: "/w/api", profile: "p1"), .init(path: "/w/web", profile: "p1")])
 
     @Test func aProfileSaysWhereItIsUsed() {
-        #expect(McpText.usage(of: mcp.profiles[0], in: mcp) == "Dùng ở api, web")
-        #expect(McpText.usage(of: mcp.profiles[1], in: mcp) == "Chưa có project nào dùng")
+        #expect(McpText.usage(of: mcp.profiles[0], in: mcp) == "Used in api, web")
+        #expect(McpText.usage(of: mcp.profiles[1], in: mcp) == "Not used by any project yet")
     }
 
     @Test func similarNamesGetDifferentLetters() {
-        #expect(["Client A", "Client B", "Cá nhân", "acme"].map { McpText.letter(.init(id: "p", name: $0)) } == ["A", "B", "N", "A"])
+        #expect(["Client A", "Client B", "My notes", "acme"].map { McpText.letter(.init(id: "p", name: $0)) } == ["A", "B", "N", "A"])
     }
 
     @Test func aServerSaysWhatToDo() {
         var server = Mcp.Server(name: "github-a", service: "github", url: "https://x/mcp", account: "github.com/me", state: "sign_in")
         let now = Date(timeIntervalSince1970: 7200)
-        #expect(McpText.detail(server, now: now) == "gh chưa đăng nhập github.com/me")
+        #expect(McpText.detail(server, now: now) == "gh is not signed in to github.com/me")
         server.state = "ok"
         server.checkedMs = 3_600_000
-        #expect(McpText.detail(server, now: now) == "gh đã đăng nhập github.com/me, kiểm tra 1 giờ trước")
+        #expect(McpText.detail(server, now: now) == "gh is signed in to github.com/me, checked 1 hour ago")
     }
 
     @Test func connectionsThatLookAlikeShowTheirNames() {
@@ -58,8 +58,8 @@ struct McpTests {
 
     @Test func aProblemWithGhIsTold() async {
         let core = FakeCore()
-        core.githubFailure = CoreError("Chưa có lệnh gh")
-        #expect(await AppStore(core: core).githubAccounts() == .failure(CoreError("Chưa có lệnh gh")))
+        core.githubFailure = CoreError("There is no gh command")
+        #expect(await AppStore(core: core).githubAccounts() == .failure(CoreError("There is no gh command")))
     }
 
     @Test func onlyOldAnswersAreCheckedAgain() async {
@@ -85,7 +85,7 @@ struct McpTests {
     @Test func theFirstLaunchSetsUpTheShellAndSaysSoUntilAnswered() async throws {
         try await withDefaults { defaults in
             let core = FakeCore()
-            core.shellFailure = CoreError("bận")
+            core.shellFailure = CoreError("busy")
             let failed = AppStore(core: core)
             await failed.setUpShell(remembering: defaults)
             #expect(!failed.hasSetUpShell && core.calls.contains("shell true"))
@@ -107,10 +107,10 @@ struct McpTests {
     @Test func turningTheShellOffAfterAFailedStartIsFinal() async throws {
         try await withDefaults { defaults in
             let core = FakeCore()
-            core.shellFailure = CoreError("bận")
+            core.shellFailure = CoreError("busy")
             let store = AppStore(core: core)
             await store.setUpShell(remembering: defaults)
-            #expect(await store.setShell(on: true) == "bận")
+            #expect(await store.setShell(on: true) == "busy")
             core.shellFailure = nil
             _ = await store.setShell(on: true)
             _ = await store.setShell(on: false)
@@ -126,7 +126,7 @@ struct McpTests {
         let waiting = Task { await store.signIn("a") }
         #expect(await eventually { store.isSigningIn })
         await store.signIn("b")
-        #expect(store.actionError == "Đang chờ một đăng nhập khác. Hãy xong hoặc hủy nó trước.")
+        #expect(store.actionError == "Another sign-in is still waiting. Finish or cancel it first.")
         store.cancelSignIn()
         await waiting.value
         #expect(!store.isSigningIn && store.actionError == nil)

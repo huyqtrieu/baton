@@ -22,25 +22,26 @@ struct LoginTests {
     }
 
     @Test func spansUseTheLargestUnitThatFits() {
-        #expect([0, 45, 300, 1440, 43_200].map(LoginText.span) == ["khung hiện tại", "45 phút", "5 giờ", "1 ngày", "30 ngày"])
+        #expect([0, 45, 300, 1440, 43_200].map(LoginText.span) == ["the current window", "45 minutes", "5 hours", "1 day", "30 days"])
+        #expect([0, 45, 300, 1440, 10_080].map(LoginText.window) == ["current window", "45-minute window", "5-hour window", "1-day window", "7-day window"])
     }
 
     @Test func theMainAccountSaysWhoItIs() {
-        let main = Account(id: "main", name: "Account chính", kind: .login)
+        let main = Account(id: "main", name: "Main account", kind: .login)
         var status = Status(active: "main", accounts: [main], logins: [Login(tool: "claude", email: "a@example.com", current: true), Login(tool: "claude", email: "b@example.com", current: false)])
-        #expect(AccountText.kind(main, in: status) == "Đăng nhập trong Claude Code, a@example.com")
+        #expect(AccountText.kind(main, in: status) == "Signed in to Claude Code, a@example.com")
         #expect(status.otherLogins.map(\.email) == ["b@example.com"])
         #expect(status.shownName(main) == "a@example.com")
-        #expect(status.shownName(Account(id: "main", name: "Công ty", kind: .login)) == "Công ty")
+        #expect(status.shownName(Account(id: "main", name: "Company", kind: .login)) == "Company")
         status.logins = []
-        #expect(status.shownName(main) == "Account chính")
-        #expect(AccountText.kind(main, in: status) == "Đăng nhập trong Claude Code")
+        #expect(status.shownName(main) == "Main account")
+        #expect(AccountText.kind(main, in: status) == "Signed in to Claude Code")
     }
 
     @Test func aToolWithoutAnAccountIsHidden() {
         let status = Status(active: "main", accounts: [], logins: [
-            Login(tool: "codex", email: "", current: true, problem: "Không hỏi được"),
-            Login(tool: "antigravity", email: "a@example.com", current: true, problem: "Không hỏi được, số có thể cũ"),
+            Login(tool: "codex", email: "", current: true, problem: "No answer"),
+            Login(tool: "antigravity", email: "a@example.com", current: true, problem: "No answer, the number may be old"),
         ])
         #expect(status.otherLogins.map(\.tool) == ["antigravity"])
     }
@@ -53,8 +54,8 @@ struct LoginTests {
         #expect(await eventually { core.calls.contains("test new") })
         #expect(await store.replaceSecret(of: "main", with: "x") == nil)
         #expect(await eventually { core.calls.contains("test main") })
-        core.failure = CoreError("hỏng")
-        #expect(await store.replaceSecret(of: "other", with: "x") == "hỏng")
+        core.failure = CoreError("broken")
+        #expect(await store.replaceSecret(of: "other", with: "x") == "broken")
         #expect(!core.calls.contains("test other"))
     }
 

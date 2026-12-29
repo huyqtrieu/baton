@@ -8,11 +8,11 @@ enum Screen: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .accounts: "Tài khoản"
-        case .sessions: "Phiên đang chạy"
-        case .projects: "Project"
-        case .mcp: "Profile MCP"
-        case .history: "Lịch sử"
+        case .accounts: "Accounts"
+        case .sessions: "Running sessions"
+        case .projects: "Projects"
+        case .mcp: "MCP profiles"
+        case .history: "History"
         }
     }
 
@@ -62,14 +62,14 @@ struct RootView: View {
             }
         } else if let problem = store.loadError {
             ContentUnavailableView {
-                Label("Chưa đọc được trạng thái", systemImage: "exclamationmark.triangle")
+                Label("Could not read the status", systemImage: "exclamationmark.triangle")
             } description: {
                 Text(problem)
             } actions: {
-                Button("Thử lại") { Task { await store.refresh() } }
+                Button("Try again") { Task { await store.refresh() } }
             }
         } else {
-            ProgressView("Đang đọc trạng thái…").frame(maxWidth: .infinity, maxHeight: .infinity)
+            ProgressView("Reading the status…").frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 }
@@ -85,7 +85,7 @@ private struct ActiveSummary: View {
                 HStack(spacing: 10) {
                     AccountMark(account: account, quota: quota, warning: status.thresholdLeft, size: 34)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(account.name).fontWeight(.medium).lineLimit(1)
+                        Text(status.shownName(account)).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
                         Text(caption(account, quota)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer(minLength: 0)
@@ -96,16 +96,16 @@ private struct ActiveSummary: View {
             .padding(12)
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isButton)
-            .accessibilityLabel("Đang dùng \(account.name)")
+            .accessibilityLabel("Using \(status.shownName(account))")
             .accessibilityValue(AccountText.spoken(quota))
         }
     }
 
     private func caption(_ account: Account, _ quota: Quota?) -> String {
-        if store.isStale { return "Số liệu cũ" }
-        if account.kind == .apiKey { return "Trả tiền theo lượng dùng" }
-        if let window = quota?.fiveHour { return "Còn \(window.left)% trong 5 giờ" }
-        if let window = quota?.sevenDay { return "Còn \(window.left)% trong 7 ngày" }
+        if store.isStale { return "Old numbers" }
+        if account.kind == .apiKey { return "Pay per use" }
+        if let window = quota?.fiveHour { return "\(window.left)% of 5 hours" }
+        if let window = quota?.sevenDay { return "\(window.left)% of 7 days" }
         return AccountText.noQuota
     }
 }
@@ -116,26 +116,26 @@ private struct Notices: View {
     var body: some View {
         VStack(spacing: 8) {
             if let problem = store.loadError, store.status != nil {
-                NoticeBar(title: problem, detail: "Đang hiện số liệu đọc \(TimeText().ago(store.loadedAt ?? store.now, now: store.now)), có thể đã cũ.") {
-                    Button("Thử lại") { Task { await store.refresh() } }
+                NoticeBar(title: problem, detail: "These numbers were read \(TimeText().ago(store.loadedAt ?? store.now, now: store.now)) and may be old.") {
+                    Button("Try again") { Task { await store.refresh() } }
                 }
             }
             if store.hasSetUpShell {
                 NoticeBar(
-                    title: "Lệnh claude giờ đi qua Baton",
-                    detail: "Áp dụng cho Warp, iTerm, Terminal và Orca, sau khi mở tab hoặc app mới. Baton đã thêm một đoạn vào cuối ~/.zshrc.",
+                    title: "claude now goes through Baton",
+                    detail: "Works in Warp, iTerm, Terminal and Orca, after you open a new tab or restart the app. Baton added a block at the end of ~/.zshrc.",
                     symbol: "checkmark.circle.fill", color: .green
                 ) {
-                    Button("Tắt") {
+                    Button("Turn off") {
                         Task { if let problem = await store.setShell(on: false) { store.show(problem: problem) } }
                     }
                     .disabled(store.isRunning(.shell))
-                    Button("Đã hiểu") { store.dismissShellNotice() }
+                    Button("Got it") { store.dismissShellNotice() }
                 }
             }
             if let problem = store.actionError {
                 NoticeBar(title: problem) {
-                    Button("Đóng", systemImage: "xmark") { store.dismissActionError() }.labelStyle(.iconOnly).help("Đóng")
+                    Button("Close", systemImage: "xmark") { store.dismissActionError() }.labelStyle(.iconOnly).help("Close")
                 }
             }
         }

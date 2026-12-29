@@ -7,22 +7,22 @@ test "a normal answer means the account works" {
 test "a refused sign-in is the account's fault" {
     let token = probe_verdict(r#"{"is_error":true,"api_error_status":401,"api_error_type":"authentication_error","result":"Failed to authenticate."}"#)
     assert !token.works
-    assert token.blame == "đăng nhập bị từ chối"
-    assert probe_verdict(r#"{"is_error":true,"api_error_status":403,"result":"x"}"#).blame == "đăng nhập bị từ chối"
+    assert token.blame == "sign-in refused"
+    assert probe_verdict(r#"{"is_error":true,"api_error_status":403,"result":"x"}"#).blame == "sign-in refused"
 }
 
 test "an empty balance is a payment problem" {
     let v = probe_verdict(r#"{"is_error":true,"api_error_status":400,"result":"Credit balance is too low"}"#)
-    assert v.blame == "có vấn đề thanh toán"
+    assert v.blame == "billing problem"
 }
 
 test "limits and server trouble are not blamed on the account" {
     let limit = probe_verdict(r#"{"is_error":true,"api_error_status":429,"result":"x"}"#)
     assert !limit.works
     assert limit.blame == ""
-    assert limit.text == "đăng nhập được nhưng đang hết quota hoặc bị giới hạn"
-    assert probe_verdict(r#"{"is_error":true,"api_error_status":529,"result":"x"}"#).text == "máy chủ Claude đang lỗi, hãy thử lại sau"
-    assert probe_verdict(r#"{"is_error":true,"api_error_status":null,"result":"x"}"#).text == "Claude báo lỗi, hãy thử lại"
+    assert limit.text == "signed in, but out of quota or rate limited"
+    assert probe_verdict(r#"{"is_error":true,"api_error_status":529,"result":"x"}"#).text == "the Claude servers have a problem, try again later"
+    assert probe_verdict(r#"{"is_error":true,"api_error_status":null,"result":"x"}"#).text == "Claude reported an error, try again"
 }
 
 test "an unreadable answer says so" {
@@ -30,7 +30,7 @@ test "an unreadable answer says so" {
         let v = probe_verdict(text)
         assert !v.works
         assert v.blame == ""
-        assert v.text == "Claude không trả lời"
+        assert v.text == "Claude did not answer"
     }
 }
 

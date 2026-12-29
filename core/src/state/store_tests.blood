@@ -50,6 +50,39 @@ test "unknown fields survive reading" {
     }
 }
 
+fn stored_account(id: str, name: str, kind: str, error: str) -> str {
+    "{\"id\":\"$id\",\"name\":\"$name\",\"kind\":\"$kind\",\"created_ms\":0,\"tail\":\"\",\"error\":\"$error\"}"
+}
+
+test "the vietnamese texts of an older config are read in english" {
+    let old: Vec<str> = [
+        stored_account("main", "Account chính", "login", "đăng nhập bị từ chối"),
+        stored_account("a1", "Account chính", "token", "có vấn đề thanh toán"),
+        stored_account("a2", "Khách", "api_key", "Claude không dùng key này"),
+        stored_account("a3", "Work", "token", "something else"),
+        stored_account("a4", "Home", "token", "")
+    ]
+    let names: Vec<str> = ["Main account", "Account chính", "Khách", "Work", "Home"]
+    let errors: Vec<str> = ["sign-in refused", "billing problem", "Claude does not use this key", "something else", ""]
+    provide { std.sys.MemFs, std.sys.Env.Fixed(home()?), std.sys.Clock.Test } {
+        seed(CONFIG, "{\"version\":1,\"active\":\"main\",\"accounts\":[${std.text.join(old, ",")}]}")?
+        let c = load_config()?
+        for i in 0..names.len() {
+            assert c.accounts[i].name == names[i]
+            assert c.accounts[i].error == errors[i]
+        }
+        update_config { mut x => x.auto_left = 4 }?
+        assert std.sys.Fs.read_text(CONFIG)?.contains("\"name\":\"Main account\"")
+    }
+}
+
+test "a login account the user named keeps its name" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(home()?), std.sys.Clock.Test } {
+        seed(CONFIG, "{\"version\":1,\"active\":\"main\",\"accounts\":[${stored_account("main", "Khách", "login", "")}]}")?
+        assert load_config()?.accounts[0].name == "Khách"
+    }
+}
+
 test "a newer config is readable but never written" {
     let text = "{\"version\":2,\"active\":\"main\",\"accounts\":[]}"
     provide { std.sys.MemFs, std.sys.Env.Fixed(home()?), std.sys.Clock.Test } {

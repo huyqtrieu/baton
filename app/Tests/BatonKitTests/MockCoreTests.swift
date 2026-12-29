@@ -29,11 +29,11 @@ private func refused(_ body: () async throws -> Void) async -> Bool {
 }
 
 @Test func mockAddsAccounts() async throws {
-    let core = MockCore(Status(active: "main", accounts: [Account(id: "main", name: "Account chính", kind: .login)]))
+    let core = MockCore(Status(active: "main", accounts: [Account(id: "main", name: "Main account", kind: .login)]))
     try await core.add(name: " Client B ", kind: .token, secret: token, created: Date(timeIntervalSinceNow: -10.5 * 86400))
     try await core.add(name: "Key", kind: .apiKey, secret: key, created: nil)
     let status = try await core.status()
-    #expect(status.accounts.map(\.name) == ["Account chính", "Client B", "Key"])
+    #expect(status.accounts.map(\.name) == ["Main account", "Client B", "Key"])
     #expect(status.accounts.map(\.tail) == ["", "7Qx", "9fK"])
     #expect(status.accounts.map(\.daysLeft) == [nil, 355, nil])
     #expect(status.backupKey == status.accounts[2].id)

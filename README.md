@@ -1,109 +1,131 @@
-<p align="center"><img src="docs/images/icon.png" width="112" alt="Biểu tượng Baton"></p>
+<p align="center"><img src="docs/images/icon.png" width="112" alt="Baton icon"></p>
 <h1 align="center">Baton</h1>
-<p align="center">Quản lý nhiều Claude account trên macOS: xem quota, chọn account cho phiên mới, cảnh báo khi sắp hết. Xem được cả quota Antigravity và Codex.</p>
+<p align="center">Manage several Claude accounts on macOS: see what is left of each quota, pick the account for new sessions, and get a warning before it runs out. Give each project the MCP servers of its own client.</p>
 
-![Màn hình Tài khoản, dữ liệu mẫu](docs/images/accounts.png)
+![The accounts screen, with sample data](docs/images/accounts.png)
 
-Baton gồm một app SwiftUI và lệnh `baton` viết bằng [Blood](https://github.com/anomalyco/blood). Cả hai chạy trên máy bạn, không có server.
+Baton is a SwiftUI app and a `baton` command written in [Blood](https://github.com/anomalyco/blood). Both run on your Mac; there is no server.
 
-## Tính năng
+## Features
 
-- **Nhiều account:** account đã đăng nhập trong Claude Code, token dài hạn và API key.
-- **Quota còn lại** của khung 5 giờ và 7 ngày, trong cửa sổ chính và trên thanh menu.
-- **Quota của công cụ khác:** app tự nhận ra gói Antigravity và Codex đang đăng nhập trên máy. Chỉ xem, không đổi account của các công cụ đó.
-- **Nhận ra khi bạn đăng nhập account khác**, và không trộn số của hai account.
-- **Tự cập nhật quota** mỗi 5 phút khi app đang mở. Chọn được từ 1 đến 60 phút, hoặc tắt.
-- **Đổi account bằng một cú bấm.** Chỉ áp dụng cho phiên mở sau đó, phiên đang chạy giữ nguyên.
-- **Cảnh báo** khi quota xuống dưới ngưỡng bạn đặt.
-- **API key dự phòng** cho phiên mới khi gần hết quota. Mặc định tắt vì tốn tiền. Baton không bao giờ tự chuyển sang subscription khác.
-- **Kiểm tra kết nối** ngay khi thêm token hoặc API key, và bất cứ lúc nào bạn muốn.
-- **Chạy nền trên thanh menu.** Đóng cửa sổ hoặc ⌘Q thì icon Dock biến mất, phần trên thanh menu vẫn theo dõi quota. Có thể bật tự mở khi đăng nhập Mac. Muốn tắt hẳn, bấm nút nguồn trong bảng hoặc ⌥⌘Q.
-- **MCP theo từng client.** Mỗi thư mục chọn một profile với Jira, GitHub, Notion hoặc MCP riêng. Claude mở trong thư mục đó chỉ thấy MCP của client đó. Không cài gì vào repo.
-- **Bí mật nằm trong Keychain.** App chỉ hiện phần đầu và 3 ký tự cuối, và chặn chụp màn hình cửa sổ nhập.
+- **Several accounts:** the account signed in to Claude Code, long-lived tokens and API keys.
+- **Quota left** in the 5-hour and 7-day windows, in the main window and in the menu bar.
+- **Switch with one click.** It applies to sessions you open afterwards; running sessions keep their account.
+- **Warnings** when a quota falls below the level you set.
+- **MCP servers per client.** Each folder uses a profile with its own Jira, GitHub, Notion or custom servers, and Claude only sees those. Nothing is added to the repo.
+- **Works with the `claude` you already type** in Warp, iTerm, Terminal and Orca.
+- **Quota of other tools:** Antigravity and Codex plans signed in on this Mac show up by themselves; a tool without a signed-in plan stays hidden. Baton only shows them and never switches their accounts.
+- **Notices when another Claude account signs in**, and never mixes the numbers of two accounts.
+- **Refreshes quota** every 5 minutes while the app runs. Choose 1 to 60 minutes, or turn it off.
+- **API key as a fallback** for new sessions when the quota is almost gone. Off by default because it costs money. Baton never switches to another subscription on its own.
+- **Connection test** as soon as you add a token or API key, and whenever you want.
+- **Lives in the menu bar.** Closing the window or pressing ⌘Q removes the Dock icon, and Baton keeps watching. It can open when you log in to the Mac. To quit completely, use the power button in the menu bar panel or ⌥⌘Q.
+- **Secrets stay in the Keychain.** The app shows only their prefix and last 3 characters, and asks macOS to keep the entry form out of screenshots.
 
-## Cài
+## Install
 
-Cần macOS 26, Xcode có Swift 6.2, [Claude Code](https://code.claude.com/docs) và Blood 0.0.25.
+You need macOS 26, Xcode with Swift 6.2, [Claude Code](https://code.claude.com/docs) and Blood 0.0.25.
 
 ```sh
-make install        # build, chép Baton.app vào /Applications rồi mở
-make install-cli    # chỉ cài lệnh baton vào ~/.local/bin
+make install        # build, copy Baton.app to /Applications and open it
+make install-cli    # only the baton command, in ~/.local/bin
 ```
 
-Lần mở đầu tiên, app tự cài lệnh `baton` và thêm một đoạn có đánh dấu vào cuối file `.zshrc` mà zsh đang đọc, để lệnh `claude` trong Warp, iTerm, Terminal và Orca đi qua Baton. App báo khi đã làm và có nút tắt ngay. Tắt rồi thì app không tự bật lại.
+On its first start the app installs the `baton` command and adds a marked block to the end of the `.zshrc` that zsh reads, so that `claude` goes through Baton. It tells you so and offers a button to undo it. Once you turn it off, the app does not turn it on again.
 
-App được ký để chạy trên máy đã build, chưa dùng để phát cho người khác.
+The app is signed to run on the Mac that built it. It is not ready to be handed to other people.
 
-Mỗi phiên bản của lệnh `baton` nằm riêng trong `~/.local/share/baton/versions`, nên cập nhật không làm hỏng phiên đang chạy. Muốn quay lại bản cũ, trỏ lại `~/.local/bin/baton` vào thư mục của bản đó.
+Every version of the command has its own folder in `~/.local/share/baton/versions`, so an update does not disturb running sessions. The app always links the version it brings along, so to go back, install the earlier app.
 
-## Dùng
+## Set up MCP servers for a client
+
+1. In **MCP profiles**, create a profile for the client and add its connections. Your browser opens to sign in; pick the account of that client.
+2. In **Projects**, choose the client's folder and its profile. Subfolders and Git worktrees follow it.
+3. Open a new `claude` session in that folder.
+
+GitHub uses an account that is already signed in to the `gh` command.
+
+## Command line
 
 ```sh
-claude setup-token                      # tạo token dài hạn, đăng nhập account cần thêm
-baton account add "Client A" --token    # dán token, chữ không hiện
+claude setup-token                      # create a long-lived token for the account to add
+baton account add "Client A" --token    # paste the token; it is not shown
 baton account add API --api-key
-baton account test "Client A"           # thử xem token còn dùng được không
-baton account list                      # quota còn lại của từng account
-baton use "Client A"                    # chọn account cho phiên mới
-baton run                               # mở Claude, nhận mọi tham số của claude
-baton refresh --now                     # hỏi quota mới ngay
-baton refresh-every 5                   # app tự hỏi mỗi 5 phút, 0 là tắt
-baton warn-at 10                        # cảnh báo khi còn 10%
-baton auto on --at 5                    # phiên mới dùng API key khi còn 5%, tốn tiền
-baton mcp profile-add "Client A"        # bộ kết nối của một client
-baton mcp add "Client A" jira           # hoặc github, notion, custom
-baton mcp login jira-client-a           # mở trang đăng nhập
-baton project set ~/work/a "Client A"   # thư mục này dùng profile đó
-baton doctor                            # kiểm tra khi có gì không ổn
+baton account test "Client A"           # check that the token works
+baton account list                      # quota left in each account
+baton use "Client A"                    # the account for new sessions
+baton run                               # open Claude; takes every option of claude
+baton refresh --now                     # ask for new quota numbers now
+baton refresh-every 5                   # the app asks every 5 minutes; 0 turns it off
+baton warn-at 10                        # warn at 10% left
+baton auto on --at 5                    # new sessions use the API key at 5% left; costs money
+baton mcp profile-add "Client A"        # the connections of one client
+baton mcp add "Client A" jira           # or github, notion, custom
+baton mcp login jira-client-a           # open the sign-in page
+baton project set ~/work/a "Client A"   # use that profile in this folder
+baton shell on                          # send claude through Baton; off undoes it
+baton doctor                            # when something looks wrong
 ```
 
-Sau khi app chạy lần đầu, cứ gõ `claude` như cũ là đã qua Baton. Bật hoặc tắt trong Cài đặt, hoặc bằng `baton shell on` và `baton shell off`. Khi đang tắt, mở phiên bằng `~/.local/bin/baton run`. App có bản mới thì lệnh `baton` tự được cập nhật theo. Chỉ hỗ trợ zsh.
+While `baton shell` is off, open sessions with `~/.local/bin/baton run`. Only zsh is supported.
 
-## Cần biết
+## Good to know
 
-- Baton chỉ thấy phiên mở bằng `baton run`. Quota cập nhật sau mỗi câu trả lời của phiên đó, và theo lịch khi app đang mở.
-- Hỏi quota theo lịch miễn phí với account chính. Với token dài hạn, mỗi lần tốn một câu rất ngắn, và chỉ hỏi khi khung 5 giờ đang chạy để không tự mở khung mới. API key không bao giờ bị hỏi.
-- Chương trình chạy bằng quyền của bạn, kể cả lệnh do Claude chạy, vẫn đọc được token trong Keychain.
-- **Orca** dùng được luôn, cả terminal lẫn chat, sau khi mở lại Orca. Để account Claude của Orca ở System default. [Chi tiết](docs/design/mcp-profiles.md#orca).
-- `baton run` từ chối mở khi có cài đặt hoặc biến môi trường ghi đè account.
-- Claude Code lên bản mới thì tự dùng API key tạm dừng, vì Baton chưa thử với bản đó. Muốn dùng tiếp: `baton auto accept`, hoặc bấm trong Cài đặt.
-- `shell-init` gỡ alias `claude` nếu bạn đang có, nên các tham số trong alias đó không còn áp dụng.
-- Quota của Antigravity lấy bằng `agy -p "/usage"`, của Codex bằng `codex app-server`. Baton không đọc thông tin đăng nhập của hai công cụ này. Codex đăng nhập bằng API key thì không có quota.
-- Email của các gói chỉ lưu trên máy, trong `~/.local/state/baton`.
-- Trong thư mục có profile MCP, MCP cài sẵn của Claude Code và connector claude.ai bị ẩn, trừ những cái bạn bật ở màn hình Profile MCP. MCP của plugin và `.mcp.json` trong repo vẫn hiện.
-- Token dài hạn không dùng được connector claude.ai và Remote Control.
-- Đây là dự án cá nhân, không phải sản phẩm của Anthropic. [Điều khoản của Anthropic](https://code.claude.com/docs/en/legal-and-compliance) giới hạn việc công cụ bên thứ ba giữ token Claude.ai. Hãy đọc trước khi dùng hoặc chia sẻ.
+**Quota**
 
-## Phát triển
+- Baton only sees sessions that go through it. Their quota updates after each answer, and on the schedule while the app runs.
+- Asking for the quota is free for the main account. For a long-lived token each look costs one very short question, and Baton only asks while a 5-hour window is open, so that it never starts one. API keys are never asked.
+- Antigravity's quota comes from `agy -p "/usage"` and Codex's from `codex app-server`. Baton does not read the credentials of either tool. Codex with an API key has no quota.
+- After an update of Claude Code, the automatic use of an API key pauses, because Baton has not been tested with that version. Continue with `baton auto accept` or in the settings.
+
+**Sessions**
+
+- `baton run` refuses to start when a setting or environment variable would override the account.
+- `shell-init` removes an alias named `claude`, so options in that alias no longer apply.
+- **Orca** works in its terminals and in its chat once you restart it. Keep Orca's Claude account at "System default". See the [Orca notes](docs/design/mcp-profiles.md#orca).
+- Long-lived tokens can not use claude.ai connectors or Remote Control.
+
+**MCP**
+
+- In a folder with a profile, the MCP servers of Claude Code itself and the claude.ai connectors are hidden, except those you turn on in **MCP profiles**. Servers from plugins and from the repo's `.mcp.json` stay visible.
+- For GitHub, a green check means that `gh` is signed in, not that GitHub's MCP server has accepted the token.
+
+**Privacy**
+
+- Programs that run as you, including commands Claude runs, can read the tokens in your Keychain.
+- The email addresses of your plans stay on this Mac, in `~/.local/state/baton`.
+- This is a personal project, not a product of Anthropic. [Anthropic's terms](https://code.claude.com/docs/en/legal-and-compliance) limit how third-party tools may hold Claude.ai tokens. Read them before you use or share Baton.
+
+## Development
 
 ```sh
-make check      # kiểm tra kiểu và lint mã Blood
-make test       # toàn bộ test: Blood, đầu cuối, Swift
+make check      # type check and lint the Blood code
+make test       # every test: Blood, end to end, Swift
 ```
 
-| Thư mục | Nội dung |
+| Folder | Contents |
 |---|---|
-| `core/` | Lõi và lệnh `baton`, viết bằng Blood |
-| `app/` | App SwiftUI: `BatonKit` gọi lõi, `Baton` là giao diện |
-| `scripts/` | Script build app, cài đặt, vẽ icon |
-| `docs/` | Tài liệu bên dưới |
+| `core/` | The core and the `baton` command, in Blood |
+| `app/` | The SwiftUI app: `BatonKit` calls the core, `Baton` is the interface |
+| `scripts/` | Build the app, install, draw the icon |
+| `docs/` | The documents below |
 
-- [Kiến trúc](docs/architecture.md): các phần, cây thư mục, dữ liệu và những quy tắc phải giữ
-- [Hợp đồng giữa app và lõi](docs/app-contract.md)
-- [Kết quả thử với Claude Code](docs/spikes.md)
-- [Hướng phát triển](docs/roadmap.md)
-- Thiết kế: [account](docs/design/accounts.md), [MCP theo project](docs/design/mcp-profiles.md), [quota nhiều công cụ](docs/design/quota-tracking.md), [chuyển phiên đang chạy](docs/design/moving-sessions.md) (bản nháp)
+- [Architecture](docs/architecture.md): the parts, the folders, the data and the rules that must hold
+- [Contract between the app and the core](docs/app-contract.md)
+- [What was tested with Claude Code](docs/spikes.md)
+- [Roadmap](docs/roadmap.md)
+- Design: [accounts](docs/design/accounts.md), [MCP per project](docs/design/mcp-profiles.md), [quota of several tools](docs/design/quota-tracking.md), [moving a running session](docs/design/moving-sessions.md) (draft)
 
-## Gỡ
+## Uninstall
 
-Làm theo thứ tự này, vì các bước đầu cần lệnh `baton`:
+Follow this order, because the first steps need the `baton` command:
 
 ```sh
-baton shell off                  # xóa đoạn của Baton trong .zshrc
-baton mcp profile-remove TÊN     # từng profile, để xóa đăng nhập MCP khỏi Keychain
-baton account remove TÊN         # từng account, để xóa token khỏi Keychain
+baton shell off                  # remove Baton's block from .zshrc
+baton mcp profile-remove NAME    # each profile, to delete its MCP sign-ins from the Keychain
+baton account remove NAME        # each account, to delete its token from the Keychain
 rm ~/.local/bin/baton
 rm -r ~/.local/share/baton ~/.config/baton ~/.local/state/baton
 ```
 
-Cuối cùng, thoát hẳn Baton rồi xóa `/Applications/Baton.app`. Cài lại thì app thiết lập như lần đầu.
+Then quit Baton completely and delete `/Applications/Baton.app`. If you install it again, it sets itself up as it did the first time.

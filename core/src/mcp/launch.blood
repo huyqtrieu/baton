@@ -34,7 +34,7 @@ fn mcp_launch(c: McpConfig, p: McpProfile, everywhere: Vec<str>, self_path: str)
     if !c.connectors { fields.push(",\"disableClaudeAiConnectors\":true") }
     let note = "MCP: ${p.name}"
     if !names.is_empty() { note.push(" (${std.text.join(names, ", ")})") }
-    if !hidden.is_empty() { note.push(". Đang ẩn: ${std.text.join(hidden, ", ")}") }
+    if !hidden.is_empty() { note.push(". Hidden: ${std.text.join(hidden, ", ")}") }
     let args: Vec<str> = if servers.is_empty() { [] } else { ["--mcp-config", "{\"mcpServers\":{${std.text.join(servers, ",")}}}"] }
     McpLaunch { args, fields, note }
 }

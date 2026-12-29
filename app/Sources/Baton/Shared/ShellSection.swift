@@ -9,7 +9,7 @@ struct ShellSection: View {
     var body: some View {
         Section {
             Toggle(isOn: Binding(get: { state != "off" }, set: { on in Task { problem = await store.setShell(on: on) } })) {
-                SettingTitle("Dùng Baton khi gõ claude", symbol: "terminal.fill", color: .indigo)
+                SettingTitle("Use Baton when you type claude", symbol: "terminal.fill", color: .indigo)
                 Text(note).fixedSize(horizontal: false, vertical: true)
             }
             .disabled(state == "manual" || store.isRunning(.shell))
@@ -21,9 +21,9 @@ struct ShellSection: View {
 
     private var note: String {
         switch state {
-        case "on": "Đang bật cho Warp, iTerm, Terminal và Orca. Tab và app mở từ trước cần mở lại."
-        case "manual": "Bạn đã tự thêm vào .zshrc. Muốn tắt, hãy xóa dòng baton shell-init trong file đó."
-        default: "Cho Warp, iTerm, Terminal và Orca. Baton thêm một đoạn vào cuối .zshrc, tắt thì gỡ đúng đoạn đó. Khi đang tắt, mở phiên bằng ~/.local/bin/baton run."
+        case "on": "On for Warp, iTerm, Terminal and Orca. Open tabs and apps have to be opened again."
+        case "manual": "You added it to .zshrc yourself. To turn it off, delete the baton shell-init line in that file."
+        default: "For Warp, iTerm, Terminal and Orca. Baton adds a block at the end of .zshrc, and removes only that block when you turn this off. While it is off, open sessions with ~/.local/bin/baton run."
         }
     }
 }

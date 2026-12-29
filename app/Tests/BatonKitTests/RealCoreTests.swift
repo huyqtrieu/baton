@@ -19,7 +19,7 @@ func drivesTheRealCore() async throws {
     try await core.add(name: "-Client A", kind: .token, secret: "sk-ant-oat01-CANARYabc7Qx", created: Date())
     try await core.add(name: "API", kind: .apiKey, secret: "sk-ant-api03-CANARYabc9fK", created: nil)
     var status = try await core.status()
-    #expect(status.accounts.map(\.name) == ["Account chính", "-Client A", "API"])
+    #expect(status.accounts.map(\.name) == ["Main account", "-Client A", "API"])
     #expect(status.accounts[1].daysLeft == 365)
     let id = status.accounts[1].id
     #expect(status.backupKey == status.accounts[2].id)
@@ -37,8 +37,8 @@ func drivesTheRealCore() async throws {
     #expect(status.thresholdLeft == 20)
     #expect(status.events.first?.to == id)
 
-    await #expect(throws: CoreError("Account đang dùng. Chọn account khác trước: baton use TÊN")) { try await core.remove(id) }
-    await #expect(throws: CoreError("Mở Claude bằng API một lần trước: baton use API && baton run")) { try await core.setAuto(on: true, left: 5) }
+    await #expect(throws: CoreError("This account is in use. Choose another one first: baton use NAME")) { try await core.remove(id) }
+    await #expect(throws: CoreError("Open Claude with API once first: baton use API && baton run")) { try await core.setAuto(on: true, left: 5) }
     try await core.setAuto(on: false, left: nil)
     try await core.stopFallback()
     try await core.acceptClaude("9.9.9")

@@ -26,11 +26,11 @@ struct ProfileSheet: View {
     private var isNew: Bool { if case .add = purpose { true } else { false } }
 
     var body: some View {
-        McpForm(title: isNew ? "Thêm profile" : "Đổi tên profile", action: isNew ? "Thêm" : "Đổi tên", problem: problem, canSubmit: !clean.isEmpty, isRunning: isRunning, submit: submit) {
+        McpForm(title: isNew ? "Add profile" : "Rename profile", action: isNew ? "Add" : "Rename", problem: problem, canSubmit: !clean.isEmpty, isRunning: isRunning, submit: submit) {
             Section {
-                TextField("Tên", text: $name, prompt: Text("Ví dụ: Client A")).focused($focused)
+                TextField("Name", text: $name, prompt: Text("For example: Client A")).focused($focused)
             } footer: {
-                if isNew { Text("Thường là tên client. Kết nối được thêm sau.").frame(maxWidth: .infinity, alignment: .leading) }
+                if isNew { Text("Usually the name of the client. You add connections later.").frame(maxWidth: .infinity, alignment: .leading) }
             }
         }
         .onAppear {
@@ -75,18 +75,18 @@ struct ServerSheet: View {
 
     var body: some View {
         McpForm(
-            title: "Thêm kết nối cho \(profile.name)", action: service == .github ? "Thêm" : "Thêm và đăng nhập", problem: problem, canSubmit: canSubmit, isRunning: isRunning, submit: submit
+            title: "Add a connection to \(profile.name)", action: service == .github ? "Add" : "Add and sign in", problem: problem, canSubmit: canSubmit, isRunning: isRunning, submit: submit
         ) {
             Section {
-                Picker("Dịch vụ", selection: $service) {
+                Picker("Service", selection: $service) {
                     ForEach(McpText.Service.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
                 }
                 switch service {
                 case .jira, .notion: EmptyView()
                 case .github: github
                 case .custom:
-                    TextField("Tên", text: $name, prompt: Text("Ví dụ: figma"))
-                    TextField("Địa chỉ", text: $url, prompt: Text("https://…/mcp")).textContentType(.URL)
+                    TextField("Name", text: $name, prompt: Text("For example: figma"))
+                    TextField("Address", text: $url, prompt: Text("https://…/mcp")).textContentType(.URL)
                 }
             } footer: {
                 Text(note).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
@@ -103,7 +103,7 @@ struct ServerSheet: View {
         switch accounts {
         case .success(let accounts):
             if accounts.isEmpty {
-                Text("Chưa có account nào. Chạy \(Text("gh auth login --web").monospaced()) trong Terminal rồi mở lại bảng này.").textSelection(.enabled)
+                Text("No account yet. Run \(Text("gh auth login --web").monospaced()) in Terminal, then open this sheet again.").textSelection(.enabled)
             } else {
                 Picker("Account", selection: $account) { ForEach(accounts, id: \.self) { Text($0).tag($0) } }
             }
@@ -114,9 +114,9 @@ struct ServerSheet: View {
 
     private var note: String {
         switch service {
-        case .jira, .notion: "Trình duyệt sẽ mở trang đăng nhập. Hãy chọn đúng tài khoản của \(profile.name), vì trình duyệt có thể đang đăng nhập client khác."
-        case .github: "Dùng account đã đăng nhập trong lệnh gh. Baton chỉ lấy token lúc Claude kết nối và không lưu lại."
-        case .custom: "Chỉ nhận MCP qua https có trang đăng nhập. Đừng đặt mật khẩu hay token trong địa chỉ."
+        case .jira, .notion: "The browser will open the sign-in page. Choose the right account for \(profile.name), because the browser may be signed in to another client."
+        case .github: "Uses an account that is signed in to the gh command. Baton only reads the token when Claude connects and does not store it."
+        case .custom: "Only works for MCP over https with a sign-in page. Do not put a password or a token in the address."
         }
     }
 
@@ -153,7 +153,7 @@ private struct McpForm<Content: View>: View {
             .formStyle(.grouped)
         }
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Hủy") { dismiss() }.disabled(isRunning) }
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(isRunning) }
             ToolbarItem(placement: .confirmationAction) { Button(action, action: submit).disabled(!canSubmit || isRunning) }
         }
         .frame(width: 440)

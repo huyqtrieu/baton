@@ -2,7 +2,7 @@ extension Mcp {
     /// What the real core would do, for previews and tests. Signing in always works.
     public mutating func apply(_ change: McpChange) throws {
         func index(_ id: String) throws -> Int {
-            guard let found = profiles.firstIndex(where: { $0.id == id }) else { throw CoreError("Không có profile này") }
+            guard let found = profiles.firstIndex(where: { $0.id == id }) else { throw CoreError("There is no such profile") }
             return found
         }
         func edit(_ name: String, _ body: (inout Server) -> Void) {
@@ -12,10 +12,10 @@ extension Mcp {
         }
         switch change {
         case .addProfile(let name):
-            if profiles.contains(where: { $0.name == name }) { throw CoreError("Tên này đã có") }
+            if profiles.contains(where: { $0.name == name }) { throw CoreError("This name is taken") }
             profiles.append(Profile(id: "p\(profiles.count + 1)-\(name.count)", name: name))
         case .renameProfile(let id, let name):
-            if profiles.contains(where: { $0.name == name && $0.id != id }) { throw CoreError("Tên này đã có") }
+            if profiles.contains(where: { $0.name == name && $0.id != id }) { throw CoreError("This name is taken") }
             profiles[try index(id)].name = name
         case .removeProfile(let id):
             profiles.remove(at: try index(id))

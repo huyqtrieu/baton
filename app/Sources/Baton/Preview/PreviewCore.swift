@@ -28,7 +28,7 @@ actor PreviewCore: Core {
     func add(name: String, kind: AccountKind, secret: String, created: Date?) async throws {
         let tail = String(secret.suffix(3))
         try await change { state in
-            if state.accounts.contains(where: { $0.name == name }) { throw CoreError("Tên này đã có") }
+            if state.accounts.contains(where: { $0.name == name }) { throw CoreError("This name is taken") }
             let id = "p\(state.accounts.count)-\(Self.ms(Date()))"
             let age = created.map { Int(Date().timeIntervalSince($0) / 86_400) } ?? 0
             state.accounts.append(Account(id: id, name: name, kind: kind, tail: tail, daysLeft: kind == .token ? 365 - age : nil))
@@ -40,7 +40,7 @@ actor PreviewCore: Core {
         let tail = String(secret.suffix(3))
         try await change { state in
             let index = try Self.index(id, in: state)
-            if state.accounts[index].kind == .login { throw CoreError("Không làm được với account chính") }
+            if state.accounts[index].kind == .login { throw CoreError("This does not work with the main account") }
             state.accounts[index].tail = tail
             state.accounts[index].error = ""
             if state.accounts[index].kind == .token { state.accounts[index].daysLeft = 365 }
@@ -49,7 +49,7 @@ actor PreviewCore: Core {
 
     func rename(_ id: String, to name: String) async throws {
         try await change { state in
-            if state.accounts.contains(where: { $0.name == name && $0.id != id }) { throw CoreError("Tên này đã có") }
+            if state.accounts.contains(where: { $0.name == name && $0.id != id }) { throw CoreError("This name is taken") }
             state.accounts[try Self.index(id, in: state)].name = name
         }
     }
@@ -57,8 +57,8 @@ actor PreviewCore: Core {
     func remove(_ id: String) async throws {
         try await change { state in
             let index = try Self.index(id, in: state)
-            if state.accounts[index].kind == .login { throw CoreError("Không làm được với account chính") }
-            if state.active == id { throw CoreError("Account đang dùng. Hãy chọn account khác trước") }
+            if state.accounts[index].kind == .login { throw CoreError("This does not work with the main account") }
+            if state.active == id { throw CoreError("This account is in use. Choose another one first") }
             state.accounts.remove(at: index)
             if state.backupKey == id {
                 state.backupKey = state.accounts.first { $0.kind == .apiKey }?.id ?? ""
@@ -112,7 +112,7 @@ actor PreviewCore: Core {
     }
 
     private static func index(_ id: String, in state: Status) throws -> Int {
-        guard let index = state.accounts.firstIndex(where: { $0.id == id }) else { throw CoreError("Không có account này") }
+        guard let index = state.accounts.firstIndex(where: { $0.id == id }) else { throw CoreError("There is no such account") }
         return index
     }
 
@@ -124,13 +124,13 @@ actor PreviewCore: Core {
         return Status(
             active: "main", backupKey: "key",
             accounts: [
-                Account(id: "main", name: "Account chính", kind: .login, proven: true,
+                Account(id: "main", name: Account.mainName, kind: .login, proven: true,
                         quota: Quota(fiveHour: window(8, hours: 1.6), sevenDay: window(59, hours: 70), updatedMs: ago(2))),
-                Account(id: "g1", name: "Gmail phụ 1", kind: .token, tail: "7Qx", proven: true, daysLeft: 274,
+                Account(id: "g1", name: "Extra Gmail 1", kind: .token, tail: "7Qx", proven: true, daysLeft: 274,
                         quota: Quota(fiveHour: window(65, hours: 3), sevenDay: window(80, hours: 120), updatedMs: ago(48))),
-                Account(id: "g2", name: "Gmail phụ 2", kind: .token, tail: "m4T", proven: true, daysLeft: 12,
+                Account(id: "g2", name: "Extra Gmail 2", kind: .token, tail: "m4T", proven: true, daysLeft: 12,
                         quota: Quota(fiveHour: nil, sevenDay: window(36, hours: 90), updatedMs: ago(1500))),
-                Account(id: "old", name: "Gmail cũ", kind: .token, tail: "x12", error: "đăng nhập bị từ chối", daysLeft: -3),
+                Account(id: "old", name: "Old Gmail", kind: .token, tail: "x12", error: "sign-in refused", daysLeft: -3),
                 Account(id: "key", name: "API key", kind: .apiKey, tail: "9fK"),
             ],
             sessions: [
@@ -139,14 +139,14 @@ actor PreviewCore: Core {
                 Session(id: "s3", cwd: "/Users/me/work/blog", account: "g1", busy: false, idleSinceMs: ago(95)),
             ],
             logins: [
-                Login(tool: "claude", email: "chinh@example.com", current: true),
+                Login(tool: "claude", email: "main@example.com", current: true),
                 Login(tool: "antigravity", email: "minh@example.com", current: true, limits: [
                     Limit(group: "Gemini", minutes: 300, left: 72, resetsAt: Int64(now.timeIntervalSince1970) + 9000),
                     Limit(group: "Gemini", minutes: 10_080, left: 38, resetsAt: Int64(now.timeIntervalSince1970) + 260_000),
                     Limit(group: "Claude/GPT", minutes: 300, left: 100, resetsAt: 0),
                     Limit(group: "Claude/GPT", minutes: 10_080, left: 6, resetsAt: Int64(now.timeIntervalSince1970) + 260_000),
                 ], updatedMs: ago(2)),
-                Login(tool: "antigravity", email: "cu@example.com", current: false, limits: [
+                Login(tool: "antigravity", email: "old@example.com", current: false, limits: [
                     Limit(group: "Gemini", minutes: 10_080, left: 40, resetsAt: Int64(now.timeIntervalSince1970) + 90_000),
                 ], updatedMs: ago(1500)),
             ],
@@ -161,7 +161,7 @@ actor PreviewCore: Core {
                         .init(name: "github-client-b", service: "github", url: "https://copilot-api.acme.ghe.com/mcp", account: "acme.ghe.com/minh", state: "ok"),
                         .init(name: "figma-client-b", service: "custom", url: "https://mcp.figma.com/mcp", state: "failed"),
                     ]),
-                    .init(id: "me", name: "Cá nhân", servers: [.init(name: "notion-ca-nhan", service: "notion", url: "https://mcp.notion.com/mcp", state: "ok")]),
+                    .init(id: "me", name: "Personal", servers: [.init(name: "notion-personal", service: "notion", url: "https://mcp.notion.com/mcp", state: "ok")]),
                 ],
                 projects: [
                     .init(path: "/Users/me/work/client-api", profile: "ca"), .init(path: "/Users/me/work/shop-web", profile: "cb"),
@@ -171,7 +171,7 @@ actor PreviewCore: Core {
             shell: "on",
             events: [
                 Event(atMs: ago(3000), kind: "use", from: "main", to: "g2", cause: "user"),
-                Event(atMs: ago(2900), kind: "error", from: "old", result: "đăng nhập bị từ chối"),
+                Event(atMs: ago(2900), kind: "error", from: "old", result: "sign-in refused"),
                 Event(atMs: ago(1500), kind: "switch", from: "g2", to: "key", cause: "auto"),
                 Event(atMs: ago(60), kind: "use", from: "g2", to: "main", cause: "user"),
             ]

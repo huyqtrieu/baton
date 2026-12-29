@@ -114,7 +114,7 @@ test "the main account cannot be removed" {
 test "a duplicate name is refused" {
     provide { Fake, std.sys.Env.Fixed(test_home()?), Vault.Memory } {
         let a = add_account("Work", "token", TOKEN, 0)?
-        for name in ["Work", " Work ", "main", "Account chính", a.id.clone()] {
+        for name in ["Work", " Work ", "main", "Main account", a.id.clone()] {
             let refused = try { let _ = add_account(name, "token", TOKEN, 0)?; false } catch { AccountError.NameTaken => true, _ => false }
             assert refused
         }

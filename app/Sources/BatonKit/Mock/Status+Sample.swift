@@ -5,14 +5,14 @@ extension Status {
         backupKey: "a3",
         accounts: [
             Account(
-                id: "main", name: "Account chính", kind: .login, proven: true,
+                id: "main", name: Account.mainName, kind: .login, proven: true,
                 quota: Quota(
                     fiveHour: Window(left: 93, resetsAt: 4_000_000_000), sevenDay: Window(left: 41, resetsAt: 4_000_400_000),
                     updatedMs: 1_798_394_400_000)),
             Account(
                 id: "a1", name: "Client A", kind: .token, tail: "7Qx", proven: true, daysLeft: 14,
                 quota: Quota(fiveHour: Window(left: 8, resetsAt: 4_000_000_000), sevenDay: nil, updatedMs: 1_798_394_400_000)),
-            Account(id: "a2", name: "Cũ", kind: .token, tail: "x12", error: "đăng nhập bị từ chối", daysLeft: -3),
+            Account(id: "a2", name: "Old", kind: .token, tail: "x12", error: "sign-in refused", daysLeft: -3),
             Account(id: "a3", name: "API", kind: .apiKey, tail: "9fK"),
         ],
         sessions: [
@@ -23,7 +23,7 @@ extension Status {
             Login(
                 tool: "antigravity", email: "a@example.com", current: true,
                 limits: [Limit(group: "Gemini", minutes: 300, left: 72, resetsAt: 4_000_000_000)], updatedMs: 1_798_394_400_000),
-            Login(tool: "codex", email: "", current: true, problem: "Đang dùng API key, không có quota"),
+            Login(tool: "codex", email: "", current: true, problem: "Uses an API key, which has no quota"),
         ],
         mcp: Mcp(
             profiles: [.init(id: "p1", name: "Client A", servers: [.init(name: "jira-client-a", service: "jira", url: "https://mcp.atlassian.com/v2/mcp", state: "sign_in", checkedMs: 1_798_394_400_000)])],

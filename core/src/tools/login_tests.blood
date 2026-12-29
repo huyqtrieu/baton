@@ -23,7 +23,7 @@ test "other tools are left alone" {
 test "a tool without a plan says why in a single row" {
     let key = after_sign_in(after_sign_in([], "codex", .Out), "codex", .KeyOnly)
     assert key.len() == 1
-    assert key[0].problem == "Đang dùng API key, không có quota"
+    assert key[0].problem == "Uses an API key, which has no quota"
     assert after_sign_in(key, "codex", .Plan { email: "a@x.io" }) == [login_row("codex", "a@x.io", true)]
     assert after_sign_in(key, "codex", .Missing).is_empty()
 }
@@ -59,6 +59,13 @@ test "the main account goes by its email until the user names it" {
     let main = Config.initial().accounts[0].clone()
     assert shown_name(main, "a@x.io") == "a@x.io"
     assert shown_name(main, "") == MAIN_NAME
-    assert shown_name(Account { name: "Công ty", ..main.clone() }, "a@x.io") == "Công ty"
+    assert shown_name(Account { name: "Company", ..main.clone() }, "a@x.io") == "Company"
     assert shown_name(Account { kind: "token", ..main.clone() }, "a@x.io") == MAIN_NAME
+}
+
+test "a window is named by the largest unit that fits" {
+    assert span_text(0) == "current window"
+    assert span_text(90) == "90-minute window"
+    assert span_text(300) == "5-hour window"
+    assert span_text(10_080) == "7-day window"
 }

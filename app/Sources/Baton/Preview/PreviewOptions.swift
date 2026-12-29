@@ -10,8 +10,8 @@ enum PreviewOptions {
     static var sheet: AccountSheet? {
         switch wanted {
         case "add": .add
-        case "replace": .replace(.init(id: "g2", name: "Gmail phụ 2", kind: .token))
-        case "rename": .rename(.init(id: "g1", name: "Gmail phụ 1", kind: .token))
+        case "replace": .replace(.init(id: "g2", name: "Extra Gmail 2", kind: .token))
+        case "rename": .rename(.init(id: "g1", name: "Extra Gmail 1", kind: .token))
         default: nil
         }
     }

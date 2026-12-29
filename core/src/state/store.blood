@@ -105,7 +105,9 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { StoreError, E } {
 pub fn load_config() -> Config needs { std.sys.Fs, std.sys.Env } fails { StoreError } {
     let path = config_path()?
     let .Some(text) = read_optional(path)? else { return Config.initial() }
-    try { std.json.decode<Config>(text)? } catch { std.json.Bad { .. } => fail StoreError.Corrupt { path } }
+    let c = try { std.json.decode<Config>(text)? } catch { std.json.Bad { .. } => fail StoreError.Corrupt { path } }
+    renew_stored_text(mut c)
+    c
 }
 
 /// Reads, changes and writes the config. Only for a caller that holds the lock.

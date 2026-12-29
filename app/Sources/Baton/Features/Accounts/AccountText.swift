@@ -7,15 +7,15 @@ enum AccountText {
         var level: Level
     }
 
-    static let noQuota = "Chưa có số liệu"
-    static let paying = "Mọi phiên mới sẽ tính tiền theo lượng dùng cho đến khi bạn tự đổi lại, kể cả sau khi quota đã reset."
+    static let noQuota = "No quota yet"
+    static let paying = "Every new session costs money for what it uses until you change back yourself, even after the quota resets."
 
     static func kind(_ account: Account) -> String {
         let tail = account.tail.isEmpty ? "" : " …\(account.tail)"
         return switch account.kind {
-        case .login: "Đăng nhập trong Claude Code"
-        case .token: "Token dài hạn\(tail)"
-        case .apiKey: "API key\(tail), trả tiền theo lượng dùng"
+        case .login: "Signed in to Claude Code"
+        case .token: "Long-lived token\(tail)"
+        case .apiKey: "API key\(tail), pay per use"
         }
     }
 
@@ -28,15 +28,15 @@ enum AccountText {
 
     static func life(_ account: Account) -> Life? {
         guard let days = account.daysLeft else { return nil }
-        if days <= 0 { return Life(text: "Token đã hết hạn, hãy thay token", level: .low) }
-        if days <= 30 { return Life(text: "Token còn \(days) ngày, nên tạo lại", level: .medium) }
-        return Life(text: "Token còn \(days) ngày", level: .good)
+        if days <= 0 { return Life(text: "Token has expired, replace it", level: .low) }
+        if days <= 30 { return Life(text: "Token has \(TimeText.count(days, "day")) left, create a new one soon", level: .medium) }
+        return Life(text: "Token has \(TimeText.count(days, "day")) left", level: .good)
     }
 
     static func spoken(_ quota: Quota?) -> String {
         guard let quota else { return noQuota }
-        let five = quota.fiveHour.map { "Còn \($0.left)% trong 5 giờ" } ?? "5 giờ chưa có số liệu"
-        let seven = quota.sevenDay.map { "còn \($0.left)% trong 7 ngày" } ?? "7 ngày chưa có số liệu"
+        let five = quota.fiveHour.map { "\($0.left)% left in the 5-hour window" } ?? "No data yet for the 5-hour window"
+        let seven = quota.sevenDay.map { "\($0.left)% left in the 7-day window" } ?? "no data yet for the 7-day window"
         return "\(five), \(seven)"
     }
 
@@ -57,11 +57,11 @@ enum AccountText {
 
     /// The few words at the end of a row in the menu bar panel.
     static func brief(_ account: Account, quota: Quota?) -> String {
-        if (account.daysLeft ?? 1) <= 0 { return "Token hết hạn" }
-        if !account.error.isEmpty { return "Có lỗi" }
-        if account.kind == .apiKey { return "Trả tiền" }
-        if let window = quota?.fiveHour { return "\(window.left)% trong 5 giờ" }
-        if let window = quota?.sevenDay { return "\(window.left)% trong 7 ngày" }
+        if (account.daysLeft ?? 1) <= 0 { return "Token expired" }
+        if !account.error.isEmpty { return "Problem" }
+        if account.kind == .apiKey { return "Pay per use" }
+        if let window = quota?.fiveHour { return "\(window.left)% of 5 hours" }
+        if let window = quota?.sevenDay { return "\(window.left)% of 7 days" }
         return noQuota
     }
 }
@@ -82,11 +82,11 @@ extension Status {
 
     var newestEvents: [Event] { events.sorted { $0.atMs > $1.atMs } }
 
-    func accountName(_ id: String) -> String { accounts.first { $0.id == id }?.name ?? "Account đã xóa" }
+    func accountName(_ id: String) -> String { accounts.first { $0.id == id }?.name ?? "Deleted account" }
 
     func removalBlock(_ account: Account) -> String? {
-        if !account.hasSecret { return "Không xóa được account chính" }
-        if account.id == active { return "Đang dùng, hãy chọn account khác trước khi xóa" }
+        if !account.hasSecret { return "The main account cannot be deleted" }
+        if account.id == active { return "In use, choose another account before you delete it" }
         return nil
     }
 }
